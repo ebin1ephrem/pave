@@ -183,6 +183,18 @@ export const NAV: Record<Role, NavSection[]> = {
           empty: { title: "No tenants yet", body: "Each customer organisation is an isolated tenant. Create the first one to begin." },
         },
         {
+          label: "Cohort",
+          href: "/manager",
+          icon: Grid3x3,
+          empty: { title: "No submissions yet", body: "Choose a program in the bar above." },
+        },
+        {
+          label: "Evidence gaps",
+          href: "/manager/evidence-gaps",
+          icon: FileSearch,
+          empty: { title: "No gaps to show", body: "Choose a program in the bar above." },
+        },
+        {
           label: "Aggregate",
           href: "/admin/aggregate",
           icon: Sigma,

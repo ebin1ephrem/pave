@@ -250,7 +250,7 @@ function StartupCard({ startup, canDelete, onChanged }: { startup: StartupRow; c
     <Card className="p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-[17px] font-medium tracking-[-0.02em]">{startup.name}</h3>
+          <h3 className="text-[17px] font-medium tracking-[-0.02em]"><Link to={`/manager/startups/${startup.enrollmentId}`} className="underline-offset-2 hover:underline">{startup.name}</Link></h3>
           <p className="mt-0.5 text-[13px] text-muted">
             {startup.sector ? `${startup.sector} · ` : ""}
             {startup.founders.length ? startup.founders.map((f) => f.name || f.email).join(", ") : "No founder invited yet"}

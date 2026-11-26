@@ -5,11 +5,8 @@ export function ProgramSwitcher() {
   const { user, programId, setProgramId } = useSession();
   if (!user) return null;
 
-  if (user.role === "merstra_admin") {
-    return <p className="text-[13.5px] text-muted">All tenants</p>;
-  }
   if (user.programs.length === 0) {
-    return <p className="text-[13.5px] text-muted">No programs yet</p>;
+    return <p className="text-[13.5px] text-muted">{user.role === "merstra_admin" ? "No programs in any tenant yet" : "No programs yet"}</p>;
   }
   const current = user.programs.find((p) => p.id === programId) ?? user.programs[0]!;
   if (user.programs.length === 1) {

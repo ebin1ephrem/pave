@@ -15,7 +15,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const role = user.role;
 
   const home = ROLE_HOME[role];
-  const isActive = (href: string) => (href === home ? pathname === home : pathname.startsWith(href));
+  const hrefs = NAV[role].flatMap((s) => s.items.map((i) => i.href));
+  const activeHref = hrefs
+    .filter((h) => pathname === h || pathname.startsWith(`${h}/`))
+    .sort((a, b) => b.length - a.length)[0];
+  const isActive = (href: string) => href === activeHref;
 
   return (
     <div className="min-h-dvh bg-subtle lg:grid lg:grid-cols-[248px_1fr]">

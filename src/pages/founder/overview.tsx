@@ -9,9 +9,14 @@ import { StatStrip } from "@/components/patterns/stat-tile";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CHECKPOINT_LABEL, loadCheckpointData, scoreChain, type Checkpoint, type CheckpointData } from "@/founder/api";
+import { CHECKPOINT_LABEL, type Checkpoint } from "@/founder/api";
 import { cn } from "@/lib/utils";
+import { latestSubmitted, type StoredOverride } from "@/manager/compute";
+import { loadResults } from "@/manager/results";
 import { bottleneck, type DimensionScore } from "@/scoring/engine";
+
+/** What the founder sees per dimension: the final stage, and the override behind it if there is one. */
+type Shown = DimensionScore & { override: StoredOverride | null };
 import { useEnrollment } from "./assessment";
 
 const DIMENSION_NAME = new Map(DIMENSIONS.map((d) => [d.code, d.name]));
@@ -22,7 +27,7 @@ export default function FounderOverview() {
   const { status, enrollment } = useEnrollment();
   const location = useLocation();
   const justSubmitted = (location.state as { submitted?: string } | null)?.submitted;
-  const [profile, setProfile] = useState<{ checkpoint: Checkpoint; scores: DimensionScore[] } | null>(null);
+  const [profile, setProfile] = useState<{ checkpoint: Checkpoint; scores: Shown[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
@@ -35,10 +40,18 @@ export default function FounderOverview() {
     }
     let cancelled = false;
     setLoading(true);
-    Promise.all(submitted.map((c) => loadCheckpointData(c.id)))
-      .then((chain: CheckpointData[]) => {
+    loadResults({ enrollmentId: enrollment!.id }, false)
+      .then((results) => {
         if (cancelled) return;
-        setProfile({ checkpoint: submitted[submitted.length - 1]!, scores: scoreChain(chain) });
+        const latest = results.startups[0] ? latestSubmitted(results.startups[0].checkpoints) : null;
+        setProfile(
+          latest?.dims
+            ? {
+                checkpoint: latest.checkpoint,
+                scores: Object.values(latest.dims).map((d) => ({ ...d.system, stage: d.finalStage, override: d.override })),
+              }
+            : null,
+        );
         setLoading(false);
       })
       .catch(() => {
@@ -141,7 +154,14 @@ export default function FounderOverview() {
                     <p key={c} className="mt-2 text-[13px] text-warn">{c}</p>
                   ))}
 
-                  {s.nextStage ? (
+                  {s.override ? (
+                    <div className="mt-3 rounded-[8px] border border-line bg-subtle p-3 text-[13.5px]">
+                      <p className="eyebrow">Adjusted by your program manager</p>
+                      <p className="mt-1.5 leading-relaxed">{s.override.justification}</p>
+                    </div>
+                  ) : null}
+
+                  {s.override ? null : s.nextStage ? (
                     <div className="mt-4 border-t border-line pt-3.5">
                       <p className="eyebrow">To reach Stage {s.nextStage.stage}</p>
                       {s.nextStage.needs.length > 0 ? (

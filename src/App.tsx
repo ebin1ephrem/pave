@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { SessionProvider } from "@/auth/session";
+import Aggregate from "@/pages/admin/aggregate";
 import AdminTenants from "@/pages/admin/tenants";
 import CustomerManagers from "@/pages/customer/managers";
 import CustomerPrograms from "@/pages/customer/programs";
@@ -8,6 +9,9 @@ import FounderForm from "@/pages/founder/form";
 import FounderOverview from "@/pages/founder/overview";
 import { RequireRole } from "@/pages/guard";
 import ManagerCheckpoints from "@/pages/manager/checkpoints";
+import Cohort from "@/pages/manager/cohort";
+import EvidenceGaps from "@/pages/manager/gaps";
+import StartupDetail from "@/pages/manager/startup-detail";
 import ManagerStartups from "@/pages/manager/startups";
 import NotFound from "@/pages/not-found";
 import SectionPage from "@/pages/section";
@@ -53,9 +57,14 @@ export default function App() {
             <Route path="/founder/assessment/:type" element={<FounderForm />} />
             <Route path="/founder/*" element={<SectionPage />} />
           </Route>
+          <Route element={<RequireRole roles={["manager", "customer_admin", "merstra_admin"]} />}>
+            <Route path="/manager" element={<Cohort />} />
+            <Route path="/manager/evidence-gaps" element={<EvidenceGaps />} />
+            <Route path="/manager/startups/:enrollmentId" element={<StartupDetail />} />
+            <Route path="/manager/startups/:enrollmentId/assessment/:type" element={<FounderForm asManager />} />
+          </Route>
           <Route element={<RequireRole roles={["manager", "customer_admin"]} />}>
             <Route path="/manager/startups" element={<ManagerStartups />} />
-            <Route path="/manager/startups/:enrollmentId/assessment/:type" element={<FounderForm asManager />} />
             <Route path="/manager/checkpoints" element={<ManagerCheckpoints />} />
           </Route>
           <Route element={<RequireRole roles={["customer_admin"]} />}>
@@ -64,6 +73,7 @@ export default function App() {
           </Route>
           <Route element={<RequireRole roles={["merstra_admin"]} />}>
             <Route path="/admin" element={<AdminTenants />} />
+            <Route path="/admin/aggregate" element={<Aggregate />} />
           </Route>
           {["/manager/*", "/customer/*", "/admin/*"].map((path) => (
             <Route key={path} path={path} element={<SectionPage />} />

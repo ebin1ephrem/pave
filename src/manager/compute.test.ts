@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import type { Checkpoint, CheckpointData, EvidenceRow, ResponseRow } from "@/founder/api";
+import { FRAMEWORK_VERSION } from "@/scoring/framework";
+import { bottleneckOf, computeEnrollment, findGaps, latestSubmitted, type StoredOverride, type StoredScore } from "./compute";
+
+const cp = (type: Checkpoint["type"], status: Checkpoint["status"]): Checkpoint => ({ id: `cp-${type}`, type, status, submitted_at: null });
+const answer = (question_id: string, option_id: string, extra: Partial<ResponseRow> = {}): ResponseRow => ({
+  question_id, option_id, narrative: null, carry_status: null, ...extra,
+});
+let n = 0;
+const evidence = (checkpoint_id: string, question_id: string, evidence_type: string, dimension: EvidenceRow["dimension"], review_status: EvidenceRow["review_status"] = "accepted"): EvidenceRow => ({
+  id: `ev-${++n}`, checkpoint_id, kind: "link", url: "https://example.org", storage_path: null, file_name: null,
+  evidence_type, dimension, question_id, review_status, review_note: null,
+});
+
+// Product Stage 4: core functions work in own tests, proven by a test report.
+const benchmark: CheckpointData = {
+  responses: [answer("prd.testing_done", "measured")],
+  evidence: [evidence("cp-benchmark", "prd.testing_done", "test_report", "PRD")],
+};
+
+describe("computeEnrollment", () => {
+  it("scores submitted checkpoints only and asks to store new system scores", () => {
+    const out = computeEnrollment({
+      checkpoints: [cp("benchmark", "submitted"), cp("midline", "in_progress")],
+      data: { "cp-benchmark": benchmark },
+      scores: [],
+      overrides: [],
+    });
+    expect(out.checkpoints.benchmark?.dims?.PRD.finalStage).toBe(4);
+    expect(out.checkpoints.midline?.dims).toBeNull();
+    expect(out.toInsert).toHaveLength(6);
+    expect(out.checkpoints.benchmark?.dims?.PRD.scoreId).toBeNull();
+  });
+
+  it("reuses a stored score that matches and applies the override made on it", () => {
+    const first = computeEnrollment({ checkpoints: [cp("benchmark", "submitted")], data: { "cp-benchmark": benchmark }, scores: [], overrides: [] });
+    const scores: StoredScore[] = first.toInsert.map((r, i) => ({
+      id: `s-${i}`, checkpoint_id: r.checkpoint_id, dimension: r.dimension, system_stage: r.system_stage, confidence: r.confidence,
+      rationale: r.rationale, anchor_stage: r.anchor_stage, framework_version: FRAMEWORK_VERSION, computed_at: "2026-11-20T10:00:00Z",
+    }));
+    const prdScore = scores.find((s) => s.dimension === "PRD")!;
+    const override: StoredOverride = {
+      id: "o-1", score_id: prdScore.id, checkpoint_id: "cp-benchmark", dimension: "PRD", manager_stage: 5,
+      justification: "x".repeat(60), author: "m", created_at: "2026-11-21T10:00:00Z",
+    };
+    const out = computeEnrollment({ checkpoints: [cp("benchmark", "submitted")], data: { "cp-benchmark": benchmark }, scores, overrides: [override] });
+    expect(out.toInsert).toHaveLength(0);
+    const prd = out.checkpoints.benchmark!.dims!.PRD;
+    expect(prd.scoreId).toBe(prdScore.id);
+    expect(prd.system.stage).toBe(4);
+    expect(prd.finalStage).toBe(5);
+    expect(prd.override?.id).toBe("o-1");
+  });
+
+  it("drops an override whose system score has since changed, keeping it on record", () => {
+    const stale: StoredScore = {
+      id: "old", checkpoint_id: "cp-benchmark", dimension: "PRD", system_stage: 2, confidence: "LOW", rationale: "earlier",
+      anchor_stage: null, framework_version: FRAMEWORK_VERSION, computed_at: "2026-11-20T10:00:00Z",
+    };
+    const override: StoredOverride = {
+      id: "o-1", score_id: "old", checkpoint_id: "cp-benchmark", dimension: "PRD", manager_stage: 3,
+      justification: "x".repeat(60), author: "m", created_at: "2026-11-21T10:00:00Z",
+    };
+    const prd = computeEnrollment({ checkpoints: [cp("benchmark", "submitted")], data: { "cp-benchmark": benchmark }, scores: [stale], overrides: [override] })
+      .checkpoints.benchmark!.dims!.PRD;
+    expect(prd.finalStage).toBe(4);
+    expect(prd.override).toBeNull();
+    expect(prd.staleOverride?.id).toBe("o-1");
+  });
+
+  it("anchors the next checkpoint on the overridden final stage and carries proof forward", () => {
+    const first = computeEnrollment({ checkpoints: [cp("benchmark", "submitted")], data: { "cp-benchmark": benchmark }, scores: [], overrides: [] });
+    const scores: StoredScore[] = first.toInsert.map((r, i) => ({
+      id: `s-${i}`, checkpoint_id: r.checkpoint_id, dimension: r.dimension, system_stage: r.system_stage, confidence: r.confidence,
+      rationale: r.rationale, anchor_stage: r.anchor_stage, framework_version: FRAMEWORK_VERSION, computed_at: "2026-11-20T10:00:00Z",
+    }));
+    const prdId = scores.find((s) => s.dimension === "PRD")!.id;
+    const overrides: StoredOverride[] = [{
+      id: "o-1", score_id: prdId, checkpoint_id: "cp-benchmark", dimension: "PRD", manager_stage: 6,
+      justification: "x".repeat(60), author: "m", created_at: "2026-11-21T10:00:00Z",
+    }];
+    // At Midline the founder says nothing about Product: silence holds at the anchor, which is the overridden 6.
+    const out = computeEnrollment({
+      checkpoints: [cp("benchmark", "submitted"), cp("midline", "submitted")],
+      data: { "cp-benchmark": benchmark, "cp-midline": { responses: [], evidence: [] } },
+      scores,
+      overrides,
+    });
+    const mid = out.checkpoints.midline!.dims!.PRD;
+    expect(mid.system.anchorStage).toBe(6);
+    expect(mid.finalStage).toBe(6);
+    expect(mid.evidence.some((e) => e.carriedFrom === "benchmark")).toBe(true);
+    expect(latestSubmitted(out.checkpoints)?.checkpoint.type).toBe("midline");
+    expect(bottleneckOf(out.checkpoints.midline!.dims!).dimension).toBe("CUS");
+  });
+});
+
+describe("findGaps", () => {
+  const c = cp("benchmark", "in_progress");
+  it("flags claims above Stage 1 with no, only weak, or only rejected proof", () => {
+    const gaps = findGaps(c, {
+      responses: [
+        answer("prd.testing_done", "measured"),
+        answer("cus.pattern", "pattern_logged"),
+        answer("biz.who_pays", "written"),
+        answer("cap.runway_view", "budget"),
+        answer("tea.core_team", "one_founder"),
+      ],
+      evidence: [
+        evidence(c.id, "cus.pattern", "interview_log", "CUS", "weak"),
+        evidence(c.id, "biz.who_pays", "written_model", "BIZ", "rejected"),
+        evidence(c.id, "cap.runway_view", "budget_runway_sheet", "CAP", "pending"),
+      ],
+    }, []);
+    expect(gaps.map((g) => [g.questionId, g.issue])).toEqual([
+      ["prd.testing_done", "missing"],
+      ["cus.pattern", "weak"],
+      ["biz.who_pays", "rejected"],
+    ]);
+  });
+
+  it("counts proof carried from an earlier checkpoint unless the answer was marked lost", () => {
+    const prior = evidence("cp-benchmark", "prd.testing_done", "test_report", "PRD");
+    const carried = [{ row: prior, from: "benchmark" as const }];
+    expect(findGaps(c, { responses: [answer("prd.testing_done", "measured")], evidence: [] }, carried)).toHaveLength(0);
+    expect(findGaps(c, { responses: [answer("prd.testing_done", "measured", { carry_status: "lost" })], evidence: [] }, carried)).toHaveLength(1);
+  });
+});

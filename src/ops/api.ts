@@ -16,7 +16,7 @@ export interface EmailResult {
 }
 
 /** Calls the server function for actions that create accounts or send email. */
-async function pave(action: string, body: Record<string, unknown>): Promise<EmailResult[]> {
+export async function pave(action: string, body: Record<string, unknown>): Promise<EmailResult[]> {
   const { data: session } = await db().auth.getSession();
   const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL || "https://osgporxbqlmrufqyborv.supabase.co"}/functions/v1/pave`, {
     method: "POST",
