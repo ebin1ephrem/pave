@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
 import { useSession } from "@/auth/session";
+import { CommentThread } from "@/components/collab/comment-thread";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +30,7 @@ import {
   type ResponseRow,
 } from "@/founder/api";
 import { cn } from "@/lib/utils";
+import { listComments, type Comment } from "@/manager/collab";
 import type { CarryStatus } from "@/scoring/engine";
 import { QUESTIONS, VPAF } from "@/scoring/framework";
 
@@ -62,6 +64,11 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [confirming, setConfirming] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [comments, setComments] = useState<Comment[]>([]);
+  const reloadComments = useCallback(() => {
+    if (enrollment) listComments(enrollment.id).then(setComments).catch(() => undefined);
+  }, [enrollment]);
+  useEffect(() => reloadComments(), [reloadComments]);
   const pending = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const inFlight = useRef(0);
 
@@ -310,6 +317,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
               evidence={evidence.filter((e) => e.question_id === q.id)}
               previous={previous ? { response: previous.responses[q.id], evidence: previous.evidence.filter((e) => e.question_id === q.id), label: priorCheckpoint ? CHECKPOINT_LABEL[priorCheckpoint.type] : "previous checkpoint" } : null}
               locked={locked}
+              canResubmit={submitted && !asManager}
               enrollment={enrollment}
               checkpointId={checkpoint.id}
               onChange={update}
@@ -317,6 +325,18 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
               onEvidenceRemoved={(id) => setEvidence((all) => all.filter((e) => e.id !== id))}
             />
           ))}
+        </div>
+
+        <div className="mt-4 rounded-[12px] border border-line bg-canvas p-4 sm:p-5">
+          <CommentThread
+            enrollmentId={enrollment.id}
+            dimension={dimension.code}
+            dimensionName={dimension.name}
+            checkpointType={checkpointType}
+            comments={comments.filter((c) => c.dimension === dimension.code)}
+            canPost
+            onPosted={reloadComments}
+          />
         </div>
 
         {isLast && !locked ? (
@@ -378,6 +398,7 @@ function QuestionCard({
   evidence,
   previous,
   locked,
+  canResubmit,
   enrollment,
   checkpointId,
   onChange,
@@ -390,6 +411,7 @@ function QuestionCard({
   evidence: EvidenceRow[];
   previous: { response: ResponseRow | undefined; evidence: EvidenceRow[]; label: string } | null;
   locked: boolean;
+  canResubmit: boolean;
   enrollment: Enrollment;
   checkpointId: string;
   onChange: (questionId: string, patch: Partial<ResponseRow>, debounce?: boolean) => void;
@@ -404,6 +426,8 @@ function QuestionCard({
   const carriedEvidence = carry === "lost" ? [] : (previous?.evidence ?? []);
   const hasProof = evidence.length + carriedEvidence.length > 0;
   const needsProof = !!selected && selected.stage !== null && selected.stage > 1;
+  // After submission, proof a manager marked weak or rejected can be replaced; answers stay locked.
+  const resubmit = canResubmit && evidence.some((e) => e.review_status === "weak" || e.review_status === "rejected");
   const name = `q-${question.id}`;
 
   const setCarry = (status: CarryStatus) => {
@@ -523,6 +547,7 @@ function QuestionCard({
         carried={carriedEvidence}
         carriedLabel={previous?.label ?? ""}
         locked={locked || mustConfirm}
+        addable={!(locked || mustConfirm) || resubmit}
         enrollment={enrollment}
         checkpointId={checkpointId}
         onAdded={onEvidenceAdded}
@@ -538,6 +563,7 @@ function EvidenceSlot({
   carried,
   carriedLabel,
   locked,
+  addable,
   enrollment,
   checkpointId,
   onAdded,
@@ -548,6 +574,7 @@ function EvidenceSlot({
   carried: EvidenceRow[];
   carriedLabel: string;
   locked: boolean;
+  addable?: boolean;
   enrollment: Enrollment;
   checkpointId: string;
   onAdded: (item: EvidenceRow) => void;
@@ -639,9 +666,9 @@ function EvidenceSlot({
     <div className="mt-4 border-t border-line pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[13px] font-medium">Evidence</p>
-        {!locked && !open ? (
+        {(addable ?? !locked) && !open ? (
           <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-            <Paperclip className="size-3.5" aria-hidden="true" /> Add evidence
+            <Paperclip className="size-3.5" aria-hidden="true" /> {locked ? "Add replacement evidence" : "Add evidence"}
           </Button>
         ) : null}
       </div>

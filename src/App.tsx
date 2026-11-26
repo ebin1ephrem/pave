@@ -7,6 +7,7 @@ import CustomerPrograms from "@/pages/customer/programs";
 import FounderAssessment from "@/pages/founder/assessment";
 import FounderForm from "@/pages/founder/form";
 import FounderOverview from "@/pages/founder/overview";
+import FounderPlan from "@/pages/founder/plan";
 import { RequireRole } from "@/pages/guard";
 import ManagerCheckpoints from "@/pages/manager/checkpoints";
 import Cohort from "@/pages/manager/cohort";
@@ -55,6 +56,7 @@ export default function App() {
             <Route path="/founder" element={<FounderOverview />} />
             <Route path="/founder/assessment" element={<FounderAssessment />} />
             <Route path="/founder/assessment/:type" element={<FounderForm />} />
+            <Route path="/founder/plan" element={<FounderPlan />} />
             <Route path="/founder/*" element={<SectionPage />} />
           </Route>
           <Route element={<RequireRole roles={["manager", "customer_admin", "merstra_admin"]} />}>

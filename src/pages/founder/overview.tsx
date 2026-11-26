@@ -2,6 +2,7 @@ import { LayoutDashboard } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { DIMENSIONS } from "../../../framework/schema";
+import { CommentThread } from "@/components/collab/comment-thread";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { SectionHeader } from "@/components/patterns/section-header";
 import { bandOf, StageBadge } from "@/components/patterns/stage-badge";
@@ -11,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CHECKPOINT_LABEL, type Checkpoint } from "@/founder/api";
 import { cn } from "@/lib/utils";
+import { listComments, type Comment } from "@/manager/collab";
 import { latestSubmitted, type StoredOverride } from "@/manager/compute";
 import { loadResults } from "@/manager/results";
 import { bottleneck, type DimensionScore } from "@/scoring/engine";
@@ -30,6 +32,12 @@ export default function FounderOverview() {
   const [profile, setProfile] = useState<{ checkpoint: Checkpoint; scores: Shown[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [comments, setComments] = useState<Comment[]>([]);
+  const reloadComments = () => {
+    if (enrollment) listComments(enrollment.id).then(setComments).catch(() => undefined);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(reloadComments, [enrollment?.id]);
 
   useEffect(() => {
     if (status !== "ready") return;
@@ -182,6 +190,18 @@ export default function FounderOverview() {
                   ) : (
                     <p className="mt-4 border-t border-line pt-3.5 text-[13.5px] text-muted">This is the highest stage.</p>
                   )}
+                  <div className="mt-4 border-t border-line pt-3.5">
+                    <CommentThread
+                      enrollmentId={enrollment!.id}
+                      dimension={s.dimension}
+                      dimensionName={DIMENSION_NAME.get(s.dimension)!}
+                      checkpointType={profile.checkpoint.type}
+                      comments={comments.filter((c) => c.dimension === s.dimension)}
+                      canPost
+                      onPosted={reloadComments}
+                      collapsed
+                    />
+                  </div>
                 </article>
               ))}
             </div>
