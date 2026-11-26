@@ -293,3 +293,5 @@ export function scoreChain(chain: CheckpointData[]): DimensionScore[] {
   }
   return scores;
 }
+
+export type ReviewStatusValue = ReviewStatus;

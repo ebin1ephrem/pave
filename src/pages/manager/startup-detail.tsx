@@ -2,6 +2,9 @@ import { ExternalLink, FileText, Link2, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
+import { CommentThread } from "@/components/collab/comment-thread";
+import { PlanEditor } from "@/components/collab/plan-editor";
+import { ReviewControls } from "@/components/collab/review-controls";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterChips } from "@/components/patterns/filter-chips";
 import { LoadState, Notice } from "@/components/patterns/notice";
@@ -16,6 +19,7 @@ import { CHECKPOINT_LABEL, CHECKPOINT_ORDER, evidenceHref, type CheckpointType, 
 import { useLoad } from "@/lib/use-load";
 import { cn } from "@/lib/utils";
 import { averageStage, bottleneckOf, latestSubmitted, type DimensionResult, type Gap } from "@/manager/compute";
+import { listComments, loadPlans, type Comment, type Plan } from "@/manager/collab";
 import { addOverride, loadResults, markReviewed, requestEvidence, type StartupResult } from "@/manager/results";
 import { DIMENSION_NAME, ISSUE_LABEL, useCanManage } from "@/manager/shared";
 import { describeEmails } from "@/ops/api";
@@ -37,7 +41,12 @@ export default function StartupDetail() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const canManage = useCanManage();
-  const { data, loading, error, reload } = useLoad(enrollmentId ?? null, () => loadResults({ enrollmentId: enrollmentId! }, canManage));
+  const { data, loading, error, reload } = useLoad(enrollmentId ?? null, async () => {
+    const results = await loadResults({ enrollmentId: enrollmentId! }, canManage);
+    const ids = results.startups.flatMap((s) => Object.values(s.checkpoints).map((c) => c!.checkpoint.id));
+    const [plans, comments] = await Promise.all([loadPlans(ids), listComments(enrollmentId!)]);
+    return { ...results, plans, comments };
+  });
   const startup = data?.startups[0];
   const [preview, setPreview] = useState<EvidenceRow | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -103,7 +112,10 @@ export default function StartupDetail() {
               </div>
               {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
               {result?.dims ? (
-                <Scored startup={startup} type={type} authors={data!.authors} onPreview={setPreview} onChanged={reload} canManage={canManage} />
+                <>
+                  <Scored startup={startup} type={type} authors={data!.authors} comments={data!.comments} onPreview={setPreview} onChanged={reload} canManage={canManage} />
+                  <PlanEditor plan={data!.plans[result.checkpoint.id] ?? null} checkpoint={result.checkpoint} dims={result.dims} canManage={canManage} onChanged={reload} />
+                </>
               ) : (
                 <Unscored gaps={result?.gaps ?? []} status={result?.checkpoint.status ?? "not_started"} />
               )}
@@ -111,7 +123,17 @@ export default function StartupDetail() {
           )}
         </LoadState>
       </PageBody>
-      {preview ? <Preview item={preview} onClose={() => setPreview(null)} /> : null}
+      {preview ? (
+        <Preview
+          item={preview}
+          onClose={() => setPreview(null)}
+          canReview={canManage}
+          onReviewed={(status, note) => {
+            setPreview({ ...preview, review_status: status, review_note: note || null });
+            reload();
+          }}
+        />
+      ) : null}
     </AppShell>
   );
 }
@@ -143,6 +165,7 @@ function Scored({
   startup,
   type,
   authors,
+  comments,
   onPreview,
   onChanged,
   canManage,
@@ -150,6 +173,7 @@ function Scored({
   startup: StartupResult;
   type: CheckpointType;
   authors: Map<string, string>;
+  comments: Comment[];
   onPreview: (e: EvidenceRow) => void;
   onChanged: () => void;
   canManage: boolean;
@@ -178,6 +202,7 @@ function Scored({
             gaps={result.gaps.filter((g) => g.dimension === d.code)}
             isBottleneck={low.dimension === d.code}
             authors={authors}
+            comments={comments.filter((c) => c.dimension === d.code)}
             onPreview={onPreview}
             onChanged={onChanged}
             canManage={canManage}
@@ -195,6 +220,7 @@ function DimensionCard({
   gaps,
   isBottleneck,
   authors,
+  comments,
   onPreview,
   onChanged,
   canManage,
@@ -205,6 +231,7 @@ function DimensionCard({
   gaps: Gap[];
   isBottleneck: boolean;
   authors: Map<string, string>;
+  comments: Comment[];
   onPreview: (e: EvidenceRow) => void;
   onChanged: () => void;
   canManage: boolean;
@@ -322,6 +349,18 @@ function DimensionCard({
 
           {canManage ? <RequestEvidence checkpoint={startup.checkpoints[type]!.checkpoint} dimension={code} defaultNote={[...system.evidenceMissing, ...gaps.map((g) => g.questionText)].slice(0, 3).join("; ")} /> : null}
         </div>
+      </div>
+      <div className="mt-5 border-t border-line pt-4">
+        <CommentThread
+          enrollmentId={startup.enrollmentId}
+          dimension={code}
+          dimensionName={name}
+          checkpointType={type}
+          comments={comments}
+          canPost={canManage}
+          onPosted={onChanged}
+          collapsed={comments.length === 0}
+        />
       </div>
     </article>
   );
@@ -454,7 +493,17 @@ function RequestEvidence({ checkpoint, dimension, defaultNote }: { checkpoint: {
   );
 }
 
-function Preview({ item, onClose }: { item: EvidenceRow; onClose: () => void }) {
+function Preview({
+  item,
+  onClose,
+  canReview,
+  onReviewed,
+}: {
+  item: EvidenceRow;
+  onClose: () => void;
+  canReview: boolean;
+  onReviewed: (status: EvidenceRow["review_status"], note: string) => void;
+}) {
   const [href, setHref] = useState<string | null | undefined>(undefined);
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -467,7 +516,7 @@ function Preview({ item, onClose }: { item: EvidenceRow; onClose: () => void }) 
       cancelled = true;
       window.removeEventListener("keydown", onKey);
     };
-  }, [item, onClose]);
+  }, [item.id, onClose]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const name = (item.file_name ?? item.url ?? "").toLowerCase();
   const isImage = item.kind === "file" && /\.(png|jpe?g|webp|gif)$/.test(name);
@@ -505,6 +554,11 @@ function Preview({ item, onClose }: { item: EvidenceRow; onClose: () => void }) 
             </div>
           )}
         </div>
+        {canReview ? (
+          <div className="border-t border-line p-5">
+            <ReviewControls key={item.id} item={item} onSaved={onReviewed} />
+          </div>
+        ) : null}
         {href ? (
           <div className="border-t border-line p-4">
             <Button asChild size="sm">
