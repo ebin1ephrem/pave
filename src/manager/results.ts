@@ -153,21 +153,23 @@ export async function loadResults(filter: Filter, persist: boolean): Promise<Res
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  // Save new system scores in one batch and link each result to its stored row.
+  // Save new system scores and link each result to its stored row. The database function adds a
+  // row only when it differs from the latest one, and makes concurrent callers take turns.
   let saved = 0;
   const pending = startups.flatMap((s) => s.toInsert);
   if (persist && pending.length > 0) {
-    for (let i = 0; i < pending.length; i += 500) {
-      const { data, error } = await db().from("scores").insert(pending.slice(i, i + 500)).select("id, checkpoint_id, dimension");
+    const before = new Set(scores.map((s) => s.id));
+    for (let i = 0; i < pending.length; i += 300) {
+      const { data, error } = await db().rpc("record_scores", { _rows: pending.slice(i, i + 300) });
       fail(error);
-      for (const row of data ?? []) {
+      for (const row of (data ?? []) as { id: string; checkpoint_id: string; dimension: DimensionCode }[]) {
+        if (!before.has(row.id)) saved++;
         for (const s of startups) {
           for (const r of Object.values(s.checkpoints)) {
-            if (r?.checkpoint.id === row.checkpoint_id && r.dims) r.dims[row.dimension as DimensionCode].scoreId = row.id;
+            if (r?.checkpoint.id === row.checkpoint_id && r.dims) r.dims[row.dimension].scoreId = row.id;
           }
         }
       }
-      saved += data?.length ?? 0;
     }
     for (const s of startups) s.toInsert = [];
   }
