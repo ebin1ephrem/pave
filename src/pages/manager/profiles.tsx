@@ -5,7 +5,6 @@ import { useSession } from "@/auth/session";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterChips } from "@/components/patterns/filter-chips";
 import { LoadState, Notice } from "@/components/patterns/notice";
-import { SectionHeader } from "@/components/patterns/section-header";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,10 +22,8 @@ export default function Profiles() {
   const { user, programId } = useSession();
   const canManage = useCanManage();
   const key = user?.preview || !programId ? null : programId;
-  const { data, loading, error, reload } = useLoad(key, async () => {
-    const [results, reports] = await Promise.all([loadResults({ programId: programId! }, canManage), listReports({ programId: programId! })]);
-    return { startups: results.startups, reports };
-  });
+  const { data, loading, error } = useLoad(key, async () => ({ startups: (await loadResults({ programId: programId! }, canManage)).startups }));
+  const stored = useLoad(key, () => listReports({ programId: programId! }));
   const program = user?.programs.find((p) => p.id === programId);
   const [picked, setPicked] = useState<CheckpointType | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -35,7 +32,7 @@ export default function Profiles() {
 
   const startups = data?.startups ?? [];
   const type = picked ?? defaultCheckpoint(startups);
-  const reports = (data?.reports ?? []).filter((r) => r.checkpoint_type === type);
+  const reports = (stored.data ?? []).filter((r) => r.checkpoint_type === type);
   const latestFor = (enrollmentId: string | null) => reports.find((r) => r.enrollment_id === enrollmentId && (enrollmentId ? r.kind === "startup" : r.kind === "cohort"));
   const ready = startups.filter((s) => s.checkpoints[type]?.dims);
 
@@ -44,9 +41,10 @@ export default function Profiles() {
     setMessage(null);
     try {
       setMessage({ tone: "ok", text: await work() });
-      reload();
+      stored.reload();
     } catch (e) {
       setMessage({ tone: "error", text: e instanceof Error ? e.message : "Generation failed." });
+      stored.reload();
     } finally {
       setBusy(null);
       setProgress(null);
@@ -174,7 +172,12 @@ export default function Profiles() {
                 </Card>
 
                 <section className="grid gap-3">
-                  <SectionHeader eyebrow="Archive" title="Stored reports" lede={`Every report generated for the ${CHECKPOINT_LABEL[type]}, newest first. A regenerated profile gets a new ID; earlier ones stay until deleted.`} />
+                  <div>
+                    <h2 className="text-[17px] font-medium tracking-[-0.02em]">Stored reports</h2>
+                    <p className="mt-1 text-[13.5px] text-muted">
+                      Every report generated for the {CHECKPOINT_LABEL[type]}, newest first. A regenerated profile gets a new ID; earlier ones stay until deleted.
+                    </p>
+                  </div>
                   {reports.length === 0 ? (
                     <p className="text-[13.5px] text-muted">No reports for this checkpoint yet.</p>
                   ) : (

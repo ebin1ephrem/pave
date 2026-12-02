@@ -138,7 +138,7 @@ class Layout {
     this.doc.line(this.left, y, this.right, y);
   }
   bullets(items: string[], empty: string, numbered = false) {
-    if (items.length === 0) return this.para(empty, this.left + 4, undefined, 9.5, C.muted);
+    if (items.length === 0) return this.para(empty, this.left, undefined, 9.5, C.muted);
     items.forEach((item, i) => {
       this.font("Inter", "normal", 9.5);
       const lines = this.lines(item, this.width - 8);
@@ -368,22 +368,38 @@ export async function renderCohortSummary(c: CohortSummary, meta: Meta): Promise
   l.para(`${c.checkpoint} · ${c.submitted} of ${c.total} startups submitted${c.tenant ? ` · ${c.tenant}` : ""}`, l.left, undefined, 10.5, C.muted);
   l.y += 6;
 
-  const nameW = 64, avgW = 22, botW = 40;
+  const nameW = 58, avgW = 26, botW = 38;
   const dimW = (l.width - nameW - avgW - botW) / c.dimensionNames.length;
+  const avgX = l.left + nameW + c.dimensionNames.length * dimW;
   const header = () => {
     l.font("Inter", "bold", 7.5, C.muted);
-    doc.text("STARTUP", l.left, l.y);
-    c.dimensionNames.forEach((n, i) => doc.text(n.toUpperCase(), l.left + nameW + i * dimW, l.y, { maxWidth: dimW - 2 }));
-    doc.text("AVERAGE", l.left + nameW + c.dimensionNames.length * dimW, l.y);
-    doc.text("BOTTLENECK", l.left + nameW + c.dimensionNames.length * dimW + avgW, l.y);
+    doc.setCharSpace(0.2);
+    const cell = (text: string, x: number, w: number) => {
+      const lines = doc.splitTextToSize(text.toUpperCase(), w - 2) as string[];
+      lines.forEach((line, i) => doc.text(line, x, l.y + (i - lines.length + 1) * 3.2));
+    };
+    cell("Startup", l.left, nameW);
+    c.dimensionNames.forEach((n, i) => cell(n, l.left + nameW + i * dimW, dimW));
+    cell("Average", avgX, avgW);
+    cell("Bottleneck", avgX + avgW, botW);
+    doc.setCharSpace(0);
     l.y += 3;
     l.rule();
     l.y += 6;
   };
+  const pill = (stage: number, x: number) => {
+    const band = stage <= 3 ? "Explore" : stage <= 6 ? "Validate" : "Scale";
+    doc.setFillColor(BAND_FILL[band]!);
+    doc.roundedRect(x, l.y - 3.6, 8, 5, 1.2, 1.2, "F");
+    l.font("Inter", "bold", 9, band === "Validate" ? C.white : C.ink);
+    doc.text(String(stage), x + 4, l.y, { align: "center" });
+  };
+  l.y += 4;
   header();
   for (const r of c.rows) {
     if (l.y + 8 > l.bottom) {
       l.page();
+      l.y += 4;
       header();
     }
     l.font("Inter", "bold", 9.5);
@@ -392,23 +408,24 @@ export async function renderCohortSummary(c: CohortSummary, meta: Meta): Promise
       const x = l.left + nameW + i * dimW;
       if (st === null) {
         l.font("Inter", "normal", 9.5, C.faint);
-        doc.text("—", x, l.y);
-        return;
-      }
-      stageBar(l, x, l.y - 3, Math.min(dimW - 12, 22), st, st <= 3 ? "Explore" : st <= 6 ? "Validate" : "Scale", 2.6);
-      l.font("Inter", "normal", 9.5);
-      doc.text(String(st), x + Math.min(dimW - 12, 22) + 2, l.y);
+        doc.text("—", x + 4, l.y, { align: "center" });
+      } else pill(st, x);
     });
-    l.font("Inter", "normal", 9.5, r.average === null ? C.faint : C.ink);
-    doc.text(r.average === null ? "Not submitted" : r.average.toFixed(1), l.left + nameW + c.dimensionNames.length * dimW, l.y);
-    doc.text(r.bottleneck ?? "—", l.left + nameW + c.dimensionNames.length * dimW + avgW, l.y);
+    if (r.average === null) {
+      l.font("Inter", "normal", 9.5, C.faint);
+      doc.text("Not submitted", avgX, l.y);
+    } else {
+      l.font("Inter", "normal", 9.5);
+      doc.text(r.average.toFixed(1), avgX, l.y);
+      doc.text(doc.splitTextToSize(safe(r.bottleneck ?? "—"), botW - 2)[0] as string, avgX + avgW, l.y);
+    }
     l.y += 3;
     l.rule();
     l.y += 5.5;
   }
   l.font("Inter", "bold", 9.5);
   doc.text("Cohort average", l.left, l.y);
-  c.averages.forEach((a, i) => doc.text(a === null ? "—" : a.toFixed(1), l.left + nameW + i * dimW, l.y));
+  c.averages.forEach((a, i) => doc.text(a === null ? "—" : a.toFixed(1), l.left + nameW + i * dimW + 4, l.y, { align: "center" }));
   l.y += 12;
 
   l.ensure(30);
@@ -438,7 +455,7 @@ export async function renderCohortSummary(c: CohortSummary, meta: Meta): Promise
       doc.text(doc.splitTextToSize(safe(d.startup), nameW - 4)[0] as string, l.left, l.y);
       d.changes.forEach((v, i) => {
         l.font("Inter", "bold", 9.5, v === null ? C.faint : v > 0 ? C.ok : v < 0 ? C.danger : C.muted);
-        doc.text(v === null ? "—" : v > 0 ? `+${v}` : String(v), l.left + nameW + i * dimW, l.y);
+        doc.text(v === null ? "—" : v > 0 ? `+${v}` : String(v), l.left + nameW + i * dimW + 4, l.y, { align: "center" });
       });
       l.y += 3;
       l.rule();

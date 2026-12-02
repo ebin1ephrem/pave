@@ -66,6 +66,7 @@ export function nextActions(d: DimensionResult, plan: Plan | null): string[] {
     for (const group of cell.evidence_groups) {
       if (out.length >= MAX_ACTIONS) return out;
       if (group.some((t) => held.has(t))) continue;
+      group.forEach((t) => held.add(t)); // name each piece of proof once
       out.push(`Produce and attach: ${group.map((t) => LABEL.get(t) ?? t).join(" or ")} (needed for Stage ${cell.stage}).`);
     }
   }
