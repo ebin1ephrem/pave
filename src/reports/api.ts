@@ -1,0 +1,215 @@
+import { CHECKPOINT_LABEL, type CheckpointType } from "@/founder/api";
+import { supabase } from "@/lib/supabase";
+import { loadPlans } from "@/manager/collab";
+import type { StartupResult } from "@/manager/results";
+import { cohortSummary, reportCode, startupProfile } from "./content";
+import type { Meta } from "./pdf";
+
+/**
+ * Generates Venture Progression Profiles in the browser, stores each PDF in the private `reports`
+ * bucket and records it, so the same file can be downloaded again later and quoted by its ID.
+ */
+
+function db() {
+  if (!supabase) throw new Error("PAVE is not connected to its database.");
+  return supabase;
+}
+function fail(error: { message: string } | null): void {
+  if (error) throw new Error(error.message);
+}
+
+export interface StoredReport {
+  id: string;
+  code: string;
+  kind: "startup" | "cohort";
+  program_id: string;
+  enrollment_id: string | null;
+  checkpoint_type: CheckpointType;
+  storage_path: string;
+  file_name: string;
+  generated_at: string;
+}
+const COLUMNS = "id, code, kind, program_id, enrollment_id, checkpoint_type, storage_path, file_name, generated_at";
+
+const slug = (s: string) =>
+  s
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^A-Za-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60) || "startup";
+
+// Tenant logo -------------------------------------------------------------------------------------
+
+const logos = new Map<string, Promise<Meta["logo"]>>();
+
+/** The tenant's logo, ready to draw on a cover; null when none is set or it cannot be read. */
+export function tenantLogo(tenantId: string): Promise<Meta["logo"]> {
+  let p = logos.get(tenantId);
+  if (!p) {
+    p = (async () => {
+      const { data: t } = await db().from("tenants").select("logo_path").eq("id", tenantId).maybeSingle();
+      const path = (t as { logo_path: string | null } | null)?.logo_path;
+      if (!path) return null;
+      const { data, error } = await db().storage.from("branding").download(path);
+      if (error || !data) return null;
+      return imageInfo(data, path.endsWith(".png") ? "PNG" : "JPEG");
+    })().catch(() => null);
+    logos.set(tenantId, p);
+  }
+  return p;
+}
+
+async function imageInfo(blob: Blob, format: "PNG" | "JPEG"): Promise<NonNullable<Meta["logo"]>> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result as string);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+  const { width, height } = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    img.onerror = () => reject(new Error("The logo could not be read as an image."));
+    img.src = dataUrl;
+  });
+  return { dataUrl, format, width, height };
+}
+
+export const LOGO_MAX_BYTES = 1024 * 1024;
+
+/** Replaces the tenant's logo. PNG or JPEG, up to 1 MB. */
+export async function uploadLogo(tenantId: string, file: File): Promise<string> {
+  const ext = file.type === "image/png" ? "png" : file.type === "image/jpeg" ? "jpg" : null;
+  if (!ext) throw new Error("Use a PNG or JPEG image.");
+  if (file.size > LOGO_MAX_BYTES) throw new Error("The logo must be 1 MB or smaller.");
+  await imageInfo(file, ext === "png" ? "PNG" : "JPEG"); // rejects files that are not really images
+  const path = `${tenantId}/logo.${ext}`;
+  const { error } = await db().storage.from("branding").upload(path, file, { upsert: true, contentType: file.type });
+  fail(error);
+  const other = `${tenantId}/logo.${ext === "png" ? "jpg" : "png"}`;
+  await db().storage.from("branding").remove([other]);
+  const { error: e2 } = await db().from("tenants").update({ logo_path: path }).eq("id", tenantId);
+  fail(e2);
+  logos.delete(tenantId);
+  return path;
+}
+
+export async function removeLogo(tenantId: string): Promise<void> {
+  const { error } = await db().storage.from("branding").remove([`${tenantId}/logo.png`, `${tenantId}/logo.jpg`]);
+  fail(error);
+  const { error: e2 } = await db().from("tenants").update({ logo_path: null }).eq("id", tenantId);
+  fail(e2);
+  logos.delete(tenantId);
+}
+
+export async function logoPreview(tenantId: string): Promise<string | null> {
+  return (await tenantLogo(tenantId))?.dataUrl ?? null;
+}
+
+// Generation ------------------------------------------------------------------------------------
+
+async function store(input: {
+  blob: Blob;
+  code: string;
+  kind: "startup" | "cohort";
+  programId: string;
+  enrollmentId: string | null;
+  type: CheckpointType;
+  fileName: string;
+}): Promise<StoredReport> {
+  const path = `${input.programId}/${input.enrollmentId ?? "cohort"}/${input.code}.pdf`;
+  const { error } = await db().storage.from("reports").upload(path, input.blob, { contentType: "application/pdf", upsert: false });
+  fail(error);
+  const { data, error: e2 } = await db()
+    .from("reports")
+    .insert({
+      code: input.code,
+      kind: input.kind,
+      program_id: input.programId,
+      enrollment_id: input.enrollmentId,
+      checkpoint_type: input.type,
+      storage_path: path,
+      file_name: input.fileName,
+    })
+    .select(COLUMNS)
+    .single();
+  if (e2) {
+    await db().storage.from("reports").remove([path]);
+    throw new Error(e2.message);
+  }
+  return data as StoredReport;
+}
+
+/** Builds, stores and records one startup's profile for a submitted checkpoint. */
+export async function generateStartupReport(s: StartupResult, type: CheckpointType): Promise<StoredReport> {
+  const r = s.checkpoints[type];
+  if (!r?.dims) throw new Error(`${s.name} has not submitted the ${CHECKPOINT_LABEL[type]}.`);
+  const plans = await loadPlans([r.checkpoint.id]);
+  const content = startupProfile(s, type, plans[r.checkpoint.id] ?? null);
+  const [{ renderStartupProfile }, logo] = await Promise.all([import("./pdf"), tenantLogo(s.tenantId)]);
+  const now = new Date();
+  const code = reportCode(now);
+  const blob = await renderStartupProfile(content, { code, generatedAt: now, logo });
+  return store({
+    blob,
+    code,
+    kind: "startup",
+    programId: s.programId,
+    enrollmentId: s.enrollmentId,
+    type,
+    fileName: `VPP ${slug(s.name)} ${CHECKPOINT_LABEL[type]} ${code}.pdf`,
+  });
+}
+
+export async function generateCohortReport(startups: StartupResult[], type: CheckpointType): Promise<StoredReport> {
+  const first = startups[0];
+  if (!first) throw new Error("There are no startups in this program.");
+  if (!startups.some((s) => s.checkpoints[type]?.dims)) throw new Error(`No startup has submitted the ${CHECKPOINT_LABEL[type]} yet.`);
+  const content = cohortSummary(startups, type, first.programName, first.tenantName);
+  const [{ renderCohortSummary }, logo] = await Promise.all([import("./pdf"), tenantLogo(first.tenantId)]);
+  const now = new Date();
+  const code = reportCode(now);
+  const blob = await renderCohortSummary(content, { code, generatedAt: now, logo });
+  return store({
+    blob,
+    code,
+    kind: "cohort",
+    programId: first.programId,
+    enrollmentId: null,
+    type,
+    fileName: `Cohort ${slug(first.programName)} ${CHECKPOINT_LABEL[type]} ${code}.pdf`,
+  });
+}
+
+// Listing and download ----------------------------------------------------------------------------
+
+export async function listReports(filter: { programId: string } | { enrollmentIds: string[] }): Promise<StoredReport[]> {
+  let q = db().from("reports").select(COLUMNS).order("generated_at", { ascending: false }).limit(500);
+  if ("programId" in filter) q = q.eq("program_id", filter.programId);
+  else {
+    if (filter.enrollmentIds.length === 0) return [];
+    q = q.in("enrollment_id", filter.enrollmentIds);
+  }
+  const { data, error } = await q;
+  fail(error);
+  return (data ?? []) as StoredReport[];
+}
+
+/** Downloads a stored report under its file name. */
+export async function downloadReport(r: StoredReport): Promise<void> {
+  const { data, error } = await db().storage.from("reports").createSignedUrl(r.storage_path, 60, { download: r.file_name });
+  fail(error);
+  const a = document.createElement("a");
+  a.href = data!.signedUrl;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+export async function deleteReport(r: StoredReport): Promise<void> {
+  const { error } = await db().from("reports").delete().eq("id", r.id);
+  fail(error);
+  await db().storage.from("reports").remove([r.storage_path]);
+}

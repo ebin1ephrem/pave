@@ -10,6 +10,7 @@ import FounderOverview from "@/pages/founder/overview";
 import FounderPlan from "@/pages/founder/plan";
 import { RequireRole } from "@/pages/guard";
 import ManagerCheckpoints from "@/pages/manager/checkpoints";
+import Profiles from "@/pages/manager/profiles";
 import Cohort from "@/pages/manager/cohort";
 import EvidenceGaps from "@/pages/manager/gaps";
 import StartupDetail from "@/pages/manager/startup-detail";
@@ -62,6 +63,7 @@ export default function App() {
           <Route element={<RequireRole roles={["manager", "customer_admin", "merstra_admin"]} />}>
             <Route path="/manager" element={<Cohort />} />
             <Route path="/manager/evidence-gaps" element={<EvidenceGaps />} />
+            <Route path="/manager/profiles" element={<Profiles />} />
             <Route path="/manager/startups/:enrollmentId" element={<StartupDetail />} />
             <Route path="/manager/startups/:enrollmentId/assessment/:type" element={<FounderForm asManager />} />
           </Route>

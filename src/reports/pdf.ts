@@ -1,0 +1,453 @@
+import type { jsPDF as JsPDF } from "jspdf";
+import interRegularUrl from "@/assets/pdf-fonts/Inter-Regular.ttf?url";
+import interSemiBoldUrl from "@/assets/pdf-fonts/Inter-SemiBold.ttf?url";
+import interTightUrl from "@/assets/pdf-fonts/InterTight-Medium.ttf?url";
+import type { CohortSummary, StartupProfile } from "./content";
+
+/**
+ * Lays out the Venture Progression Profile and the cohort summary as PDFs, in the browser.
+ * Colours and type follow /design/tokens.md. jsPDF is loaded only when a report is generated.
+ */
+
+const C = {
+  ink: "#151515",
+  muted: "#707070",
+  faint: "#9a9a9a",
+  line: "#e7e7e7",
+  subtle: "#f6f7f4",
+  accent: "#b9ff5a",
+  ok: "#1f7a4d",
+  warn: "#b76e00",
+  danger: "#c0392b",
+  white: "#ffffff",
+};
+const BAND_FILL: Record<string, string> = { Explore: "#d8d8d8", Validate: C.ink, Scale: C.accent };
+const CONF_COLOR: Record<string, string> = { High: C.ok, Medium: C.warn, Low: C.danger };
+const FOOTER = "Merstra 2026";
+
+export interface Meta {
+  code: string;
+  generatedAt: Date;
+  /** Tenant logo as a data URL, for co-branding the cover. */
+  logo?: { dataUrl: string; format: "PNG" | "JPEG"; width: number; height: number } | null;
+}
+
+let fontData: Promise<Record<string, string>> | null = null;
+
+async function toBase64(url: string): Promise<string> {
+  const buf = new Uint8Array(await (await fetch(url)).arrayBuffer());
+  let s = "";
+  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+async function newDoc(orientation: "portrait" | "landscape"): Promise<JsPDF> {
+  const { jsPDF } = await import("jspdf");
+  fontData ??= Promise.all([toBase64(interRegularUrl), toBase64(interSemiBoldUrl), toBase64(interTightUrl)]).then(([r, b, t]) => ({
+    "Inter-Regular.ttf": r,
+    "Inter-SemiBold.ttf": b,
+    "InterTight-Medium.ttf": t,
+  }));
+  const fonts = await fontData;
+  const doc = new jsPDF({ orientation, unit: "mm", format: "a4", compress: true });
+  for (const [file, data] of Object.entries(fonts)) doc.addFileToVFS(file, data);
+  doc.addFont("Inter-Regular.ttf", "Inter", "normal");
+  doc.addFont("Inter-SemiBold.ttf", "Inter", "bold");
+  doc.addFont("InterTight-Medium.ttf", "InterTight", "normal");
+  doc.setFont("Inter", "normal");
+  doc.setLineHeightFactor(1.35);
+  return doc;
+}
+
+// Characters the embedded font subset can draw; anything else is simplified or replaced.
+const SUPPORTED = (cp: number) =>
+  (cp >= 0x20 && cp < 0x7f) || (cp >= 0xa0 && cp < 0x180) || (cp >= 0x2010 && cp <= 0x2026) ||
+  [0x2030, 0x2032, 0x2033, 0x2192, 0x2212, 0x0394, 0x2265, 0x2264].includes(cp);
+export function safe(text: string): string {
+  return [...text.replace(/\s+/g, " ").normalize("NFKC")]
+    .map((ch) => {
+      const cp = ch.codePointAt(0)!;
+      if (SUPPORTED(cp)) return ch;
+      const stripped = ch.normalize("NFKD").replace(/[̀-ͯ]/g, "");
+      return [...stripped].every((c) => SUPPORTED(c.codePointAt(0)!)) && stripped ? stripped : "?";
+    })
+    .join("")
+    .trim();
+}
+
+const fmtDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
+class Layout {
+  y: number;
+  readonly left: number;
+  readonly right: number;
+  readonly bottom: number;
+  constructor(public doc: JsPDF, margin = 18, readonly top = 20) {
+    this.left = margin;
+    this.right = doc.internal.pageSize.getWidth() - margin;
+    this.bottom = doc.internal.pageSize.getHeight() - 20;
+    this.y = top;
+  }
+  get width() {
+    return this.right - this.left;
+  }
+  page() {
+    this.doc.addPage();
+    this.y = this.top;
+  }
+  ensure(height: number) {
+    if (this.y + height > this.bottom) this.page();
+  }
+  font(family: "Inter" | "InterTight", style: "normal" | "bold", size: number, color = C.ink) {
+    this.doc.setFont(family, style);
+    this.doc.setFontSize(size);
+    this.doc.setTextColor(color);
+  }
+  lines(text: string, width: number): string[] {
+    return this.doc.splitTextToSize(safe(text), width) as string[];
+  }
+  lineH(size: number) {
+    return size * 0.3528 * 1.35;
+  }
+  /** Writes wrapped text at x, moving down and onto new pages as needed. */
+  para(text: string, x = this.left, width = this.right - x, size = 10, color = C.ink, style: "normal" | "bold" = "normal") {
+    this.font("Inter", style, size, color);
+    for (const line of this.lines(text, width)) {
+      this.ensure(this.lineH(size));
+      this.doc.text(line, x, this.y + this.lineH(size) * 0.75);
+      this.y += this.lineH(size);
+    }
+  }
+  eyebrow(text: string, x = this.left, color = C.muted) {
+    this.font("Inter", "bold", 7.5, color);
+    this.doc.setCharSpace(0.35);
+    this.doc.text(safe(text).toUpperCase(), x, this.y + 3);
+    this.doc.setCharSpace(0);
+    this.y += 5;
+  }
+  heading(text: string, size: number) {
+    this.font("InterTight", "normal", size);
+    for (const line of this.lines(text, this.width)) {
+      this.doc.text(line, this.left, this.y + this.lineH(size) * 0.8);
+      this.y += this.lineH(size) * 0.92;
+    }
+  }
+  rule(y = this.y) {
+    this.doc.setDrawColor(C.line);
+    this.doc.setLineWidth(0.25);
+    this.doc.line(this.left, y, this.right, y);
+  }
+  bullets(items: string[], empty: string, numbered = false) {
+    if (items.length === 0) return this.para(empty, this.left + 4, undefined, 9.5, C.muted);
+    items.forEach((item, i) => {
+      this.font("Inter", "normal", 9.5);
+      const lines = this.lines(item, this.width - 8);
+      this.ensure(this.lineH(9.5) * Math.min(lines.length, 2));
+      if (numbered) {
+        this.font("Inter", "bold", 9.5, C.muted);
+        this.doc.text(`${i + 1}.`, this.left + 1, this.y + this.lineH(9.5) * 0.75);
+      } else {
+        this.doc.setFillColor(C.ink);
+        this.doc.circle(this.left + 2, this.y + this.lineH(9.5) * 0.5, 0.55, "F");
+      }
+      this.para(item, this.left + 6, this.width - 6, 9.5);
+      this.y += 0.8;
+    });
+  }
+}
+
+function brand(l: Layout, x: number, y: number) {
+  const d = l.doc;
+  d.setFillColor(C.ink);
+  d.roundedRect(x, y, 8, 8, 1.4, 1.4, "F");
+  d.setDrawColor(C.accent);
+  d.setLineWidth(0.7);
+  d.lines([[2.1, 0], [0, -2.1], [2.1, 0], [0, -2.1], [2.1, 0]], x + 1.4, y + 6.2, [1, 1], "S", false);
+  l.font("InterTight", "normal", 13);
+  d.text("PAVE", x + 10.5, y + 6);
+}
+
+function footers(doc: JsPDF, meta: Meta) {
+  const n = doc.getNumberOfPages();
+  const w = doc.internal.pageSize.getWidth();
+  const h = doc.internal.pageSize.getHeight();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i);
+    doc.setDrawColor(C.line);
+    doc.setLineWidth(0.25);
+    doc.line(18, h - 13, w - 18, h - 13);
+    doc.setFont("Inter", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(C.muted);
+    doc.text(FOOTER, 18, h - 8.5);
+    doc.text(`Report ${meta.code} · Generated ${fmtDate(meta.generatedAt)} · Page ${i} of ${n}`, w - 18, h - 8.5, { align: "right" });
+  }
+}
+
+function stageBar(l: Layout, x: number, y: number, width: number, stage: number, band: string, h = 4.2) {
+  const gap = 0.9;
+  const cell = (width - gap * 8) / 9;
+  for (let i = 0; i < 9; i++) {
+    l.doc.setFillColor(i < stage ? BAND_FILL[band] ?? C.ink : C.subtle);
+    if (i >= stage) l.doc.setDrawColor(C.line);
+    l.doc.roundedRect(x + i * (cell + gap), y, cell, h, 0.8, 0.8, i < stage ? "F" : "FD");
+  }
+}
+
+export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promise<Blob> {
+  const doc = await newDoc("portrait");
+  const l = new Layout(doc);
+  doc.setProperties({ title: `Venture Progression Profile: ${safe(p.startup)}`, subject: `${p.checkpoint} · ${safe(p.program)}`, author: "PAVE by Merstra", creator: "PAVE" });
+
+  // Cover ----------------------------------------------------------------------------------
+  brand(l, l.left, 20);
+  if (meta.logo) {
+    const maxW = 42, maxH = 16;
+    const s = Math.min(maxW / meta.logo.width, maxH / meta.logo.height);
+    const w = meta.logo.width * s, h = meta.logo.height * s;
+    doc.addImage(meta.logo.dataUrl, meta.logo.format, l.right - w, 20 + (8 - h) / 2 > 14 ? 14 : 20 + (8 - h) / 2, w, h);
+  }
+  l.y = 72;
+  l.eyebrow("Venture Progression Profile");
+  l.y += 2;
+  l.heading(p.startup, 32);
+  l.y += 6;
+  l.para(`${p.checkpoint} checkpoint`, l.left, undefined, 13, C.muted);
+  l.y += 14;
+  l.rule();
+  l.y += 6;
+  const facts: [string, string][] = [
+    ["Program", p.program],
+    ["Organisation", p.tenant ?? "—"],
+    ["Checkpoint", p.checkpoint],
+    ["Submitted", p.submittedAt ? fmtDate(new Date(p.submittedAt)) : "—"],
+    ["Generated", fmtDate(meta.generatedAt)],
+    ["Report ID", meta.code],
+  ];
+  const colW = l.width / 2;
+  facts.forEach(([k, v], i) => {
+    const x = l.left + (i % 2) * colW;
+    const y = l.y + Math.floor(i / 2) * 16;
+    l.font("Inter", "bold", 7.5, C.muted);
+    doc.text(k.toUpperCase(), x, y + 3);
+    l.font("Inter", "normal", 11);
+    doc.text(doc.splitTextToSize(safe(v), colW - 6)[0] as string, x, y + 9);
+  });
+  l.y += 52;
+  // Summary panel
+  doc.setFillColor(C.ink);
+  doc.roundedRect(l.left, l.y, l.width, 34, 4, 4, "F");
+  l.font("Inter", "bold", 7.5, "#a6a6a6");
+  doc.text("AVERAGE STAGE", l.left + 8, l.y + 10);
+  doc.text("BOTTLENECK", l.left + l.width / 2, l.y + 10);
+  l.font("InterTight", "normal", 22, C.white);
+  doc.text(p.average.toFixed(1), l.left + 8, l.y + 23);
+  doc.text(safe(p.bottleneck), l.left + l.width / 2, l.y + 23);
+  doc.setFillColor(C.accent);
+  doc.roundedRect(l.left + l.width / 2, l.y + 26.5, 12, 1.2, 0.6, 0.6, "F");
+  l.y += 46;
+  l.para("Six dimensions are each placed on a nine-stage scale. A stage is awarded only when its test is met and proof exists. Explore covers Stages 1 to 3, Validate 4 to 6, and Scale 7 to 9.", l.left, undefined, 9.5, C.muted);
+
+  // Profile chart ---------------------------------------------------------------------------
+  l.page();
+  l.eyebrow("Profile");
+  l.heading("Where the venture stands", 20);
+  l.y += 8;
+  const labelW = 38, statusW = 52;
+  const barW = l.width - labelW - statusW - 6;
+  for (const d of p.dimensions) {
+    l.font("Inter", "bold", 10);
+    doc.text(safe(d.name), l.left, l.y + 4);
+    stageBar(l, l.left + labelW, l.y + 0.8, barW, d.stage, d.band, 4.6);
+    l.font("Inter", "normal", 9.5);
+    doc.text(`Stage ${d.stage} · ${d.band}`, l.left + labelW + barW + 6, l.y + 3.2);
+    doc.setFillColor(CONF_COLOR[d.confidence] ?? C.muted);
+    doc.circle(l.left + labelW + barW + 7.1, l.y + 6.9, 0.9, "F");
+    l.font("Inter", "normal", 8, C.muted);
+    doc.text(`${d.confidence} confidence${d.adjusted ? " · adjusted" : ""}`, l.left + labelW + barW + 9, l.y + 7.6);
+    l.y += 13;
+  }
+  // Stage numbers under the bars
+  l.font("Inter", "normal", 7.5, C.faint);
+  const cell = (barW - 0.9 * 8) / 9;
+  for (let i = 0; i < 9; i++) doc.text(String(i + 1), l.left + labelW + i * (cell + 0.9) + cell / 2, l.y, { align: "center" });
+  l.y += 8;
+  // Legend
+  let lx = l.left + labelW;
+  for (const band of ["Explore", "Validate", "Scale"]) {
+    doc.setFillColor(BAND_FILL[band]!);
+    doc.roundedRect(lx, l.y - 2.6, 4, 3, 0.6, 0.6, "F");
+    l.font("Inter", "normal", 8, C.muted);
+    doc.text(band, lx + 5.5, l.y);
+    lx += 28;
+  }
+  l.y += 12;
+  l.rule();
+  l.y += 8;
+  l.para(`The bottleneck is ${p.bottleneck}: the lowest dimension at this checkpoint. Confidence reflects the proof behind each stage: high when the proof was accepted on review, medium when it is attached but not yet reviewed or reviewed as weak, low when the stage rests on a written answer alone.`, l.left, undefined, 9.5, C.muted);
+
+  // Dimensions --------------------------------------------------------------------------------
+  l.page();
+  p.dimensions.forEach((d, i) => {
+    if (i > 0) {
+      l.ensure(70);
+      if (l.y > l.top) {
+        l.y += 4;
+        l.rule();
+        l.y += 8;
+      }
+    }
+    l.eyebrow(`Dimension ${i + 1} of 6`);
+    l.heading(d.name, 17);
+    l.y += 2;
+    stageBar(l, l.left, l.y, 60, d.stage, d.band, 3.4);
+    l.font("Inter", "bold", 9.5);
+    doc.text(`Stage ${d.stage} · ${d.band}`, l.left + 64, l.y + 3);
+    doc.setFillColor(CONF_COLOR[d.confidence] ?? C.muted);
+    doc.circle(l.left + 104, l.y + 1.9, 0.9, "F");
+    l.font("Inter", "normal", 9, C.muted);
+    doc.text(`${d.confidence} confidence${d.adjusted ? " · adjusted by the program manager" : ""}`, l.left + 106.5, l.y + 3);
+    l.y += 9;
+    const block = (title: string, items: string[], empty: string, numbered = false) => {
+      l.ensure(14);
+      l.eyebrow(title);
+      l.bullets(items, empty, numbered);
+      l.y += 2.5;
+    };
+    block("Why this stage", d.rationale, "No rationale recorded.");
+    block("Evidence relied on", d.reliedOn, "No evidence was relied on at this stage.");
+    block("Evidence missing", d.missing, "Nothing missing for the stages claimed.");
+    block("Suggested next actions", d.nextActions, "None.", true);
+  });
+
+  // Benchmark to Endline ----------------------------------------------------------------------
+  if (p.delta) {
+    l.page();
+    l.eyebrow("Progress");
+    l.heading("Benchmark to Endline", 20);
+    l.y += 6;
+    const cols = [l.left, l.left + 70, l.left + 105, l.left + 140];
+    l.font("Inter", "bold", 7.5, C.muted);
+    ["DIMENSION", "BENCHMARK", "ENDLINE", "CHANGE"].forEach((h, i) => doc.text(h, cols[i]!, l.y));
+    l.y += 3;
+    l.rule();
+    l.y += 6;
+    for (const r of p.delta) {
+      l.font("Inter", "normal", 10.5);
+      doc.text(safe(r.name), cols[0]!, l.y);
+      doc.text(`Stage ${r.from}`, cols[1]!, l.y);
+      doc.text(`Stage ${r.to}`, cols[2]!, l.y);
+      l.font("Inter", "bold", 10.5, r.change > 0 ? C.ok : r.change < 0 ? C.danger : C.muted);
+      doc.text(r.change > 0 ? `+${r.change}` : String(r.change), cols[3]!, l.y);
+      l.y += 4;
+      l.rule();
+      l.y += 6;
+    }
+    l.y += 4;
+    l.para("Reported change is always Benchmark to Endline. Midline is used to track progress during the program but is not counted in this change.", l.left, undefined, 9.5, C.muted);
+  }
+
+  footers(doc, meta);
+  return doc.output("blob");
+}
+
+export async function renderCohortSummary(c: CohortSummary, meta: Meta): Promise<Blob> {
+  const doc = await newDoc("landscape");
+  const l = new Layout(doc, 16, 18);
+  doc.setProperties({ title: `Cohort summary: ${safe(c.program)}`, subject: c.checkpoint, author: "PAVE by Merstra", creator: "PAVE" });
+
+  brand(l, l.left, 16);
+  if (meta.logo) {
+    const s = Math.min(40 / meta.logo.width, 14 / meta.logo.height);
+    doc.addImage(meta.logo.dataUrl, meta.logo.format, l.right - meta.logo.width * s, 14, meta.logo.width * s, meta.logo.height * s);
+  }
+  l.y = 34;
+  l.eyebrow("Cohort summary");
+  l.heading(`${c.program}`, 22);
+  l.y += 3;
+  l.para(`${c.checkpoint} · ${c.submitted} of ${c.total} startups submitted${c.tenant ? ` · ${c.tenant}` : ""}`, l.left, undefined, 10.5, C.muted);
+  l.y += 6;
+
+  const nameW = 64, avgW = 22, botW = 40;
+  const dimW = (l.width - nameW - avgW - botW) / c.dimensionNames.length;
+  const header = () => {
+    l.font("Inter", "bold", 7.5, C.muted);
+    doc.text("STARTUP", l.left, l.y);
+    c.dimensionNames.forEach((n, i) => doc.text(n.toUpperCase(), l.left + nameW + i * dimW, l.y, { maxWidth: dimW - 2 }));
+    doc.text("AVERAGE", l.left + nameW + c.dimensionNames.length * dimW, l.y);
+    doc.text("BOTTLENECK", l.left + nameW + c.dimensionNames.length * dimW + avgW, l.y);
+    l.y += 3;
+    l.rule();
+    l.y += 6;
+  };
+  header();
+  for (const r of c.rows) {
+    if (l.y + 8 > l.bottom) {
+      l.page();
+      header();
+    }
+    l.font("Inter", "bold", 9.5);
+    doc.text(doc.splitTextToSize(safe(r.startup), nameW - 4)[0] as string, l.left, l.y);
+    r.stages.forEach((st, i) => {
+      const x = l.left + nameW + i * dimW;
+      if (st === null) {
+        l.font("Inter", "normal", 9.5, C.faint);
+        doc.text("—", x, l.y);
+        return;
+      }
+      stageBar(l, x, l.y - 3, Math.min(dimW - 12, 22), st, st <= 3 ? "Explore" : st <= 6 ? "Validate" : "Scale", 2.6);
+      l.font("Inter", "normal", 9.5);
+      doc.text(String(st), x + Math.min(dimW - 12, 22) + 2, l.y);
+    });
+    l.font("Inter", "normal", 9.5, r.average === null ? C.faint : C.ink);
+    doc.text(r.average === null ? "Not submitted" : r.average.toFixed(1), l.left + nameW + c.dimensionNames.length * dimW, l.y);
+    doc.text(r.bottleneck ?? "—", l.left + nameW + c.dimensionNames.length * dimW + avgW, l.y);
+    l.y += 3;
+    l.rule();
+    l.y += 5.5;
+  }
+  l.font("Inter", "bold", 9.5);
+  doc.text("Cohort average", l.left, l.y);
+  c.averages.forEach((a, i) => doc.text(a === null ? "—" : a.toFixed(1), l.left + nameW + i * dimW, l.y));
+  l.y += 12;
+
+  l.ensure(30);
+  l.eyebrow("Stages by band, across all submitted startups and dimensions");
+  l.y += 1;
+  let bx = l.left;
+  for (const b of c.bands) {
+    doc.setFillColor(BAND_FILL[b.band]!);
+    doc.roundedRect(bx, l.y, 4, 4, 0.6, 0.6, "F");
+    l.font("Inter", "normal", 10);
+    doc.text(`${b.band}  ${b.count}`, bx + 6, l.y + 3.4);
+    bx += 40;
+  }
+  l.y += 12;
+
+  if (c.delta.length) {
+    l.ensure(30);
+    l.eyebrow("Benchmark to Endline change");
+    l.y += 2;
+    header();
+    for (const d of c.delta) {
+      if (l.y + 8 > l.bottom) {
+        l.page();
+        header();
+      }
+      l.font("Inter", "bold", 9.5);
+      doc.text(doc.splitTextToSize(safe(d.startup), nameW - 4)[0] as string, l.left, l.y);
+      d.changes.forEach((v, i) => {
+        l.font("Inter", "bold", 9.5, v === null ? C.faint : v > 0 ? C.ok : v < 0 ? C.danger : C.muted);
+        doc.text(v === null ? "—" : v > 0 ? `+${v}` : String(v), l.left + nameW + i * dimW, l.y);
+      });
+      l.y += 3;
+      l.rule();
+      l.y += 5.5;
+    }
+  } else {
+    l.para("Benchmark to Endline change appears once startups have submitted both checkpoints.", l.left, undefined, 9.5, C.muted);
+  }
+
+  footers(doc, meta);
+  return doc.output("blob");
+}

@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { DIMENSIONS } from "../../../framework/schema";
 import { CommentThread } from "@/components/collab/comment-thread";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { StoredProfiles } from "@/components/reports/report-actions";
 import { SectionHeader } from "@/components/patterns/section-header";
 import { bandOf, StageBadge } from "@/components/patterns/stage-badge";
 import { StatStrip } from "@/components/patterns/stat-tile";
@@ -205,6 +206,7 @@ export default function FounderOverview() {
                 </article>
               ))}
             </div>
+            {enrollment ? <StoredProfiles enrollmentId={enrollment.id} /> : null}
           </>
         )}
       </PageBody>

@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useSession } from "@/auth/session";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadState, Notice } from "@/components/patterns/notice";
+import { LogoCard } from "@/components/reports/logo-card";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -79,6 +80,8 @@ export default function CustomerPrograms() {
           </form>
           {result ? <div className="mt-3"><Notice tone={result.tone}>{result.text}</Notice></div> : null}
         </Card>
+
+        {tenantId ? <LogoCard tenantId={tenantId} /> : null}
 
         <LoadState loading={loading} error={error}>
           {data && data.programs.length === 0 ? (

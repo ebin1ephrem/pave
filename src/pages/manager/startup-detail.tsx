@@ -10,6 +10,7 @@ import { FilterChips } from "@/components/patterns/filter-chips";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { StageBadge } from "@/components/patterns/stage-badge";
 import { StatStrip } from "@/components/patterns/stat-tile";
+import { GenerateProfileButton } from "@/components/reports/report-actions";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -86,6 +87,7 @@ export default function StartupDetail() {
               <Button asChild size="sm" variant="secondary">
                 <Link to={`/manager/startups/${startup.enrollmentId}/assessment/${type}`}>View answers</Link>
               </Button>
+              {canManage && result?.dims ? <GenerateProfileButton startup={startup} type={type} /> : null}
               {canManage && result?.checkpoint.status === "submitted" ? <Button size="sm" onClick={() => void onReviewed()}>Mark reviewed</Button> : null}
             </>
           ) : null
