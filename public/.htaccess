@@ -1,7 +1,44 @@
-# Serve index.html for app routes (/pricing, /framework, ...) so deep links and refreshes work.
+# Legacy URLs from the previous app, sent permanently to their PAVE equivalents.
+# Rules run before the single-page fallback below. This file is excluded from the banned-term
+# grep because it has to name the old paths (see CLAUDE.md).
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
+
+  # Public site
+  RewriteRule ^srl/?$ /framework [R=301,L,NC]
+  RewriteRule ^framework/.+$ /framework [R=301,L,NC]
+  RewriteRule ^glossary/?$ /faq [R=301,L,NC]
+  RewriteRule ^product/.+$ /product [R=301,L,NC]
+  RewriteRule ^(solutions(/.*)?|customers/?|emerging-markets/?)$ /who-its-for [R=301,L,NC]
+  RewriteRule ^(research(/.*)?|resources/.+|about/.+)$ /about [R=301,L,NC]
+  RewriteRule ^security/?$ /privacy [R=301,L,NC]
+  RewriteRule ^legal/?$ /terms [R=301,L,NC]
+
+  # Sign-in and account
+  RewriteRule ^(auth|admin/login|app|reset-password|settings)/?$ /sign-in [R=301,L,NC]
+
+  # Merstra admin (keeps /admin, /admin/aggregate, /admin/framework, /admin/audit)
+  RewriteRule ^admin/(programs|users)(/.*)?$ /admin [R=301,L,NC]
+  RewriteRule ^admin/customers(/.*)?$ /admin [R=301,L,NC]
+
+  # Customer
+  RewriteRule ^customer/(onboarding|settings)/?$ /customer [R=301,L,NC]
+  RewriteRule ^customer/programs(/.*)?$ /customer [R=301,L,NC]
+  RewriteRule ^customer/startups(/bulk)?/?$ /manager/startups [R=301,L,NC]
+
+  # Program manager
+  RewriteRule ^manager/startups/bulk/?$ /manager/startups [R=301,L,NC]
+  RewriteRule ^manager/(programs|enrollments)/?$ /manager [R=301,L,NC]
+  RewriteRule ^manager/(enrollment|review|benchmark|cohort)/.+$ /manager [R=301,L,NC]
+
+  # Founder
+  RewriteRule ^founder/assessments/?$ /founder/assessment [R=301,L,NC]
+  RewriteRule ^founder/enrollment/.+$ /founder/assessment [R=301,L,NC]
+  RewriteRule ^founder/assessment/[^/]+/(benchmark|midline|endline)/?$ /founder/assessment/$1 [R=301,L,NC]
+  RewriteRule ^founder/startup/?$ /founder [R=301,L,NC]
+
+  # Single-page app: serve index.html for app routes so deep links and refreshes work.
   RewriteRule ^index\.html$ - [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
