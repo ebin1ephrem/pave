@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { render } from "./emails/templates.ts";
 import { corsHeaders, isAllowedOrigin, parseOrigins } from "./lib/cors.ts";
 import { safeEqual } from "./lib/secret.ts";
+import { siteFromEnv } from "./lib/site.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -29,10 +30,14 @@ class Refused extends Error {
 const admin = createClient(URL_, SERVICE, { auth: { persistSession: false } });
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function siteOf(origin: unknown): string {
-  const o = typeof origin === "string" ? origin.replace(/\/+$/, "") : "";
-  if (/^https:\/\/[a-z0-9.-]+$/i.test(o) || /^http:\/\/localhost(:\d+)?$/.test(o)) return o;
-  throw new Refused("A valid site address is required.");
+/** The site that email links point to: env SITE_URL. Anything the request says (body.origin) is ignored. */
+function siteOf(): string {
+  try {
+    return siteFromEnv(Deno.env.get("SITE_URL"));
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e);
+    throw new Refused("The site address is not configured. Contact Merstra.", 500);
+  }
 }
 
 /** Sends one queued email. Without an email provider only invitations go out, through Supabase's own mail. */
@@ -146,7 +151,7 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
   switch (body.action) {
     case "invite_customer_admin": {
       if (!(await can("is_merstra_admin"))) throw new Refused("Only Merstra can add a customer administrator.", 403);
-      const site = siteOf(body.origin), email = emailOf(), tenant = text("tenant_id");
+      const site = siteOf(), email = emailOf(), tenant = text("tenant_id");
       const { data: t } = await admin.from("tenants").select("name").eq("id", tenant).maybeSingle();
       if (!t) throw new Refused("That organisation does not exist.");
       const user = await ensureUser(email, text("full_name") || null);
@@ -158,7 +163,7 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       if (!((await can("is_merstra_admin")) || (await can("is_tenant_admin", { _tenant: tenant })))) {
         throw new Refused("Only an administrator of this organisation can add managers.", 403);
       }
-      const site = siteOf(body.origin), email = emailOf();
+      const site = siteOf(), email = emailOf();
       const { data: t } = await admin.from("tenants").select("name").eq("id", tenant).maybeSingle();
       if (!t) throw new Refused("That organisation does not exist.");
       let context = t.name;
@@ -178,7 +183,7 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       if (!((await can("is_merstra_admin")) || (await can("manages_startup", { _startup: startup })))) {
         throw new Refused("You do not manage this startup.", 403);
       }
-      const site = siteOf(body.origin), email = emailOf();
+      const site = siteOf(), email = emailOf();
       const { data: s } = await admin.from("startups").select("name, tenant_id").eq("id", startup).maybeSingle();
       if (!s) throw new Refused("That startup does not exist.");
       const user = await ensureUser(email, text("full_name") || null);
@@ -188,7 +193,7 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
     case "notify_checkpoint_opened": {
       const program = text("program_id"), type = text("type");
       if (!(await can("manages_program", { _program: program }))) throw new Refused("You do not manage this program.", 403);
-      const site = siteOf(body.origin);
+      const site = siteOf();
       const { data: w } = await admin.from("checkpoint_windows").select("is_open, due_date").eq("program_id", program).eq("type", type).maybeSingle();
       if (!w?.is_open) throw new Refused("That checkpoint is not open.");
       const people = await founderRecipients({ program_id: program });
@@ -204,7 +209,7 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       const checkpoint = text("checkpoint_id");
       const { data: c } = await admin.from("checkpoints").select("type, enrollment_id").eq("id", checkpoint).maybeSingle();
       if (!c || !(await can("manages_enrollment", { _enrollment: c.enrollment_id }))) throw new Refused("You do not manage this startup.", 403);
-      const site = siteOf(body.origin);
+      const site = siteOf();
       const people = await founderRecipients({ enrollment_id: c.enrollment_id });
       const template = body.action === "request_evidence" ? "evidence_requested" : "checkpoint_reopened";
       return {

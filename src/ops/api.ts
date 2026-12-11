@@ -21,7 +21,7 @@ export async function pave(action: string, body: Record<string, unknown>): Promi
   const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL || "https://osgporxbqlmrufqyborv.supabase.co"}/functions/v1/pave`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.session?.access_token ?? ""}` },
-    body: JSON.stringify({ action, origin: window.location.origin, ...body }),
+    body: JSON.stringify({ action, ...body }),
   });
   const json = (await res.json().catch(() => ({}))) as { error?: string; emails?: EmailResult[] };
   if (!res.ok) throw new Error(json.error ?? "That did not work. Try again.");
