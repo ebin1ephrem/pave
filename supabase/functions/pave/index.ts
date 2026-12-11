@@ -3,6 +3,7 @@
 // rights with the same database functions the access rules use.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { render } from "./emails/templates.ts";
+import { corsHeaders, isAllowedOrigin, parseOrigins } from "./lib/cors.ts";
 import { safeEqual } from "./lib/secret.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -13,12 +14,10 @@ const EMAIL_FROM = Deno.env.get("EMAIL_FROM");
 // Shared with the daily job through Supabase Vault. When it is unset, dispatch is refused.
 const DISPATCH_SECRET = Deno.env.get("DISPATCH_SECRET");
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-dispatch-secret",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (body: unknown, status = 200) =>
+// Browsers may call this function only from these sites (comma-separated, exact origins).
+const ALLOWED_ORIGINS = parseOrigins(Deno.env.get("ALLOWED_ORIGINS"));
+
+const json = (cors: Record<string, string>, body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 class Refused extends Error {
@@ -221,27 +220,32 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
 }
 
 Deno.serve(async (req) => {
+  const origin = req.headers.get("Origin");
+  const cors = corsHeaders(origin, ALLOWED_ORIGINS);
+  // A browser always sends Origin; server-to-server calls (the daily job) send none.
+  // A request from a site that is not on the list is refused outright.
+  if (origin !== null && !isAllowedOrigin(origin, ALLOWED_ORIGINS)) return json(cors, { error: "Origin not allowed." }, 403);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+  if (req.method !== "POST") return json(cors, { error: "Use POST." }, 405);
   try {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
 
     // The daily job calls this with no sign-in, so it must prove itself with the shared secret.
     // It can only send mail that is already queued.
     if (body.action === "dispatch") {
-      if (!(await safeEqual(req.headers.get("x-dispatch-secret"), DISPATCH_SECRET))) return json({ error: "Unauthorized." }, 401);
-      return json({ processed: await dispatch() });
+      if (!(await safeEqual(req.headers.get("x-dispatch-secret"), DISPATCH_SECRET))) return json(cors, { error: "Unauthorized." }, 401);
+      return json(cors, { processed: await dispatch() });
     }
 
     const auth = req.headers.get("Authorization") ?? "";
     const caller = createClient(URL_, ANON, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const { data: who } = await caller.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
-    if (!who?.user) return json({ error: "Sign in first." }, 401);
+    if (!who?.user) return json(cors, { error: "Sign in first." }, 401);
     const { data: me } = await admin.from("profiles").select("full_name").eq("id", who.user.id).maybeSingle();
-    return json(await handle(body, caller, me?.full_name || who.user.email || "Your program"));
+    return json(cors, await handle(body, caller, me?.full_name || who.user.email || "Your program"));
   } catch (e) {
-    if (e instanceof Refused) return json({ error: e.message }, e.status);
+    if (e instanceof Refused) return json(cors, { error: e.message }, e.status);
     console.error(e);
-    return json({ error: "Something went wrong. Try again." }, 500);
+    return json(cors, { error: "Something went wrong. Try again." }, 500);
   }
 });
