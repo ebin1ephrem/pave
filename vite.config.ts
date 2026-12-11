@@ -6,5 +6,5 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  test: { include: ["framework/**/*.test.ts", "src/**/*.test.{ts,tsx}"] },
+  test: { include: ["framework/**/*.test.ts", "src/**/*.test.{ts,tsx}", "supabase/functions/**/*.test.ts"] },
 });

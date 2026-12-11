@@ -3,16 +3,19 @@
 // rights with the same database functions the access rules use.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { render } from "./emails/templates.ts";
+import { safeEqual } from "./lib/secret.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const RESEND_KEY = Deno.env.get("RESEND_API_KEY");
 const EMAIL_FROM = Deno.env.get("EMAIL_FROM");
+// Shared with the daily job through Supabase Vault. When it is unset, dispatch is refused.
+const DISPATCH_SECRET = Deno.env.get("DISPATCH_SECRET");
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-dispatch-secret",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const json = (body: unknown, status = 200) =>
@@ -223,8 +226,12 @@ Deno.serve(async (req) => {
   try {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
 
-    // The daily job calls this with no sign-in. It can only send mail that is already queued.
-    if (body.action === "dispatch") return json({ processed: await dispatch() });
+    // The daily job calls this with no sign-in, so it must prove itself with the shared secret.
+    // It can only send mail that is already queued.
+    if (body.action === "dispatch") {
+      if (!(await safeEqual(req.headers.get("x-dispatch-secret"), DISPATCH_SECRET))) return json({ error: "Unauthorized." }, 401);
+      return json({ processed: await dispatch() });
+    }
 
     const auth = req.headers.get("Authorization") ?? "";
     const caller = createClient(URL_, ANON, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
