@@ -163,7 +163,7 @@ async function founderRecipients(filter: { program_id?: string; enrollment_id?: 
   );
 }
 
-async function handle(body: Record<string, unknown>, caller: SupabaseClient, callerName: string) {
+async function handle(body: Record<string, unknown>, caller: SupabaseClient, callerName: string, callerId: string) {
   const can = async (fn: string, args: Record<string, unknown> = {}) => {
     const { data, error } = await caller.rpc(fn, args);
     if (error) throw new Refused("Your rights could not be checked.", 403);
@@ -178,6 +178,20 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
   const invite = (tenant_id: string, email: string, role: string, context: string, site: string) =>
     queue([{ tenant_id, to_email: email, template: "invitation", payload: { name: text("full_name"), role, context, inviter: callerName, site } }]);
 
+  // Records an invitation in the audit log against the invited person's user id, never the address.
+  // A failure to record is logged (without addresses) but does not undo the invitation.
+  type Sent = { to_email: string; status: string; detail: string | null };
+  const recordInvites = async (role: "founder" | "manager" | "customer_admin", tenant: string, sent: { user: string; status: string }[]) => {
+    for (const x of sent) {
+      const status = ["sent", "held", "skipped", "failed", "queued"].includes(x.status) ? x.status : "failed";
+      const { error } = await admin.rpc("record_audit_event", {
+        _actor: callerId, _action: `invite_${role}_${status}`, _table: "profiles", _row: x.user, _tenant: tenant,
+      });
+      if (error) console.error("record_audit_event failed:", redactEmails(error.message));
+    }
+  };
+  const statusOf = (emails: Sent[], email: string) => emails.find((e) => e.to_email === email)?.status ?? "failed";
+
   const startupOf = async (id: string) => {
     const { data } = await admin.from("startups").select("name, tenant_id").eq("id", id).maybeSingle();
     if (!data) throw new Refused("That startup does not exist.");
@@ -185,10 +199,12 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
   };
   // Sends a founder their invitation. A direct invitation (or Resend) replaces one still held from
   // an import, so "Send invites" cannot send it twice. Reserved test addresses are skipped in deliver().
-  const inviteFounder = async (s: { name: string; tenant_id: string }, email: string, site: string) => {
+  const inviteFounder = async (s: { name: string; tenant_id: string }, email: string, user: string, site: string) => {
     await admin.from("email_outbox").update({ status: "skipped", detail: REPLACED_DETAIL })
       .eq("status", "held").eq("template", "invitation").eq("tenant_id", s.tenant_id).eq("to_email", email);
-    return await invite(s.tenant_id, email, "founder", s.name, site);
+    const emails = await invite(s.tenant_id, email, "founder", s.name, site);
+    await recordInvites("founder", s.tenant_id, [{ user, status: statusOf(emails, email) }]);
+    return emails;
   };
 
   switch (body.action) {
@@ -199,7 +215,9 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       if (!t) throw new Refused("That organisation does not exist.");
       const user = await ensureUser(email, text("full_name") || null);
       await admin.from("tenant_members").upsert({ tenant_id: tenant, user_id: user, role: "customer_admin" });
-      return { emails: await invite(tenant, email, "customer_admin", t.name, site) };
+      const emails = await invite(tenant, email, "customer_admin", t.name, site);
+      await recordInvites("customer_admin", tenant, [{ user, status: statusOf(emails, email) }]);
+      return { emails };
     }
     case "invite_manager": {
       const tenant = text("tenant_id"), program = text("program_id");
@@ -219,7 +237,9 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       const { data: existing } = await admin.from("tenant_members").select("role").eq("tenant_id", tenant).eq("user_id", user).maybeSingle();
       if (!existing) await admin.from("tenant_members").insert({ tenant_id: tenant, user_id: user, role: "manager" });
       if (program) await admin.from("program_managers").upsert({ program_id: program, user_id: user });
-      return { emails: await invite(tenant, email, "manager", context, site) };
+      const emails = await invite(tenant, email, "manager", context, site);
+      await recordInvites("manager", tenant, [{ user, status: statusOf(emails, email) }]);
+      return { emails };
     }
     case "invite_founder": {
       const startup = text("startup_id");
@@ -231,7 +251,7 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       const user = await ensureUser(email, text("full_name") || null);
       const linked = await admin.from("startup_members").upsert({ startup_id: startup, user_id: user });
       if (linked.error) throw linked.error.code === "23514" ? new Refused(FOUNDER_LIMIT_MESSAGE) : linked.error;
-      return { emails: await inviteFounder(s, email, site) };
+      return { emails: await inviteFounder(s, email, user, site) };
     }
     case "add_cofounder": {
       // A founder (or the program's manager, or Merstra) adds another founder to the startup.
@@ -260,7 +280,7 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
         if (error.code === "42501") throw new Refused("You cannot add founders to this startup.", 403);
         throw new Refused("The co-founder could not be added. Try again.", 500);
       }
-      return { emails: await inviteFounder(s, email, site) };
+      return { emails: await inviteFounder(s, email, user, site) };
     }
     case "link_founders": {
       // After import_startups: link each founder to their new startup and hold or send their invitation.
@@ -285,6 +305,7 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       type Out = { line: number; startup_id: string; email: string | null; status: string; detail: string | null };
       const out: Out[] = [];
       const send: { id: string; to_email: string; template: string; payload: Record<string, string> }[] = [];
+      const userOf = new Map<number, string>(); // file line -> invited user id, for the audit log
       for (const plan of plans) {
         if ("refused" in plan) {
           out.push({ line: plan.line, startup_id: plan.startup_id, email: null, status: "failed", detail: plan.refused });
@@ -298,6 +319,7 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
         }
         try {
           const user = await ensureUser(plan.email, plan.full_name || null);
+          userOf.set(plan.line, user);
           const linked = await admin.from("startup_members").upsert({ startup_id: plan.startup_id, user_id: user });
           if (linked.error) throw linked.error.code === "23514" ? new Refused(FOUNDER_LIMIT_MESSAGE) : linked.error;
           const { data: queued, error } = await admin.from("email_outbox").insert({
@@ -321,6 +343,7 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
           if (o) Object.assign(o, { status: a.status, detail: a.detail });
         }
       }
+      await recordInvites("founder", p.tenant_id, out.flatMap((o) => (userOf.has(o.line) && o.status !== "failed" ? [{ user: userOf.get(o.line)!, status: o.status }] : [])));
       return { founders: out };
     }
     case "release_invites": {
@@ -340,13 +363,22 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       // Claim the rows first (held -> queued), so two presses cannot send the same invitation twice.
       const { data: claimed, error: claimError } = ids.length
         ? await admin.from("email_outbox").update({ status: "queued", detail: null }).in("id", ids).eq("status", "held")
-          .select("id, to_email, template, payload")
+          .select("id, tenant_id, to_email, template, payload")
         : { data: [], error: null };
       if (claimError) throw claimError;
       for (const row of claimed ?? []) await deliver({ ...row, payload: { ...row.payload, site } });
       const { data: after } = ids.length
         ? await admin.from("email_outbox").select("to_email, status, detail").in("id", ids)
         : { data: [] };
+      const claimedEmails = (claimed ?? []).map((r) => r.to_email);
+      const { data: people } = claimedEmails.length
+        ? await admin.from("profiles").select("id, email").in("email", claimedEmails)
+        : { data: [] };
+      const idOf = new Map((people ?? []).map((x) => [x.email as string, x.id as string]));
+      for (const r of claimed ?? []) {
+        const user = idOf.get(r.to_email);
+        if (user) await recordInvites("founder", r.tenant_id, [{ user, status: statusOf(after ?? [], r.to_email) }]);
+      }
       const { count } = await heldFor();
       return { emails: after ?? [], remaining: count ?? 0 };
     }
@@ -412,7 +444,7 @@ Deno.serve(async (req) => {
     if (!who?.user) return json(cors, { error: "Sign in first." }, 401);
     await enforce(actionChecks(body.action, who.user.id, ipHash));
     const { data: me } = await admin.from("profiles").select("full_name").eq("id", who.user.id).maybeSingle();
-    return json(cors, await handle(body, caller, me?.full_name || who.user.email || "Your program"));
+    return json(cors, await handle(body, caller, me?.full_name || who.user.email || "Your program", who.user.id));
   } catch (e) {
     if (e instanceof Refused) return json(cors, { error: e.message }, e.status);
     console.error(redactEmails(e instanceof Error ? `${e.name}: ${e.message}\n${e.stack ?? ""}` : String(e)));
