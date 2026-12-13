@@ -9,7 +9,7 @@ declare
   m2 uuid := gen_random_uuid(); fa uuid := gen_random_uuid(); fb uuid := gen_random_uuid();
   fc uuid := gen_random_uuid(); x1 uuid := gen_random_uuid(); x2 uuid := gen_random_uuid();
   x3 uuid := gen_random_uuid(); x4 uuid := gen_random_uuid();
-  t1 uuid; t2 uuid; p1 uuid; p1b uuid; p2 uuid; pnew uuid;
+  t1 uuid; t2 uuid; p1 uuid; p1b uuid; p2 uuid; pnew uuid; se uuid; log_id bigint; i int;
   sa uuid; sb uuid; sc uuid; sd uuid; ea uuid; eb uuid; ed uuid; ca uuid; cb uuid; cd uuid;
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; ok2 boolean; s text;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
@@ -288,7 +288,8 @@ begin
     perform set_config('role', 'none', true);
     select count(*) into n from public.startup_members where startup_id = sa and user_id = fc;
     select count(*) into n2 from public.audit_log
-    where table_name = 'startup_members' and action = 'INSERT' and actor = fa and new_row ->> 'user_id' = fc::text;
+    where table_name = 'startup_members' and action = 'INSERT' and actor = fa and row_id = fc::text
+      and new_row -> 'ids' ->> 'startup_id' = sa::text;
     perform set_config('role', 'authenticated', true);
     names := names || 'a founder can add a co-founder to their own startup, with an audit row'::text;
     oks := oks || (coalesce(ok, false) and n = 1 and n2 = 1); notes := notes || coalesce(s, 'added: ' || n || ', audit rows by founder A: ' || n2);
@@ -347,6 +348,109 @@ begin
       perform public.add_cofounder(sa, x4);
     exception when insufficient_privilege then ok := true; s := sqlerrm; end;
     names := names || 'signed-out visitors cannot add a co-founder'::text; oks := oks || ok; notes := notes || coalesce(s, 'add was allowed');
+
+    -- Audit events (PR8) --------------------------------------------------
+    perform set_config('role', 'none', true);
+    insert into public.startups (tenant_id, name) values (t1, 'To delete') returning id into se;
+    perform set_config('role', 'authenticated', true);
+
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    perform public.export_startup(sa);
+    perform public.log_export('cohort_csv', p1);
+    ok := false; s := null; begin
+      perform public.log_export('cohort_csv', p2);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    perform set_config('request.jwt.claims', json_build_object('sub', ta1, 'role', 'authenticated')::text, true);
+    perform public.delete_startup(se);
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.audit_log where action = 'export_startup' and actor = m1 and row_id = sa::text and tenant_id = t1;
+    names := names || 'a startup data export is recorded with the caller'::text; oks := oks || (n = 1); notes := notes || ('rows: ' || n);
+    select count(*) into n from public.audit_log where action = 'export_cohort_csv' and actor = m1 and row_id = p1::text;
+    names := names || 'a cohort CSV export is recorded; another tenant''s program is refused'::text; oks := oks || (n = 1 and ok); notes := notes || (coalesce(s, 'foreign export allowed') || '; rows: ' || n);
+    select count(*) into n from public.audit_log where action = 'delete_startup' and actor = ta1 and row_id = se::text and tenant_id = t1;
+    names := names || 'deleting a startup is recorded as delete_startup with the caller'::text; oks := oks || (n = 1); notes := notes || ('rows: ' || n);
+
+    -- Invitations are recorded by the pave function through record_audit_event (service role only).
+    perform set_config('role', 'authenticated', true);
+    ok := false; s := null; begin
+      perform public.record_audit_event(m1, 'invite_founder_sent', 'profiles', fc, t1);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    perform set_config('role', 'service_role', true);
+    perform public.record_audit_event(m1, 'invite_founder_sent', 'profiles', fc, t1);
+    ok2 := false; begin
+      perform public.record_audit_event(m1, 'anything at all', 'profiles', fc, t1);
+    exception when invalid_parameter_value then ok2 := true; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.audit_log where action = 'invite_founder_sent' and actor = m1 and row_id = fc::text and new_row is null;
+    names := names || 'an invitation is recorded by user id; only the server can record it'::text; oks := oks || (ok and ok2 and n = 1); notes := notes || (coalesce(s, 'a signed-in user could record it') || '; rows: ' || n);
+
+    -- The trigger now keeps ids and changed column names, never copied values.
+    update public.checkpoint_windows set is_open = false where program_id = p1 and type = 'benchmark';
+    select count(*) into n from public.audit_log
+    where table_name = 'checkpoint_windows' and action = 'UPDATE' and old_row is null
+      and new_row -> 'columns' = '["is_open"]'::jsonb and new_row -> 'ids' ->> 'program_id' = p1::text
+      and not (new_row ? 'is_open');
+    select count(*) into n2 from public.audit_log
+    where table_name = 'overrides' and (old_row is not null or new_row ? 'justification' or new_row::text like '%Signed pilot%');
+    names := names || 'audit rows hold ids and changed column names only, no values or free text'::text; oks := oks || (n = 1 and n2 = 0); notes := notes || ('window rows: ' || n || ', override rows with text: ' || n2);
+    insert into public.platform_admins (user_id) values (ta1);
+    delete from public.platform_admins where user_id = ta1;
+    select count(*) into n from public.audit_log where table_name = 'platform_admins' and row_id = ta1::text;
+    insert into public.consents (user_id, version) values (fb, 'test');
+    delete from public.consents where user_id = fb;
+    select count(*) into n2 from public.audit_log where table_name = 'consents' and action = 'DELETE' and row_id = fb::text;
+    names := names || 'Merstra admin grants and consent removals are recorded'::text; oks := oks || (n = 2 and n2 = 1); notes := notes || ('admin rows: ' || n || ', consent deletes: ' || n2);
+
+    -- Admin access log (PR7) -----------------------------------------------
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true);
+    ok := true; s := null; begin
+      log_id := public.open_startup_as_admin(sa, 'data_quality', null);
+    exception when others then ok := false; s := sqlerrm; end;
+    select count(*) into n from public.admin_access_log where id = log_id and admin_user_id = admin and startup_id = sa and tenant_id = t1 and reason_code = 'data_quality';
+    names := names || 'open_startup_as_admin writes a row with the caller as the admin'::text; oks := oks || (ok and n = 1); notes := notes || coalesce(s, 'rows: ' || n);
+    ok := false; begin
+      perform public.open_startup_as_admin(sa, 'other', '  ');
+    exception when invalid_parameter_value then ok := true; end;
+    ok2 := false; begin
+      perform public.open_startup_as_admin(sa, 'other', repeat('x', 141));
+    exception when invalid_parameter_value then ok2 := true; end;
+    n := 0; begin
+      perform public.open_startup_as_admin(sa, 'curiosity', null);
+    exception when invalid_parameter_value then n := 1; end;
+    names := names || 'reason rules: other needs a note, notes stop at 140, unknown codes are refused'::text; oks := oks || (ok and ok2 and n = 1); notes := notes || 'reason checks'::text;
+    ok := false; begin
+      update public.admin_access_log set note = 'changed' where id = log_id;
+    exception when insufficient_privilege then ok := true; end;
+    ok2 := false; begin
+      delete from public.admin_access_log where id = log_id;
+    exception when insufficient_privilege then ok2 := true; end;
+    perform set_config('role', 'none', true);
+    n := 0; begin
+      update public.admin_access_log set note = 'changed' where id = log_id;
+    exception when insufficient_privilege then n := n + 1; end;
+    begin
+      delete from public.admin_access_log where id = log_id;
+    exception when insufficient_privilege then n := n + 1; end;
+    select count(*) into n2 from public.admin_access_log where id = log_id and note is null;
+    perform set_config('role', 'authenticated', true);
+    names := names || 'the access log cannot be updated or deleted, even with full privileges'::text; oks := oks || (ok and ok2 and n = 2 and n2 = 1); notes := notes || ('blocked as owner: ' || n || ', row intact: ' || n2);
+    n := 0;
+    for i in 1..3 loop
+      perform set_config('request.jwt.claims', json_build_object('sub', (array[fa, m1, ta1])[i], 'role', 'authenticated')::text, true);
+      select count(*) into n2 from public.admin_access_log;
+      begin
+        perform public.open_startup_as_admin(sa, 'support_request', null);
+      exception when insufficient_privilege then n2 := n2 + 100; end;
+      n := n + n2;
+    end loop;
+    names := names || 'founders, managers and customer admins cannot read the access log or call the function'::text; oks := oks || (n = 300); notes := notes || ('score (300 = all refused, nothing read): ' || n);
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    perform set_config('role', 'anon', true);
+    ok := false; begin
+      perform public.open_startup_as_admin(sa, 'support_request', null);
+    exception when insufficient_privilege then ok := true; end;
+    names := names || 'signed-out visitors cannot call open_startup_as_admin'::text; oks := oks || ok; notes := notes || 'anon'::text;
 
     -- Integrity rules, checked with full privileges -----------------------
     perform set_config('role', 'none', true);
