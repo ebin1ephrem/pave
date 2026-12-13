@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { render } from "./emails/templates.ts";
 import { corsHeaders, isAllowedOrigin, parseOrigins } from "./lib/cors.ts";
 import { checkEmail } from "./lib/email.ts";
+import { actionChecks, type Check, clientIp, hashIp, publicChecks, withinLimits } from "./lib/ratelimit.ts";
 import { safeEqual } from "./lib/secret.ts";
 import { siteFromEnv } from "./lib/site.ts";
 
@@ -29,6 +30,29 @@ class Refused extends Error {
 }
 
 const admin = createClient(URL_, SERVICE, { auth: { persistSession: false } });
+
+/** The caller's IP, hashed with RATE_LIMIT_SALT. Without the salt every call is refused. */
+async function ipHashOf(req: Request): Promise<string> {
+  try {
+    return await hashIp(clientIp(req.headers), Deno.env.get("RATE_LIMIT_SALT") ?? "");
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e);
+    throw new Refused("This service is not configured. Contact Merstra.", 503);
+  }
+}
+
+/** Counts the call against each bucket; refuses with 429 when one is over its limit. Fails closed if the count fails. */
+async function enforce(checks: Check[]) {
+  const ok = await withinLimits(checks, async (bucket, limit, windowSeconds) => {
+    const { data, error } = await admin.rpc("rate_limit_hit", { _bucket: bucket, _limit: limit, _window_seconds: windowSeconds });
+    if (error) {
+      console.error("rate_limit_hit failed:", error.message);
+      throw new Refused("Please try again shortly.", 503);
+    }
+    return data === true;
+  });
+  if (!ok) throw new Refused("Too many requests. Try again later.", 429);
+}
 
 /** The site that email links point to: env SITE_URL. Anything the request says (body.origin) is ignored. */
 function siteOf(): string {
@@ -235,6 +259,10 @@ Deno.serve(async (req) => {
   try {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
 
+    // Every call is counted per IP hash before anything else runs, including the secret and sign-in checks.
+    const ipHash = await ipHashOf(req);
+    await enforce(publicChecks(ipHash));
+
     // The daily job calls this with no sign-in, so it must prove itself with the shared secret.
     // It can only send mail that is already queued.
     if (body.action === "dispatch") {
@@ -246,6 +274,7 @@ Deno.serve(async (req) => {
     const caller = createClient(URL_, ANON, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const { data: who } = await caller.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
     if (!who?.user) return json(cors, { error: "Sign in first." }, 401);
+    await enforce(actionChecks(body.action, who.user.id, ipHash));
     const { data: me } = await admin.from("profiles").select("full_name").eq("id", who.user.id).maybeSingle();
     return json(cors, await handle(body, caller, me?.full_name || who.user.email || "Your program"));
   } catch (e) {
