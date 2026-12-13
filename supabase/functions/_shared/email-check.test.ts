@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkEmail, DOMAIN_TYPOS } from "./email";
+import { checkEmail, DOMAIN_TYPOS } from "./email-check";
 
 describe("checkEmail: format", () => {
   it("accepts ordinary addresses and normalises them", () => {

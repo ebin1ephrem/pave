@@ -3,11 +3,11 @@
 // rights with the same database functions the access rules use.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { render } from "./emails/templates.ts";
-import { corsHeaders, isAllowedOrigin, parseOrigins } from "./lib/cors.ts";
-import { checkEmail } from "./lib/email.ts";
-import { actionChecks, type Check, clientIp, hashIp, publicChecks, withinLimits } from "./lib/ratelimit.ts";
-import { safeEqual } from "./lib/secret.ts";
-import { siteFromEnv } from "./lib/site.ts";
+import { corsHeaders, isAllowedOrigin, parseOrigins } from "../_shared/cors.ts";
+import { checkEmail } from "../_shared/email-check.ts";
+import { actionChecks, type Check, clientIp, hashIp, publicChecks, withinLimits } from "../_shared/ratelimit.ts";
+import { safeEqual } from "../_shared/secret.ts";
+import { siteFromEnv } from "../_shared/site.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
