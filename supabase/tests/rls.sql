@@ -132,6 +132,19 @@ begin
     delete from public.programs where id = p1;
     get diagnostics n = row_count;
     names := names || 'manager cannot create or delete a program'::text; oks := oks || (ok and n = 0); notes := notes || (coalesce(s, 'insert was allowed') || '; rows deleted: ' || n);
+    ok := false; s := null; begin
+      update public.programs set tenant_id = t2 where id = p1;
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'manager cannot move their own program to another tenant'::text; oks := oks || ok; notes := notes || coalesce(s, 'tenant_id update was allowed');
+    ok := false; s := null; begin
+      update public.programs set status = 'archived' where id = p1;
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'manager cannot change their own program''s status'::text; oks := oks || ok; notes := notes || coalesce(s, 'status update was allowed');
+    ok := false; s := null; begin
+      perform public.admin_update_program(p1, '{"status":"archived"}'::jsonb);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    select count(*) into n from public.programs where id = p1 and tenant_id = t1 and status = 'draft';
+    names := names || 'manager cannot use the admin path; tenant and status are unchanged'::text; oks := oks || (ok and n = 1); notes := notes || (coalesce(s, 'admin path was allowed') || '; unchanged: ' || n);
 
     -- Manager in tenant 2 --------------------------------------------------
     perform set_config('request.jwt.claims', json_build_object('sub', m2, 'role', 'authenticated')::text, true);
@@ -160,6 +173,10 @@ begin
     update public.programs set end_date = date '2030-12-31' where id = p1b;
     get diagnostics n = row_count;
     names := names || 'customer admin can still update their tenant''s programs'::text; oks := oks || (n = 1); notes := notes || ('rows updated: ' || n);
+    ok := false; s := null; begin
+      update public.programs set status = 'active' where id = p1b;
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'customer admin cannot change a program''s status'::text; oks := oks || ok; notes := notes || coalesce(s, 'status update was allowed');
     perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true);
     select count(*) into n from public.tenants where id in (t1, t2);
     names := names || 'Merstra admin sees all tenants'::text; oks := oks || (n = 2); notes := notes || ('test tenants visible: ' || n);
@@ -170,6 +187,19 @@ begin
     delete from public.programs where id = pnew;
     get diagnostics n = row_count;
     names := names || 'super admin can delete a program'::text; oks := oks || (n = 1); notes := notes || ('rows deleted: ' || n);
+    ok := false; s := null; begin
+      update public.programs set status = 'active' where id = p1;
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'the column grant is not widened for the super admin'::text; oks := oks || ok; notes := notes || coalesce(s, 'direct status update was allowed');
+    ok := true; s := null; begin
+      perform public.admin_update_program(p1, '{"status":"active","end_date":"2031-06-30"}'::jsonb);
+    exception when others then ok := false; s := sqlerrm; end;
+    select count(*) into n from public.programs where id = p1 and status = 'active' and end_date = date '2031-06-30' and tenant_id = t1;
+    names := names || 'super admin changes status through admin_update_program'::text; oks := oks || (ok and n = 1); notes := notes || coalesce(s, 'rows matching: ' || n);
+    ok := false; s := null; begin
+      perform public.admin_update_program(p1, '{"created_at":"2020-01-01"}'::jsonb);
+    exception when invalid_parameter_value then ok := true; s := sqlerrm; end;
+    names := names || 'admin_update_program refuses columns it does not handle'::text; oks := oks || ok; notes := notes || coalesce(s, 'unknown key was accepted');
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     perform set_config('role', 'anon', true);
     ok := false; s := null; begin
