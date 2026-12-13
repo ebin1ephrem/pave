@@ -182,6 +182,24 @@ export async function inviteManagers(
   return rows;
 }
 
+/**
+ * Reads the "Add manager" box on a program card. People who already manage the program are not
+ * invited again: they come back as "skipped" rows, which also saves the hourly invitation allowance.
+ */
+export function planManagerInvites(
+  text: string,
+  existingEmails: (string | null)[],
+): { error: string } | { toInvite: string[]; skipped: InviteRow[] } {
+  const emails = parseEmailList(text);
+  if (!emails.length) return { error: "Enter at least one email address" };
+  if (emails.length > MAX_MANAGERS_PER_PROGRAM) return { error: `Add at most ${MAX_MANAGERS_PER_PROGRAM} managers at a time` };
+  const existing = new Set(existingEmails.filter((e): e is string => !!e).map((e) => e.toLowerCase()));
+  return {
+    toInvite: emails.filter((e) => !existing.has(e)),
+    skipped: emails.filter((e) => existing.has(e)).map((email) => ({ email, status: "skipped", detail: "Already a manager of this program." })),
+  };
+}
+
 /** "2 sent, 1 skipped, 1 failed." */
 export function summariseInvites(rows: InviteRow[]): string {
   if (!rows.length) return "No managers to invite.";

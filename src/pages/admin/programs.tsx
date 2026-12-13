@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Hint, Input, Label, Select, Textarea } from "@/components/ui/input";
 import { useLoad } from "@/lib/use-load";
-import { createProgram, inviteManager, listPrograms, listTenants } from "@/ops/api";
+import { useSession } from "@/auth/session";
+import { createProgram, inviteManager, listPrograms, listTenants, type ProgramRow } from "@/ops/api";
 import {
   checkProgramForm,
   firstErrorField,
@@ -18,6 +19,7 @@ import {
   MAX_MANAGERS_PER_PROGRAM,
   parseEmailList,
   parseSectorTags,
+  planManagerInvites,
   programDateWarnings,
   savedDateMismatch,
   summariseInvites,
@@ -38,9 +40,97 @@ function FieldError({ id, text }: { id: string; text?: string }) {
   return text ? <p id={id} className="mt-1.5 text-[12.5px] text-danger">{text}</p> : null;
 }
 
+/** Status list for invitations, one line per address. */
+function InviteList({ rows, label }: { rows: InviteRow[]; label: string }) {
+  if (!rows.length) return null;
+  return (
+    <ul className="mt-3 grid gap-1.5" aria-label={label} aria-live="polite">
+      {rows.map((r) => (
+        <li key={r.email} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13.5px]">
+          <Badge tone={TONE[r.status]}>{LABEL[r.status]}</Badge>
+          <span className="font-medium">{r.email}</span>
+          <span className="text-muted">{r.detail}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * "Add manager" on a program card: invites each address through the invite_manager action (the
+ * server checks the address, assigns the person to the program and sends the email), shows how each
+ * one went, then reloads the cards so the Managers line is current.
+ */
+function AddManagers({ program, tenantId, onDone }: { program: ProgramRow; tenantId: string; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [rows, setRows] = useState<InviteRow[]>([]);
+  const [summary, setSummary] = useState<string | null>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  const boxId = `am-${program.id}`;
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const plan = planManagerInvites(text, program.managers.map((m) => m.email));
+    if ("error" in plan) {
+      setError(plan.error);
+      boxRef.current?.focus();
+      return;
+    }
+    setError(null);
+    setSummary(null);
+    setRows(plan.skipped);
+    setBusy(true);
+    const sent = await inviteManagers(
+      plan.toInvite,
+      (email) => inviteManager(tenantId, email, "", program.id),
+      (row) => setRows((r) => [...r, row]),
+    );
+    setSummary(summariseInvites([...plan.skipped, ...sent]));
+    setText("");
+    setBusy(false);
+    if (sent.length) onDone();
+  };
+
+  if (!open) {
+    return (
+      <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={() => setOpen(true)}>
+        Add manager
+      </Button>
+    );
+  }
+  return (
+    <form onSubmit={onSubmit} noValidate className="mt-3 grid gap-2">
+      <Label htmlFor={boxId}>Manager emails</Label>
+      <Textarea
+        id={boxId}
+        ref={boxRef}
+        rows={2}
+        value={text}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${boxId}-error` : undefined}
+        onChange={(e) => { setText(e.target.value); setError(null); }}
+      />
+      <FieldError id={`${boxId}-error`} text={error ?? undefined} />
+      <Hint>One or more, separated by commas or new lines. Up to {MAX_MANAGERS_PER_PROGRAM} at a time.</Hint>
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={busy}>{busy ? "Inviting…" : "Invite"}</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { setOpen(false); setText(""); setError(null); setRows([]); setSummary(null); }}>
+          Close
+        </Button>
+      </div>
+      {summary ? <p className="text-[13px] text-muted" role="status">Invitations: {summary}</p> : null}
+      <InviteList rows={rows} label={`Manager invitations for ${program.name}`} />
+    </form>
+  );
+}
+
 /** Super admin only: create a program for an organisation and invite its managers. */
 export default function AdminPrograms() {
   const tenants = useLoad("tenants", listTenants);
+  const isSuperAdmin = useSession().user?.role === "merstra_admin";
   const [form, setForm] = useState<NewProgramForm>(EMPTY);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
@@ -164,15 +254,9 @@ export default function AdminPrograms() {
           </form>
           {result ? <div className="mt-3"><Notice tone={result.tone}>{result.text}</Notice></div> : null}
           {invites.length ? (
-            <ul className="mt-4 grid gap-1.5 border-t border-line pt-4" aria-label="Manager invitations" aria-live="polite">
-              {invites.map((r) => (
-                <li key={r.email} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13.5px]">
-                  <Badge tone={TONE[r.status]}>{LABEL[r.status]}</Badge>
-                  <span className="font-medium">{r.email}</span>
-                  <span className="text-muted">{r.detail}</span>
-                </li>
-              ))}
-            </ul>
+            <div className="mt-4 border-t border-line pt-1">
+              <InviteList rows={invites} label="Manager invitations" />
+            </div>
           ) : null}
         </Card>
 
@@ -192,6 +276,8 @@ export default function AdminPrograms() {
                     {p.sector_tags.length ? <div className="mt-3 flex flex-wrap gap-1.5">{p.sector_tags.map((t) => <span key={t} className="pill">{t}</span>)}</div> : null}
                     <p className="eyebrow mt-4">Managers</p>
                     <p className="mt-1.5 text-[13.5px] text-muted">{p.managers.length ? p.managers.map((m) => m.name || m.email).join(", ") : "None assigned"}</p>
+                    {/* The route is already admin-only; this keeps the control off any other role's view of the page. */}
+                    {isSuperAdmin ? <AddManagers program={p} tenantId={form.tenantId} onDone={programs.reload} /> : null}
                   </Card>
                 ))}
               </div>

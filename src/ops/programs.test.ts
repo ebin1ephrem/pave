@@ -14,6 +14,7 @@ import {
   MAX_MANAGERS_PER_PROGRAM,
   parseEmailList,
   parseSectorTags,
+  planManagerInvites,
   summariseInvites,
   type NewProgramForm,
 } from "./programs";
@@ -178,6 +179,23 @@ describe("inviteManagers", () => {
       ["c@example.org", "skipped"],
     ]);
     expect(rows[1]!.detail).toBe("Check the address: did you mean x@gmail.com?");
+  });
+});
+
+describe("planManagerInvites", () => {
+  it("needs at least one address and stays within the rate limit", () => {
+    expect(planManagerInvites(" \n, ", [])).toEqual({ error: "Enter at least one email address" });
+    const many = Array.from({ length: MAX_MANAGERS_PER_PROGRAM + 1 }, (_, i) => `m${i}@example.org`).join(",");
+    expect(planManagerInvites(many, [])).toEqual({ error: "Add at most 20 managers at a time" });
+  });
+  it("invites new people and skips current managers, whatever the case", () => {
+    expect(planManagerInvites("New@example.org, OLD@example.org; new@example.org", ["old@Example.org", null])).toEqual({
+      toInvite: ["new@example.org"],
+      skipped: [{ email: "old@example.org", status: "skipped", detail: "Already a manager of this program." }],
+    });
+  });
+  it("passes addresses it cannot judge to the server, whose email check reports them", () => {
+    expect(planManagerInvites("x@gmial.com", [])).toEqual({ toInvite: ["x@gmial.com"], skipped: [] });
   });
 });
 
