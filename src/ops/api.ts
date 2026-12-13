@@ -16,17 +16,22 @@ export interface EmailResult {
   detail: string | null;
 }
 
-/** Calls the server function for actions that create accounts or send email. */
-export async function pave(action: string, body: Record<string, unknown>): Promise<EmailResult[]> {
+/** Calls the server function and returns its whole answer. Throws its error message on failure. */
+async function paveCall<T>(action: string, body: Record<string, unknown>): Promise<T> {
   const { data: session } = await db().auth.getSession();
   const res = await fetch(`${SUPABASE_URL}/functions/v1/pave`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.session?.access_token ?? ""}` },
     body: JSON.stringify({ action, ...body }),
   });
-  const json = (await res.json().catch(() => ({}))) as { error?: string; emails?: EmailResult[] };
+  const json = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) throw new Error(json.error ?? "That did not work. Try again.");
-  return json.emails ?? [];
+  return json;
+}
+
+/** Calls the server function for actions that create accounts or send email. */
+export async function pave(action: string, body: Record<string, unknown>): Promise<EmailResult[]> {
+  return (await paveCall<{ emails?: EmailResult[] }>(action, body)).emails ?? [];
 }
 
 /** One sentence describing what happened to the emails of an action. */
@@ -213,6 +218,68 @@ export async function addStartup(programId: string, name: string, sector: string
 
 export const inviteFounder = (startupId: string, email: string, fullName: string) =>
   pave("invite_founder", { startup_id: startupId, email, full_name: fullName });
+
+// Bulk upload (see src/ops/startup-import.ts and src/ops/founder-invites.ts) ----------
+
+export interface ImportStartupInput {
+  line: number;
+  name: string;
+  sector: string | null;
+  website: string | null;
+  founded_year: number | null;
+}
+
+/** Creates the startups of an upload and enrolls them in the program in one transaction: all or none. */
+export async function importStartups(programId: string, rows: ImportStartupInput[]): Promise<{ line: number; startupId: string }[]> {
+  const { data, error } = await db().rpc("import_startups", { _program: programId, _rows: rows });
+  fail(error);
+  return ((data ?? []) as { row_line: number; new_startup_id: string }[]).map((r) => ({ line: r.row_line, startupId: r.new_startup_id }));
+}
+
+export interface LinkResult {
+  line: number;
+  startup_id: string;
+  email: string | null;
+  status: "held" | "queued" | "sent" | "skipped" | "failed";
+  detail: string | null;
+}
+
+/** Links founders to their new startups (at most 50 per call) and holds or sends their invitations. */
+export async function linkFounders(
+  programId: string,
+  hold: boolean,
+  founders: { line: number; startup_id: string; email: string; full_name: string }[],
+): Promise<LinkResult[]> {
+  return (await paveCall<{ founders?: LinkResult[] }>("link_founders", { program_id: programId, hold, founders })).founders ?? [];
+}
+
+/** Sends up to 50 held invitations of the program; `remaining` is how many are still held. */
+export async function releaseInvites(programId: string): Promise<{ emails: EmailResult[]; remaining: number }> {
+  const r = await paveCall<{ emails?: EmailResult[]; remaining?: number }>("release_invites", { program_id: programId });
+  return { emails: r.emails ?? [], remaining: r.remaining ?? 0 };
+}
+
+export interface FounderInvite {
+  startupId: string;
+  userId: string;
+  email: string | null;
+  /** Null when the founder was never invited. */
+  status: "queued" | "held" | "sent" | "skipped" | "failed" | null;
+  detail: string | null;
+}
+
+/** The latest invitation of each founder in the program. */
+export async function listProgramInvites(programId: string): Promise<FounderInvite[]> {
+  const { data, error } = await db().rpc("program_invites", { _program: programId });
+  fail(error);
+  return ((data ?? []) as { startup_id: string; user_id: string; email: string | null; status: FounderInvite["status"]; detail: string | null }[]).map((r) => ({
+    startupId: r.startup_id,
+    userId: r.user_id,
+    email: r.email,
+    status: r.status,
+    detail: r.detail,
+  }));
+}
 
 export async function reopenCheckpoint(checkpointId: string, note: string): Promise<EmailResult[]> {
   const { error } = await db().rpc("reopen_checkpoint", { _checkpoint: checkpointId });
