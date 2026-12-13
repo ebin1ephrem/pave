@@ -7,7 +7,7 @@ declare
   names text[] := '{}'; oks boolean[] := '{}'; notes text[] := '{}';
   admin uuid := gen_random_uuid(); ta1 uuid := gen_random_uuid(); m1 uuid := gen_random_uuid();
   m2 uuid := gen_random_uuid(); fa uuid := gen_random_uuid(); fb uuid := gen_random_uuid();
-  t1 uuid; t2 uuid; p1 uuid; p1b uuid; p2 uuid;
+  t1 uuid; t2 uuid; p1 uuid; p1b uuid; p2 uuid; pnew uuid;
   sa uuid; sb uuid; sc uuid; sd uuid; ea uuid; eb uuid; ed uuid; ca uuid; cb uuid; cd uuid;
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; s text;
 begin
@@ -120,6 +120,18 @@ begin
     exception when others then ok := true; s := sqlerrm; end;
     insert into public.responses (checkpoint_id, question_id, option_id, entered_by_manager) values (cb, 'cus.pattern', 'answers_vary', true);
     names := names || 'manager entries must be flagged as entered by manager'::text; oks := oks || ok; notes := notes || coalesce(s, 'unflagged insert was allowed');
+    update public.programs set name = 'P1 renamed by its manager', sector_tags = '{agritech}' where id = p1;
+    get diagnostics n = row_count;
+    names := names || 'manager can update their own program''s details'::text; oks := oks || (n = 1); notes := notes || ('rows updated: ' || n);
+    update public.programs set name = 'not theirs' where id in (p1b, p2);
+    get diagnostics n = row_count;
+    names := names || 'manager cannot update another program, in their tenant or another'::text; oks := oks || (n = 0); notes := notes || ('rows updated: ' || n);
+    ok := false; s := null; begin
+      insert into public.programs (tenant_id, name) values (t1, 'Made by a manager');
+    exception when others then ok := true; s := sqlerrm; end;
+    delete from public.programs where id = p1;
+    get diagnostics n = row_count;
+    names := names || 'manager cannot create or delete a program'::text; oks := oks || (ok and n = 0); notes := notes || (coalesce(s, 'insert was allowed') || '; rows deleted: ' || n);
 
     -- Manager in tenant 2 --------------------------------------------------
     perform set_config('request.jwt.claims', json_build_object('sub', m2, 'role', 'authenticated')::text, true);
@@ -137,9 +149,27 @@ begin
     names := names || 'tenant admin sees their whole tenant and nothing else'::text; oks := oks || (n = 3 and n2 = 0); notes := notes || ('startups: ' || n || ', foreign audit rows: ' || n2);
     select count(*) into n from public.audit_log where tenant_id = t1 and table_name = 'overrides';
     names := names || 'overrides are recorded in the audit log'::text; oks := oks || (n = 1); notes := notes || ('override audit rows: ' || n);
+    ok := false; s := null; begin
+      insert into public.programs (tenant_id, name) values (t1, 'Made by a customer admin');
+    exception when others then ok := true; s := sqlerrm; end;
+    names := names || 'customer admin cannot create a program'::text; oks := oks || ok; notes := notes || coalesce(s, 'insert was allowed');
+    delete from public.programs where id = p1b;
+    get diagnostics n = row_count;
+    select count(*) into n2 from public.programs where id = p1b;
+    names := names || 'customer admin cannot delete a program'::text; oks := oks || (n = 0 and n2 = 1); notes := notes || ('rows deleted: ' || n || ', still there: ' || n2);
+    update public.programs set end_date = date '2030-12-31' where id = p1b;
+    get diagnostics n = row_count;
+    names := names || 'customer admin can still update their tenant''s programs'::text; oks := oks || (n = 1); notes := notes || ('rows updated: ' || n);
     perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true);
     select count(*) into n from public.tenants where id in (t1, t2);
     names := names || 'Merstra admin sees all tenants'::text; oks := oks || (n = 2); notes := notes || ('test tenants visible: ' || n);
+    ok := true; s := null; pnew := null; begin
+      insert into public.programs (tenant_id, name) values (t2, 'Made by the super admin') returning id into pnew;
+    exception when others then ok := false; s := sqlerrm; end;
+    names := names || 'super admin can create a program'::text; oks := oks || (ok and pnew is not null); notes := notes || coalesce(s, 'program created');
+    delete from public.programs where id = pnew;
+    get diagnostics n = row_count;
+    names := names || 'super admin can delete a program'::text; oks := oks || (n = 1); notes := notes || ('rows deleted: ' || n);
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     perform set_config('role', 'anon', true);
     ok := false; s := null; begin
