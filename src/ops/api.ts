@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { SUPABASE_URL, supabase } from "@/lib/supabase";
 import type { CheckpointStatus, CheckpointType, Window } from "@/founder/api";
 
 function db() {
@@ -18,7 +18,7 @@ export interface EmailResult {
 /** Calls the server function for actions that create accounts or send email. */
 export async function pave(action: string, body: Record<string, unknown>): Promise<EmailResult[]> {
   const { data: session } = await db().auth.getSession();
-  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL || "https://osgporxbqlmrufqyborv.supabase.co"}/functions/v1/pave`, {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/pave`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.session?.access_token ?? ""}` },
     body: JSON.stringify({ action, ...body }),
