@@ -1,5 +1,5 @@
-import { Download, Upload, Users } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { Download, Send, Upload, Users } from "lucide-react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "@/auth/session";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -8,22 +8,50 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Hint, Input, Label, Textarea } from "@/components/ui/input";
+import { Input, Label, Textarea } from "@/components/ui/input";
 import { CHECKPOINT_LABEL, CHECKPOINT_ORDER, type CheckpointStatus } from "@/founder/api";
+import { downloadCsv } from "@/lib/csv";
 import { useLoad } from "@/lib/use-load";
 import {
   addStartup,
-  CSV_TEMPLATE,
   deleteStartup,
   describeEmails,
   exportStartup,
+  importStartups,
   inviteFounder,
+  linkFounders,
+  listProgramInvites,
   listStartups,
-  readStartupCsv,
+  releaseInvites,
   reopenCheckpoint,
-  type CsvStartup,
+  type FounderInvite,
+  type Person,
   type StartupRow,
 } from "@/ops/api";
+import {
+  heldCount,
+  INVITE_LABEL,
+  invitesByFounder,
+  releaseAll,
+  runImport,
+  summariseOutcomes,
+  type ImportOutcome,
+  type OutcomeStatus,
+} from "@/ops/founder-invites";
+import {
+  checkRows,
+  countStatuses,
+  IMPORT_COLUMNS,
+  IMPORT_TEMPLATE_ROWS,
+  importPayload,
+  MAX_IMPORT_BYTES,
+  notCsvReason,
+  readImportCsv,
+  STATUS_LABEL,
+  type ImportColumn,
+  type ImportRow,
+  type RowStatus,
+} from "@/ops/startup-import";
 
 const STATUS: Record<CheckpointStatus, { label: string; tone: BadgeTone }> = {
   not_started: { label: "Not started", tone: "faint" },
@@ -31,14 +59,45 @@ const STATUS: Record<CheckpointStatus, { label: string; tone: BadgeTone }> = {
   submitted: { label: "Submitted", tone: "dark" },
   reviewed: { label: "Reviewed", tone: "ok" },
 };
+const ROW_TONE: Record<RowStatus, BadgeTone> = {
+  ok: "ok",
+  duplicate: "warn",
+  invalid_email: "danger",
+  missing_field: "danger",
+  invalid_value: "danger",
+  skipped: "faint",
+};
+const OUTCOME_TONE: Record<OutcomeStatus, BadgeTone> = { sent: "ok", held: "accent", skipped: "warn", failed: "danger" };
+const INVITE_TONE: Record<NonNullable<FounderInvite["status"]> | "none", BadgeTone> = {
+  none: "faint",
+  held: "accent",
+  queued: "neutral",
+  sent: "ok",
+  skipped: "warn",
+  failed: "danger",
+};
 type Result = { tone: "ok" | "error" | "info"; text: string } | null;
 const message = (e: unknown) => (e instanceof Error ? e.message : "That did not work.");
+const thisYear = () => new Date().getFullYear();
 
 export default function ManagerStartups() {
   const { user, programId } = useSession();
   const key = user?.preview ? null : programId;
   const { data, loading, error, reload } = useLoad(key, () => listStartups(programId!));
+  const invites = useLoad(key ? `invites:${key}` : null, () => listProgramInvites(programId!));
   const programName = user?.programs.find((p) => p.id === programId)?.name;
+  const byFounder = useMemo(() => invitesByFounder(invites.data ?? []), [invites.data]);
+  const existing = useMemo(
+    () => ({
+      startupNames: (data ?? []).map((s) => s.name),
+      founderEmails: (data ?? []).flatMap((s) => s.founders.map((f) => f.email ?? "")).filter(Boolean),
+    }),
+    [data],
+  );
+  const reloadAll = () => {
+    reload();
+    invites.reload();
+  };
 
   return (
     <AppShell>
@@ -52,16 +111,17 @@ export default function ManagerStartups() {
           <EmptyState icon={Users} title="No program selected" body="You are not assigned to a program yet. Ask your administrator to assign you." />
         ) : (
           <>
-            <div className="grid gap-4 lg:grid-cols-2">
-              <AddOne programId={key} onAdded={reload} />
-              <AddMany programId={key} onAdded={reload} />
-            </div>
+            <AddOne programId={key} onAdded={reloadAll} />
+            <ImportStartups programId={key} existing={existing} onImported={reloadAll} />
+            <SendInvites programId={key} held={heldCount(invites.data ?? [])} onSent={reloadAll} />
             <LoadState loading={loading} error={error}>
               {data && data.length === 0 ? (
                 <EmptyState icon={Users} title="No startups in this program" body="Add the first one above." />
               ) : (
                 <div className="grid gap-4">
-                  {(data ?? []).map((s) => <StartupCard key={s.enrollmentId} startup={s} canDelete={user?.role === "customer_admin"} onChanged={reload} />)}
+                  {(data ?? []).map((s) => (
+                    <StartupCard key={s.enrollmentId} startup={s} invites={byFounder} canDelete={user?.role === "customer_admin"} onChanged={reloadAll} />
+                  ))}
                 </div>
               )}
             </LoadState>
@@ -99,7 +159,7 @@ function AddOne({ programId, onAdded }: { programId: string; onAdded: () => void
   return (
     <Card className="p-5">
       <h2 className="text-[17px] font-medium tracking-[-0.02em]">Add a startup</h2>
-      <form onSubmit={onSubmit} className="mt-4 grid gap-3 sm:grid-cols-2">
+      <form onSubmit={onSubmit} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <Label htmlFor="s-name">Startup name</Label>
           <Input id="s-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -116,7 +176,7 @@ function AddOne({ programId, onAdded }: { programId: string; onAdded: () => void
           <Label htmlFor="s-founder">Founder name</Label>
           <Input id="s-founder" value={form.founder} onChange={(e) => setForm({ ...form, founder: e.target.value })} />
         </div>
-        <div className="sm:col-span-2">
+        <div className="sm:col-span-2 lg:col-span-4">
           <Button type="submit" disabled={busy || !form.name.trim()}>{busy ? "Adding…" : "Add startup"}</Button>
         </div>
       </form>
@@ -125,60 +185,96 @@ function AddOne({ programId, onAdded }: { programId: string; onAdded: () => void
   );
 }
 
-function AddMany({ programId, onAdded }: { programId: string; onAdded: () => void }) {
-  const [rows, setRows] = useState<CsvStartup[] | null>(null);
+const COLUMN_HEAD: Record<ImportColumn, string> = {
+  startup_name: "Startup",
+  founder_name: "Founder",
+  founder_email: "Founder email",
+  sector: "Sector",
+  website: "Website",
+  founded_year: "Founded",
+};
+
+/**
+ * Upload by CSV: read and check in the browser, let the manager fix or skip rows, and create
+ * nothing until "Import" is pressed. Then the startups are created in one step and founders are
+ * linked, with their invitations held unless "Hold invites" is turned off.
+ */
+function ImportStartups({
+  programId,
+  existing,
+  onImported,
+}: {
+  programId: string;
+  existing: { startupNames: string[]; founderEmails: string[] };
+  onImported: () => void;
+}) {
+  const [rows, setRows] = useState<ImportRow[] | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [progress, setProgress] = useState<{ done: number; failed: string[] } | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [hold, setHold] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [outcomes, setOutcomes] = useState<ImportOutcome[] | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const valid = (rows ?? []).filter((r) => !r.problem);
+  const checked = useMemo(() => (rows ? checkRows(rows, existing, thisYear()) : []), [rows, existing]);
+  const counts = countStatuses(checked);
+  const problems = checked.length - counts.ok - counts.skipped;
+
+  const reset = () => {
+    setRows(null);
+    setEditing(null);
+    if (input.current) input.current.value = "";
+  };
 
   const onFile = async (file: File | undefined) => {
-    setRows(null);
-    setProgress(null);
+    reset();
     setFileError(null);
+    setError(null);
+    setOutcomes(null);
     if (!file) return;
-    if (file.size > 1024 * 1024) return setFileError("That file is over 1 MB. Split it into smaller files.");
-    const parsed = readStartupCsv(await file.text());
+    if (file.size > MAX_IMPORT_BYTES) return setFileError("That file is over 1 MB. Split it into smaller files.");
+    const text = await file.text();
+    const notCsv = notCsvReason(file.name, text.slice(0, 4));
+    if (notCsv) return setFileError(notCsv);
+    const parsed = readImportCsv(text);
     if (parsed.error) return setFileError(parsed.error);
     setRows(parsed.rows);
   };
 
-  const onImport = async () => {
-    setBusy(true);
-    const failed: string[] = [];
-    let done = 0;
-    for (const r of valid) {
-      try {
-        const id = await addStartup(programId, r.name, r.sector);
-        if (r.founderEmail) await inviteFounder(id, r.founderEmail, r.founderName);
-        done++;
-      } catch (err) {
-        failed.push(`Line ${r.line} (${r.name}): ${message(err)}`);
-      }
-      setProgress({ done, failed: [...failed] });
-    }
-    setBusy(false);
-    setRows(null);
-    if (input.current) input.current.value = "";
-    onAdded();
-  };
+  const update = (line: number, change: Partial<ImportRow>) => setRows((rs) => rs?.map((r) => (r.line === line ? { ...r, ...change } : r)) ?? null);
 
-  const template = () => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([CSV_TEMPLATE], { type: "text/csv" }));
-    a.download = "pave-startups-template.csv";
-    a.click();
-    URL.revokeObjectURL(a.href);
+  const onConfirm = async () => {
+    const payload = importPayload(checked, thisYear());
+    if (!payload.length) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await runImport(payload, hold, {
+        importStartups: (r) => importStartups(programId, r),
+        linkFounders: (h, founders) => linkFounders(programId, h, founders),
+      });
+      setOutcomes(out);
+      reset();
+      onImported();
+    } catch (e) {
+      setError(`Nothing was imported. ${message(e)}`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[17px] font-medium tracking-[-0.02em]">Add many by CSV</h2>
-        <Button size="sm" variant="ghost" onClick={template}><Download className="size-3.5" aria-hidden="true" /> Template</Button>
+        <Button size="sm" variant="ghost" onClick={() => downloadCsv("pave-startups-template.csv", IMPORT_TEMPLATE_ROWS)}>
+          <Download className="size-3.5" aria-hidden="true" /> Download template
+        </Button>
       </div>
-      <Hint className="mt-1.5">Columns: startup_name, sector, founder_email, founder_name. One founder per row; repeat the startup on another row is not needed, add more founders afterwards.</Hint>
+      <p className="mt-1.5 text-[13.5px] font-medium">Save your spreadsheet as CSV first.</p>
+      <p className="hint mt-1">
+        Columns: {IMPORT_COLUMNS.join(", ")}. One startup and one founder per row; startup name and founder email are required. You can check, fix or skip rows before anything is created.
+      </p>
       <div className="mt-4">
         <Label htmlFor="csv-file">CSV file</Label>
         <input
@@ -191,36 +287,184 @@ function AddMany({ programId, onAdded }: { programId: string; onAdded: () => voi
         />
       </div>
       {fileError ? <div className="mt-3"><Notice tone="error">{fileError}</Notice></div> : null}
+
       {rows ? (
-        <div className="mt-4">
-          <p className="text-[13px]">
-            <span className="font-medium">{valid.length}</span> ready to import
-            {rows.length - valid.length ? <>, <span className="font-medium text-danger">{rows.length - valid.length}</span> with problems (skipped)</> : null}
+        <div className="mt-4 grid gap-3">
+          <p className="text-[13px]" aria-live="polite">
+            <span className="font-medium">{counts.ok}</span> ready
+            {problems ? <>, <span className="font-medium text-danger">{problems}</span> to fix or skip</> : null}
+            {counts.skipped ? <>, {counts.skipped} skipped</> : null}. Only rows marked OK are imported.
           </p>
-          <ul className="mt-2 max-h-40 overflow-y-auto rounded-[8px] border border-line text-[12.5px]">
-            {rows.map((r) => (
-              <li key={r.line} className="flex justify-between gap-3 border-b border-line px-3 py-1.5 last:border-b-0">
-                <span className="min-w-0 truncate">{r.line}. {r.name || "(no name)"} <span className="text-muted">{r.founderEmail}</span></span>
-                {r.problem ? <span className="shrink-0 text-danger">{r.problem}</span> : null}
+          <div className="max-h-[420px] overflow-auto rounded-[8px] border border-line">
+            <table className="w-full min-w-[900px] text-left text-[12.5px]">
+              <thead className="sticky top-0 bg-subtle">
+                <tr>
+                  <th className="px-2.5 py-2 font-medium">Line</th>
+                  {IMPORT_COLUMNS.map((c) => <th key={c} className="px-2.5 py-2 font-medium">{COLUMN_HEAD[c]}</th>)}
+                  <th className="px-2.5 py-2 font-medium">Status</th>
+                  <th className="px-2.5 py-2"><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {checked.map((r) => (
+                  <tr key={r.line} className={`border-t border-line align-top ${r.status === "skipped" ? "text-faint" : ""}`}>
+                    <td className="px-2.5 py-1.5 tabular-nums">{r.line}</td>
+                    {IMPORT_COLUMNS.map((c) => (
+                      <td key={c} className="px-2.5 py-1.5">
+                        {editing === r.line ? (
+                          <Input
+                            className="field-sm min-w-[110px]"
+                            aria-label={`${COLUMN_HEAD[c]}, line ${r.line}`}
+                            value={r[c]}
+                            onChange={(e) => update(r.line, { [c]: e.target.value })}
+                          />
+                        ) : (
+                          <span className="block max-w-[180px] truncate" title={r[c]}>{r[c] || <span className="text-faint">—</span>}</span>
+                        )}
+                      </td>
+                    ))}
+                    <td className="px-2.5 py-1.5">
+                      <Badge tone={ROW_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>
+                      {r.status !== "ok" && r.status !== "skipped" ? <span className="mt-1 block max-w-[220px] text-muted">{r.detail}</span> : null}
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-1.5 text-right">
+                      <Button size="sm" variant="ghost" disabled={r.skip} onClick={() => setEditing(editing === r.line ? null : r.line)}>
+                        {editing === r.line ? "Done" : "Fix"}
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => { update(r.line, { skip: !r.skip }); setEditing(null); }}>
+                        {r.skip ? "Include" : "Skip"}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <label className="flex items-start gap-2 text-[13.5px]">
+            <input type="checkbox" className="mt-[3px] accent-[#151515]" checked={hold} onChange={(e) => setHold(e.target.checked)} />
+            <span>
+              <span className="font-medium">Hold invites</span>
+              <span className="block text-muted">Founders are linked but not emailed. Send their invitations later with Send invites.</span>
+            </span>
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={busy || counts.ok === 0} onClick={() => void onConfirm()}>
+              <Upload className="size-3.5" aria-hidden="true" /> {busy ? "Importing…" : `Import ${counts.ok} startup${counts.ok === 1 ? "" : "s"}`}
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={reset}>Cancel</Button>
+          </div>
+        </div>
+      ) : null}
+
+      {error ? <div className="mt-3"><Notice tone="error">{error}</Notice></div> : null}
+      {outcomes ? (
+        <div className="mt-4 grid gap-2">
+          <Notice tone={outcomes.some((o) => o.status === "failed") ? "error" : "ok"}>
+            {outcomes.length} startup{outcomes.length === 1 ? "" : "s"} imported. Invitations: {summariseOutcomes(outcomes)}
+          </Notice>
+          <ul className="max-h-60 overflow-y-auto rounded-[8px] border border-line text-[12.5px]" aria-label="Import results">
+            {outcomes.map((o) => (
+              <li key={o.line} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-3 py-1.5 last:border-b-0">
+                <Badge tone={OUTCOME_TONE[o.status]}>{o.status[0]!.toUpperCase() + o.status.slice(1)}</Badge>
+                <span className="font-medium">{o.line}. {o.startupName}</span>
+                <span className="text-muted">{o.email}</span>
+                <span className="text-muted">{o.detail}</span>
               </li>
             ))}
           </ul>
-          <Button className="mt-3" size="sm" disabled={busy || valid.length === 0} onClick={() => void onImport()}>
-            <Upload className="size-3.5" aria-hidden="true" /> {busy ? `Importing ${progress?.done ?? 0} of ${valid.length}…` : `Import ${valid.length} startup${valid.length === 1 ? "" : "s"}`}
-          </Button>
-        </div>
-      ) : null}
-      {progress && !busy ? (
-        <div className="mt-3 grid gap-2">
-          <Notice tone="ok">{progress.done} startup{progress.done === 1 ? "" : "s"} imported.</Notice>
-          {progress.failed.length ? <Notice tone="error">{progress.failed.join(" ")}</Notice> : null}
         </div>
       ) : null}
     </Card>
   );
 }
 
-function StartupCard({ startup, canDelete, onChanged }: { startup: StartupRow; canDelete: boolean; onChanged: () => void }) {
+/** Releases every held invitation of the program. */
+function SendInvites({ programId, held, onSent }: { programId: string; held: number; onSent: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [result, setResult] = useState<Result>(null);
+
+  const onSend = async () => {
+    setBusy(true);
+    setResult(null);
+    setProgress(0);
+    try {
+      const out = await releaseAll(() => releaseInvites(programId), (n) => setProgress(n));
+      const failed = out.emails.some((e) => e.status === "failed") || !!out.error;
+      setResult({
+        tone: failed ? "error" : "ok",
+        text: `${describeEmails(out.emails)}${out.remaining ? ` ${out.remaining} still held.` : ""}${out.error ? ` ${out.error}` : ""}`,
+      });
+    } catch (e) {
+      setResult({ tone: "error", text: message(e) });
+    } finally {
+      setBusy(false);
+      setProgress(null);
+      onSent();
+    }
+  };
+
+  if (!held && !result) return null;
+  return (
+    <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+      <div>
+        <h2 className="text-[17px] font-medium tracking-[-0.02em]">Founder invitations</h2>
+        <p className="mt-0.5 text-[13px] text-muted">
+          {held ? `${held} invitation${held === 1 ? " is" : "s are"} held and not yet sent.` : "No invitations are held."}
+        </p>
+      </div>
+      <Button size="sm" disabled={busy || held === 0} onClick={() => void onSend()}>
+        <Send className="size-3.5" aria-hidden="true" /> {busy ? `Sending… ${progress ?? 0} done` : `Send invites${held ? ` (${held})` : ""}`}
+      </Button>
+      {result ? <div className="w-full"><Notice tone={result.tone}>{result.text}</Notice></div> : null}
+    </Card>
+  );
+}
+
+/** One founder on a startup card: their invitation status and Resend. */
+function FounderLine({ startupId, founder, invite, onChanged }: { startupId: string; founder: Person; invite: FounderInvite | undefined; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Result>(null);
+  const status = invite?.status ?? "none";
+  const onResend = async () => {
+    if (!founder.email) return;
+    setBusy(true);
+    setResult(null);
+    try {
+      setResult({ tone: "ok", text: describeEmails(await inviteFounder(startupId, founder.email, founder.name)) });
+      onChanged();
+    } catch (e) {
+      setResult({ tone: "error", text: message(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <li className="grid gap-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+        <span className="font-medium">{founder.name || founder.email}</span>
+        {founder.name && founder.email ? <span className="text-muted">{founder.email}</span> : null}
+        <Badge tone={INVITE_TONE[status]} title={invite?.detail ?? undefined}>{INVITE_LABEL[status]}</Badge>
+        <Button size="sm" variant="ghost" disabled={busy || !founder.email} onClick={() => void onResend()}>
+          {busy ? "Sending…" : status === "held" ? "Send now" : "Resend"}
+        </Button>
+      </div>
+      {result ? <Notice tone={result.tone}>{result.text}</Notice> : null}
+    </li>
+  );
+}
+
+function StartupCard({
+  startup,
+  invites,
+  canDelete,
+  onChanged,
+}: {
+  startup: StartupRow;
+  invites: Map<string, FounderInvite>;
+  canDelete: boolean;
+  onChanged: () => void;
+}) {
   const [panel, setPanel] = useState<null | "invite" | "reopen" | "delete">(null);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -252,8 +496,8 @@ function StartupCard({ startup, canDelete, onChanged }: { startup: StartupRow; c
         <div className="min-w-0">
           <h3 className="text-[17px] font-medium tracking-[-0.02em]"><Link to={`/manager/startups/${startup.enrollmentId}`} className="underline-offset-2 hover:underline">{startup.name}</Link></h3>
           <p className="mt-0.5 text-[13px] text-muted">
-            {startup.sector ? `${startup.sector} · ` : ""}
-            {startup.founders.length ? startup.founders.map((f) => f.name || f.email).join(", ") : "No founder invited yet"}
+            {startup.sector ? startup.sector : null}
+            {!startup.founders.length ? `${startup.sector ? " · " : ""}No founder invited yet` : null}
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -263,6 +507,14 @@ function StartupCard({ startup, canDelete, onChanged }: { startup: StartupRow; c
           {canDelete ? <Button size="sm" variant="ghost" onClick={() => setPanel(panel === "delete" ? null : "delete")}>Delete</Button> : null}
         </div>
       </div>
+
+      {startup.founders.length ? (
+        <ul className="mt-3 grid gap-1.5" aria-label={`Founders of ${startup.name}`}>
+          {startup.founders.map((f) => (
+            <FounderLine key={f.id} startupId={startup.startupId} founder={f} invite={invites.get(`${startup.startupId}:${f.id}`)} onChanged={onChanged} />
+          ))}
+        </ul>
+      ) : null}
 
       <ul className="mt-4 grid gap-2 sm:grid-cols-3">
         {ordered.map((c) => (

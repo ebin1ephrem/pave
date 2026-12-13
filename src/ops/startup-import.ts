@@ -14,10 +14,22 @@ export const MAX_IMPORT_BYTES = 1024 * 1024;
 const MAX_TEXT = 200;
 
 /** The template managers download: the header and one sample row on a reserved address. */
-export const IMPORT_TEMPLATE = toCsv([
+export const IMPORT_TEMPLATE_ROWS: (string | number)[][] = [
   [...IMPORT_COLUMNS],
   ["Example Labs", "Asha Example", "founder@example.org", "agritech", "https://example.org", 2024],
-]);
+];
+export const IMPORT_TEMPLATE = toCsv(IMPORT_TEMPLATE_ROWS);
+
+/**
+ * Refuses a file that is not CSV before reading it. A saved .xlsx is a zip archive, which starts
+ * with "PK"; its text would read as one garbled column.
+ */
+export function notCsvReason(fileName: string, firstBytes: string): string | null {
+  if (!/\.csv$/i.test(fileName.trim()) || firstBytes.startsWith("PK")) {
+    return "Only CSV files can be read. Save your spreadsheet as CSV first (File > Save As > CSV), then upload that file.";
+  }
+  return null;
+}
 
 export interface ImportRow {
   /** Line in the file, counting the header as line 1. */

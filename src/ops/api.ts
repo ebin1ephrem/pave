@@ -1,4 +1,3 @@
-import { parseCsv } from "@/lib/csv";
 import { SUPABASE_URL, supabase } from "@/lib/supabase";
 import type { CheckpointStatus, CheckpointType, Window } from "@/founder/api";
 
@@ -327,42 +326,4 @@ export async function saveWindow(programId: string, type: CheckpointType, next: 
   fail(error);
   if (next.is_open && !wasOpen) return pave("notify_checkpoint_opened", { program_id: programId, type });
   return null;
-}
-
-// CSV ---------------------------------------------------------------------------
-
-export { parseCsv };
-
-export interface CsvStartup {
-  line: number;
-  name: string;
-  sector: string;
-  founderEmail: string;
-  founderName: string;
-  problem: string | null;
-}
-
-export const CSV_TEMPLATE = "startup_name,sector,founder_email,founder_name\nExample Labs,agritech,founder@example.org,Asha Example\n";
-
-export function readStartupCsv(text: string): { rows: CsvStartup[]; error: string | null } {
-  const table = parseCsv(text);
-  if (table.length < 2) return { rows: [], error: "The file has no rows under the header." };
-  const header = table[0]!.map((h) => h.trim().toLowerCase());
-  const col = (name: string) => header.indexOf(name);
-  if (col("startup_name") === -1 || col("founder_email") === -1) {
-    return { rows: [], error: "The first row must name the columns: startup_name, sector, founder_email, founder_name." };
-  }
-  if (table.length > 201) return { rows: [], error: "Upload at most 200 startups at a time." };
-  const get = (r: string[], name: string) => (col(name) === -1 ? "" : (r[col(name)] ?? "").trim());
-  const rows = table.slice(1).map((r, i) => {
-    const name = get(r, "startup_name");
-    const founderEmail = get(r, "founder_email").toLowerCase();
-    const problem = !name
-      ? "Startup name is missing"
-      : founderEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(founderEmail)
-        ? "Founder email is not valid"
-        : null;
-    return { line: i + 2, name, sector: get(r, "sector"), founderEmail, founderName: get(r, "founder_name"), problem };
-  });
-  return { rows, error: null };
 }

@@ -10,6 +10,7 @@ import {
   MAX_IMPORT_ROWS,
   normaliseWebsite,
   normaliseYear,
+  notCsvReason,
   readImportCsv,
   type ImportRow,
 } from "./startup-import";
@@ -35,6 +36,15 @@ describe("IMPORT_TEMPLATE", () => {
     expect(table[0]).toEqual(["startup_name", "founder_name", "founder_email", "sector", "website", "founded_year"]);
     const { rows } = readImportCsv(IMPORT_TEMPLATE);
     expect(checkRows(rows, none, YEAR).map((r) => r.status)).toEqual(["ok"]);
+  });
+});
+
+describe("notCsvReason", () => {
+  it("accepts a .csv file and refuses spreadsheets", () => {
+    expect(notCsvReason("startups.CSV", "startup_name,")).toBeNull();
+    expect(notCsvReason("startups.xlsx", "PK\u0003\u0004")).toMatch(/Save your spreadsheet as CSV first/);
+    expect(notCsvReason("renamed.csv", "PK\u0003\u0004")).toMatch(/Save your spreadsheet as CSV first/);
+    expect(notCsvReason("startups.numbers", "")).not.toBeNull();
   });
 });
 
