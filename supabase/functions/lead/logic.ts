@@ -1,7 +1,7 @@
 // The public-site enquiry pipeline, without Deno or database code so every branch can be tested.
 // index.ts supplies the database, hashing and email through LeadDeps.
 
-import { type DemoErrors, type DemoRequest, MAX_LENGTH, validateDemoRequest } from "../_shared/demo-validation.ts";
+import { type DemoErrors, type DemoRequest, HONEYPOT_FIELD, MAX_LENGTH, validateDemoRequest } from "../_shared/demo-validation.ts";
 import { checkEmail } from "../_shared/email-check.ts";
 import { type Hit, type Rule } from "../_shared/ratelimit.ts";
 
@@ -11,8 +11,7 @@ export type LeadKind = (typeof LEAD_KINDS)[number];
 /** Version of the consent wording the form shows. Change it whenever the consent text or Privacy Policy changes. */
 export const CONSENT_VERSION = "site-consent-1";
 
-/** Hidden form field. People never see or fill it; bots that fill every field do. */
-export const HONEYPOT_FIELD = "website";
+export { HONEYPOT_FIELD };
 
 export const LEAD_PER_IP: Rule = { name: "lead:ip", limit: 5, windowSeconds: 3600 };
 export const LEAD_PER_EMAIL: Rule = { name: "lead:email", limit: 3, windowSeconds: 86400 };

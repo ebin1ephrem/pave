@@ -5,7 +5,18 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { SITE, contactFor } from "@/site/config";
 import { PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
-import { ORG_TYPES, submitDemoRequest, validateDemoRequest, VOLUMES, type DemoErrors, type DemoRequest } from "@/site/demo-request";
+import {
+  failureMessage,
+  HONEYPOT_FIELD,
+  leadHost,
+  ORG_TYPES,
+  submitDemoRequest,
+  utmFrom,
+  validateDemoRequest,
+  VOLUMES,
+  type DemoErrors,
+  type DemoRequest,
+} from "@/site/demo-request";
 
 const INTEREST_NOTE: Record<string, string> = {
   "emerging-markets": "I'd like to check eligibility for the Emerging Markets Edition.",
@@ -50,6 +61,14 @@ export default function Demo() {
   });
   const [errors, setErrors] = useState<DemoErrors>({});
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  const [honeypot, setHoneypot] = useState("");
+  const failure = failureMessage();
+
+  const focusFirst = (found: DemoErrors) => {
+    const first = Object.keys(found)[0];
+    if (first) document.getElementById(`demo-${first}`)?.focus();
+    return Boolean(first);
+  };
 
   const set = <K extends keyof DemoRequest>(key: K, value: DemoRequest[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -60,13 +79,22 @@ export default function Demo() {
     e.preventDefault();
     const found = validateDemoRequest(form);
     setErrors(found);
-    const first = Object.keys(found)[0];
-    if (first) {
-      document.getElementById(`demo-${first}`)?.focus();
+    if (focusFirst(found)) return;
+    setStatus("sending");
+    const result = await submitDemoRequest(form, {
+      honeypot,
+      language: navigator.language || null,
+      utm: utmFrom(window.location.search),
+    });
+    if (result.ok) return setStatus("sent");
+    // The server checks again (for example, email typos); show its field errors like the browser's own.
+    if (result.errors) {
+      setErrors(result.errors);
+      setStatus("idle");
+      focusFirst(result.errors);
       return;
     }
-    setStatus("sending");
-    setStatus((await submitDemoRequest(form)) ? "sent" : "failed");
+    setStatus("failed");
   };
 
   const err = (key: keyof DemoRequest) => ({
@@ -88,6 +116,11 @@ export default function Demo() {
       />
 
       <Section>
+        {import.meta.env.DEV ? (
+          <p role="note" className="mb-8 rounded-[10px] border border-dashed border-warn/60 bg-subtle px-4 py-3 text-[13.5px] leading-relaxed">
+            Development build: this form sends to the test project at {leadHost()}. Nothing is sent to the real team.
+          </p>
+        ) : null}
         <div className="grid gap-12 lg:grid-cols-[1.6fr_1fr] lg:gap-16">
           {status === "sent" ? (
             <div role="status" className="rounded-[16px] border border-line p-8 md:p-10">
@@ -141,16 +174,31 @@ export default function Demo() {
               </div>
               <div className="sm:col-span-2">
                 <Label htmlFor="demo-volume">Startups supported per year</Label>
-                <Select id="demo-volume" value={form.volume} onChange={(e) => set("volume", e.target.value)}>
+                <Select id="demo-volume" value={form.volume} onChange={(e) => set("volume", e.target.value)} {...err("volume")}>
                   <option value="">Choose one (optional)</option>
                   {VOLUMES.map((o) => (
                     <option key={o}>{o}</option>
                   ))}
                 </Select>
+                <FieldError id="demo-volume-error" message={errors.volume} />
               </div>
               <div className="sm:col-span-2">
                 <Label htmlFor="demo-message">What would you like to see? (optional)</Label>
-                <Textarea id="demo-message" value={form.message} onChange={(e) => set("message", e.target.value)} />
+                <Textarea id="demo-message" value={form.message} onChange={(e) => set("message", e.target.value)} {...err("message")} />
+                <FieldError id="demo-message-error" message={errors.message} />
+              </div>
+              {/* Honeypot: hidden from people and screen readers; bots that fill every field reveal themselves. */}
+              <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+                <label htmlFor={`demo-${HONEYPOT_FIELD}`}>Leave this field empty</label>
+                <input
+                  id={`demo-${HONEYPOT_FIELD}`}
+                  name={HONEYPOT_FIELD}
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
               </div>
               <div className="sm:col-span-2">
                 <label className="flex items-start gap-3 text-[14px] leading-relaxed">
@@ -179,7 +227,16 @@ export default function Demo() {
                 </Button>
                 {status === "failed" ? (
                   <p role="alert" className="mt-4 text-[14px] text-danger">
-                    Something went wrong and your request was not sent. Please try again, or email us at <Email kind="general" />.
+                    {failure.text}
+                    {failure.email ? (
+                      <>
+                        {" "}
+                        <a href={`mailto:${failure.email}`} className="underline underline-offset-2">
+                          {failure.email}
+                        </a>
+                        .
+                      </>
+                    ) : null}
                   </p>
                 ) : null}
               </div>

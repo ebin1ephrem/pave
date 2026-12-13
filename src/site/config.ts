@@ -43,12 +43,6 @@ export const SITE = {
 
   /** [TBD] Sign-in link validity in minutes. */
   signInLinkMinutes: null as number | null,
-
-  /**
-   * Where the demo form posts JSON. Set VITE_DEMO_ENDPOINT at build time.
-   * Without it, development builds simulate success and production builds show the error message.
-   */
-  demoEndpoint: (import.meta.env.VITE_DEMO_ENDPOINT as string | undefined) ?? null,
 } as const;
 
 export const contactFor = (kind: "general" | "partnerships") =>

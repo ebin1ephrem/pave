@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateDemoRequest, type DemoRequest } from "./demo-request";
+import { failureMessage, leadEndpoint, leadHost, submitDemoRequest, utmFrom, validateDemoRequest, type DemoRequest } from "./demo-request";
 
 const valid: DemoRequest = {
   fullName: "Sample Person",
@@ -12,6 +12,17 @@ const valid: DemoRequest = {
   message: "",
   consent: true,
 };
+
+const extras = { honeypot: "", language: "en-GB", utm: { utm_source: "newsletter" } };
+
+function fakeFetch(status: number, body = "{}") {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fn = async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    return new Response(body, { status });
+  };
+  return Object.assign(fn, { calls });
+}
 
 describe("validateDemoRequest", () => {
   it("accepts a complete request with optional fields empty", () => {
@@ -31,5 +42,72 @@ describe("validateDemoRequest", () => {
   it("lists errors in form order so focus goes to the first one", () => {
     const e = validateDemoRequest({ ...valid, country: "", role: "" });
     expect(Object.keys(e)).toEqual(["role", "country"]);
+  });
+});
+
+describe("leadEndpoint", () => {
+  it("is the lead function on the project from VITE_SUPABASE_URL", () => {
+    expect(leadEndpoint({ VITE_SUPABASE_URL: "https://abc.supabase.co/", VITE_SUPABASE_PUBLISHABLE_KEY: "k" })).toBe(
+      "https://abc.supabase.co/functions/v1/lead",
+    );
+    expect(leadHost({ VITE_SUPABASE_URL: "http://127.0.0.1:54321", VITE_SUPABASE_PUBLISHABLE_KEY: "k" })).toBe("127.0.0.1:54321");
+  });
+  it("fails clearly when the project is not configured", () => {
+    expect(() => leadEndpoint({})).toThrow(/VITE_SUPABASE_URL/);
+  });
+});
+
+describe("submitDemoRequest", () => {
+  it("posts the request, the honeypot value, language and UTM data to the lead function", async () => {
+    const f = fakeFetch(200, '{"ok":true}');
+    expect(await submitDemoRequest(valid, extras, f)).toEqual({ ok: true });
+    expect(f.calls[0]!.url).toBe("https://test-project.supabase.co/functions/v1/lead");
+    expect(JSON.parse(f.calls[0]!.init.body as string)).toEqual({
+      kind: "demo",
+      ...valid,
+      website: "",
+      language: "en-GB",
+      utm: { utm_source: "newsletter" },
+    });
+  });
+  it("passes the server's field errors back to the form", async () => {
+    const f = fakeFetch(400, '{"errors":{"workEmail":"Check the address: did you mean a@gmail.com?"}}');
+    expect(await submitDemoRequest(valid, extras, f)).toEqual({
+      ok: false,
+      errors: { workEmail: "Check the address: did you mean a@gmail.com?" },
+    });
+  });
+  it("reports a plain failure for rate limits, server errors and network errors", async () => {
+    expect(await submitDemoRequest(valid, extras, fakeFetch(429))).toEqual({ ok: false });
+    expect(await submitDemoRequest(valid, extras, fakeFetch(500))).toEqual({ ok: false });
+    expect(
+      await submitDemoRequest(valid, extras, async () => {
+        throw new Error("offline");
+      }),
+    ).toEqual({ ok: false });
+  });
+});
+
+describe("failureMessage", () => {
+  it("names the contact address when one is configured", () => {
+    expect(failureMessage("hello@example.org")).toEqual({
+      text: "Something went wrong and your request was not sent. Please try again, or email us at",
+      email: "hello@example.org",
+    });
+  });
+  it("does not point at an address that is not set", () => {
+    expect(failureMessage(null)).toEqual({
+      text: "Something went wrong and your request was not sent. Please try again in a few minutes.",
+      email: null,
+    });
+  });
+});
+
+describe("utmFrom", () => {
+  it("keeps only utm_* parameters", () => {
+    expect(utmFrom("?utm_source=newsletter&utm_campaign=launch&ref=x&utm_medium=")).toEqual({
+      utm_source: "newsletter",
+      utm_campaign: "launch",
+    });
   });
 });

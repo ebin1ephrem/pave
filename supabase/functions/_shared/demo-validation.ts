@@ -12,6 +12,9 @@ export const ORG_TYPES = [
 
 export const VOLUMES = ["Up to 25", "26–100", "101–500", "More than 500"] as const;
 
+/** Name of the hidden form field. People never see or fill it; bots that fill every field do. */
+export const HONEYPOT_FIELD = "website";
+
 export interface DemoRequest {
   fullName: string;
   workEmail: string;
