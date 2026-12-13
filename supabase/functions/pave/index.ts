@@ -4,7 +4,8 @@
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { render } from "./emails/templates.ts";
 import { corsHeaders, isAllowedOrigin, parseOrigins } from "../_shared/cors.ts";
-import { checkEmail } from "../_shared/email-check.ts";
+import { checkEmail, isReservedAddress, RESERVED_DETAIL } from "../_shared/email-check.ts";
+import { MAX_FOUNDERS_PER_CALL, planFounders, readFounderBatch, REPLACED_DETAIL } from "../_shared/founder-invites.ts";
 import { type MailSettings, NO_PROVIDER, providerOf, sendMail } from "../_shared/mailer.ts";
 import { redactEmails } from "../_shared/redact.ts";
 import { actionChecks, type Check, clientIp, hashIp, publicChecks, withinLimits } from "../_shared/ratelimit.ts";
@@ -80,9 +81,7 @@ async function deliver(row: { id: string; to_email: string; template: string; pa
   try {
     const site = row.payload.site;
     // Reserved domains (RFC 2606) can never receive mail. Sample and test accounts use them.
-    if (/@(example\.(org|com|net)|[^@]+\.(test|example|invalid|localhost))$/i.test(row.to_email)) {
-      return await done("skipped", "Reserved test address; nothing was sent");
-    }
+    if (isReservedAddress(row.to_email)) return await done("skipped", RESERVED_DETAIL);
     if (providerOf(MAIL) && MAIL.EMAIL_FROM) {
       const payload = { ...row.payload };
       if (row.template === "invitation") {
@@ -216,7 +215,98 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       if (!s) throw new Refused("That startup does not exist.");
       const user = await ensureUser(email, text("full_name") || null);
       await admin.from("startup_members").upsert({ startup_id: startup, user_id: user });
+      // A direct invitation (or Resend) replaces one still held from an import, so "Send invites" cannot send it twice.
+      await admin.from("email_outbox").update({ status: "skipped", detail: REPLACED_DETAIL })
+        .eq("status", "held").eq("template", "invitation").eq("tenant_id", s.tenant_id).eq("to_email", email);
       return { emails: await invite(s.tenant_id, email, "founder", s.name, site) };
+    }
+    case "link_founders": {
+      // After import_startups: link each founder to their new startup and hold or send their invitation.
+      const program = text("program_id");
+      if (!((await can("is_merstra_admin")) || (await can("manages_program", { _program: program })))) {
+        throw new Refused("You do not manage this program.", 403);
+      }
+      const batch = readFounderBatch(body.founders);
+      if ("error" in batch) throw new Refused(batch.error);
+      const hold = body.hold !== false; // Held unless the caller says otherwise.
+      const site = siteOf();
+      const { data: p } = await admin.from("programs").select("tenant_id").eq("id", program).maybeSingle();
+      if (!p) throw new Refused("That program does not exist.");
+      const plans = planFounders(batch.founders, hold);
+      const ids = [...new Set(plans.filter((x) => !("refused" in x)).map((x) => x.startup_id))];
+      const { data: enrolled, error: enrolledError } = ids.length
+        ? await admin.from("enrollments").select("startup_id, startups(name)").eq("program_id", program).in("startup_id", ids)
+        : { data: [], error: null };
+      if (enrolledError) throw enrolledError;
+      // deno-lint-ignore no-explicit-any
+      const names = new Map((enrolled ?? []).map((e: any) => [e.startup_id as string, e.startups?.name as string]));
+      type Out = { line: number; startup_id: string; email: string | null; status: string; detail: string | null };
+      const out: Out[] = [];
+      const send: { id: string; to_email: string; template: string; payload: Record<string, string> }[] = [];
+      for (const plan of plans) {
+        if ("refused" in plan) {
+          out.push({ line: plan.line, startup_id: plan.startup_id, email: null, status: "failed", detail: plan.refused });
+          continue;
+        }
+        const row = { line: plan.line, startup_id: plan.startup_id, email: plan.email };
+        const startupName = names.get(plan.startup_id);
+        if (!startupName) {
+          out.push({ ...row, status: "failed", detail: "This startup is not in the program." });
+          continue;
+        }
+        try {
+          const user = await ensureUser(plan.email, plan.full_name || null);
+          const linked = await admin.from("startup_members").upsert({ startup_id: plan.startup_id, user_id: user });
+          if (linked.error) throw linked.error;
+          const { data: queued, error } = await admin.from("email_outbox").insert({
+            tenant_id: p.tenant_id, to_email: plan.email, template: "invitation", status: plan.initial, detail: plan.detail,
+            payload: { name: plan.full_name, role: "founder", context: startupName, inviter: callerName, site, program_id: program },
+          }).select("id, to_email, template, payload").single();
+          if (error) throw error;
+          out.push({ ...row, status: plan.initial, detail: plan.detail });
+          if (plan.initial === "queued") send.push(queued);
+        } catch (e) {
+          console.error("link_founders:", redactEmails(e instanceof Error ? e.message : String(e)));
+          out.push({ ...row, status: "failed", detail: e instanceof Refused ? e.message : "This founder could not be linked. Try Resend." });
+        }
+      }
+      // With Hold invites off, send now and report how each one went.
+      for (const row of send) await deliver(row);
+      if (send.length) {
+        const { data: after } = await admin.from("email_outbox").select("to_email, status, detail").in("id", send.map((r) => r.id));
+        for (const a of after ?? []) {
+          const o = out.find((x) => x.email === a.to_email && x.status === "queued");
+          if (o) Object.assign(o, { status: a.status, detail: a.detail });
+        }
+      }
+      return { founders: out };
+    }
+    case "release_invites": {
+      // "Send invites": sends the program's held invitations, up to MAX_FOUNDERS_PER_CALL per call.
+      const program = text("program_id");
+      if (!((await can("is_merstra_admin")) || (await can("manages_program", { _program: program })))) {
+        throw new Refused("You do not manage this program.", 403);
+      }
+      const site = siteOf();
+      const heldFor = () => admin.from("email_outbox").select("id", { count: "exact", head: true })
+        .eq("status", "held").eq("template", "invitation").eq("payload->>program_id", program);
+      const { data: held, error } = await admin.from("email_outbox").select("id")
+        .eq("status", "held").eq("template", "invitation").eq("payload->>program_id", program)
+        .order("created_at").limit(MAX_FOUNDERS_PER_CALL);
+      if (error) throw error;
+      const ids = (held ?? []).map((r) => r.id);
+      // Claim the rows first (held -> queued), so two presses cannot send the same invitation twice.
+      const { data: claimed, error: claimError } = ids.length
+        ? await admin.from("email_outbox").update({ status: "queued", detail: null }).in("id", ids).eq("status", "held")
+          .select("id, to_email, template, payload")
+        : { data: [], error: null };
+      if (claimError) throw claimError;
+      for (const row of claimed ?? []) await deliver({ ...row, payload: { ...row.payload, site } });
+      const { data: after } = ids.length
+        ? await admin.from("email_outbox").select("to_email, status, detail").in("id", ids)
+        : { data: [] };
+      const { count } = await heldFor();
+      return { emails: after ?? [], remaining: count ?? 0 };
     }
     case "notify_checkpoint_opened": {
       const program = text("program_id"), type = text("type");
