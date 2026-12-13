@@ -51,6 +51,19 @@ function typoFix(domain: string): string | null {
   return null;
 }
 
+/** What an email to a reserved address records: it is skipped, never failed. */
+export const RESERVED_DETAIL = "Reserved test address; nothing was sent";
+
+/**
+ * Reserved domains (RFC 2606 and RFC 6761) can never receive mail: example.org, example.com,
+ * example.net and anything under .test, .example, .invalid or .localhost. Sample and test accounts
+ * use them, so they are passed by checkEmail and then skipped instead of sent.
+ */
+export function isReservedAddress(email: string): boolean {
+  const domain = email.trim().toLowerCase().split("@").pop() ?? "";
+  return /^example\.(org|com|net)$/.test(domain) || /(^|\.)(test|example|invalid|localhost)$/.test(domain);
+}
+
 /** Checks one address. On success returns it trimmed and lowercased. */
 export function checkEmail(raw: unknown): EmailCheck {
   const email = typeof raw === "string" ? raw.trim().toLowerCase() : "";

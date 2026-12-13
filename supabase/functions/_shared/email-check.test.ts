@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { checkEmail, DOMAIN_TYPOS } from "./email-check";
+import { checkEmail, DOMAIN_TYPOS, isReservedAddress } from "./email-check";
+
+describe("isReservedAddress", () => {
+  it("matches every reserved test domain", () => {
+    for (const e of ["a@example.org", "a@EXAMPLE.com", "a@example.net", "a@x.test", "a@x.example", "a@x.invalid", "a@x.localhost", "a@sub.x.test"]) {
+      expect(isReservedAddress(e), e).toBe(true);
+    }
+  });
+  it("leaves real domains alone, including ones that only look similar", () => {
+    for (const e of ["a@example.co", "a@myexample.org", "a@example.org.uk", "a@testing.com", "a@test.com", "a+x@merstra.com"]) {
+      expect(isReservedAddress(e), e).toBe(false);
+    }
+  });
+  it("is passed by checkEmail, so the address is skipped rather than refused", () => {
+    expect(checkEmail("founder01@example.org")).toEqual({ ok: true, email: "founder01@example.org" });
+  });
+});
 
 describe("checkEmail: format", () => {
   it("accepts ordinary addresses and normalises them", () => {

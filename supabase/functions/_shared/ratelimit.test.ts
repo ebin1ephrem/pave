@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   actionChecks,
+  BULK_PER_IP,
+  BULK_PER_USER,
   clientIp,
   hashIp,
   INVITE_PER_IP,
@@ -61,6 +63,34 @@ describe("choosing checks", () => {
         { bucket: "invite:ip:h", rule: INVITE_PER_IP },
       ]);
     }
+  });
+  it("counts each bulk founder call once, in its own buckets", () => {
+    for (const action of ["link_founders", "release_invites"]) {
+      expect(actionChecks(action, "u1", "h")).toEqual([
+        { bucket: "bulk:user:u1", rule: BULK_PER_USER },
+        { bucket: "bulk:ip:h", rule: BULK_PER_IP },
+      ]);
+    }
+  });
+  it("lets a 40-row import, Send invites and a few resends through without weakening the public limit", async () => {
+    const hit = memoryHit();
+    const call = async (action: string) => (await withinLimits(publicChecks("h"), hit)) && (await withinLimits(actionChecks(action, "u1", "h"), hit));
+    // Import: one link_founders call per 50 rows; then one Send invites; then five Resend clicks.
+    const results = [await call("link_founders"), await call("release_invites")];
+    for (let i = 0; i < 5; i++) results.push(await call("invite_founder"));
+    expect(results.every(Boolean)).toBe(true);
+    expect(PUBLIC_PER_IP).toEqual({ name: "public:ip", limit: 30, windowSeconds: 60 });
+    // The 40 per-row invite calls the old screen made would have been refused after 20.
+    const old = memoryHit();
+    const oldResults: boolean[] = [];
+    for (let i = 0; i < 40; i++) oldResults.push(await withinLimits(actionChecks("invite_founder", "u1", "h"), old));
+    expect(oldResults.filter(Boolean)).toHaveLength(INVITE_PER_USER.limit);
+  });
+  it("stops bulk calls past their own limit", async () => {
+    const hit = memoryHit();
+    const out: boolean[] = [];
+    for (let i = 0; i < BULK_PER_USER.limit + 1; i++) out.push(await withinLimits(actionChecks("release_invites", "u1", "h"), hit));
+    expect(out.at(-1)).toBe(false);
   });
   it("adds nothing for other actions", () => {
     expect(actionChecks("notify_checkpoint_opened", "u1", "h")).toEqual([]);

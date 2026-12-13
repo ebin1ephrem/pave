@@ -17,6 +17,15 @@ export const INVITE_PER_IP: Rule = { name: "invite:ip", limit: 60, windowSeconds
 
 export const INVITE_ACTIONS: ReadonlySet<string> = new Set(["invite_customer_admin", "invite_manager", "invite_founder"]);
 
+/**
+ * Bulk founder actions (link_founders, release_invites) handle up to 50 founders in one call, so
+ * each call is counted once against its own, smaller limit. A 40-row import and its "Send invites"
+ * are one call each. The public limit still counts every call before sign-in, unchanged.
+ */
+export const BULK_PER_USER: Rule = { name: "bulk:user", limit: 10, windowSeconds: 3600 };
+export const BULK_PER_IP: Rule = { name: "bulk:ip", limit: 30, windowSeconds: 3600 };
+export const BULK_ACTIONS: ReadonlySet<string> = new Set(["link_founders", "release_invites"]);
+
 export interface Check {
   bucket: string;
   rule: Rule;
@@ -57,12 +66,14 @@ export function publicChecks(ipHash: string): Check[] {
   return [{ bucket: `${PUBLIC_PER_IP.name}:${ipHash}`, rule: PUBLIC_PER_IP }];
 }
 
-/** The checks for a signed-in action. Only invitations are limited here. */
+/** The checks for a signed-in action. Only invitations and bulk founder actions are limited here. */
 export function actionChecks(action: unknown, userId: string, ipHash: string): Check[] {
-  if (typeof action !== "string" || !INVITE_ACTIONS.has(action)) return [];
+  if (typeof action !== "string") return [];
+  const [user, ip] = INVITE_ACTIONS.has(action) ? [INVITE_PER_USER, INVITE_PER_IP] : BULK_ACTIONS.has(action) ? [BULK_PER_USER, BULK_PER_IP] : [];
+  if (!user || !ip) return [];
   return [
-    { bucket: `${INVITE_PER_USER.name}:${userId}`, rule: INVITE_PER_USER },
-    { bucket: `${INVITE_PER_IP.name}:${ipHash}`, rule: INVITE_PER_IP },
+    { bucket: `${user.name}:${userId}`, rule: user },
+    { bucket: `${ip.name}:${ipHash}`, rule: ip },
   ];
 }
 
