@@ -26,6 +26,11 @@ export const BULK_PER_USER: Rule = { name: "bulk:user", limit: 10, windowSeconds
 export const BULK_PER_IP: Rule = { name: "bulk:ip", limit: 30, windowSeconds: 3600 };
 export const BULK_ACTIONS: ReadonlySet<string> = new Set(["link_founders", "release_invites"]);
 
+/** A founder adding a co-founder creates an account and sends email: limited per user and per IP, per day. */
+export const COFOUNDER_PER_USER: Rule = { name: "cofounder:user", limit: 10, windowSeconds: 86400 };
+export const COFOUNDER_PER_IP: Rule = { name: "cofounder:ip", limit: 30, windowSeconds: 86400 };
+export const COFOUNDER_ACTIONS: ReadonlySet<string> = new Set(["add_cofounder"]);
+
 export interface Check {
   bucket: string;
   rule: Rule;
@@ -66,10 +71,16 @@ export function publicChecks(ipHash: string): Check[] {
   return [{ bucket: `${PUBLIC_PER_IP.name}:${ipHash}`, rule: PUBLIC_PER_IP }];
 }
 
-/** The checks for a signed-in action. Only invitations and bulk founder actions are limited here. */
+/** The checks for a signed-in action. Only invitations, bulk founder actions and co-founder adds are limited here. */
 export function actionChecks(action: unknown, userId: string, ipHash: string): Check[] {
   if (typeof action !== "string") return [];
-  const [user, ip] = INVITE_ACTIONS.has(action) ? [INVITE_PER_USER, INVITE_PER_IP] : BULK_ACTIONS.has(action) ? [BULK_PER_USER, BULK_PER_IP] : [];
+  const [user, ip] = INVITE_ACTIONS.has(action)
+    ? [INVITE_PER_USER, INVITE_PER_IP]
+    : BULK_ACTIONS.has(action)
+      ? [BULK_PER_USER, BULK_PER_IP]
+      : COFOUNDER_ACTIONS.has(action)
+        ? [COFOUNDER_PER_USER, COFOUNDER_PER_IP]
+        : [];
   if (!user || !ip) return [];
   return [
     { bucket: `${user.name}:${userId}`, rule: user },

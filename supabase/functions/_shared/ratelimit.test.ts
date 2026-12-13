@@ -4,6 +4,8 @@ import {
   BULK_PER_IP,
   BULK_PER_USER,
   clientIp,
+  COFOUNDER_PER_IP,
+  COFOUNDER_PER_USER,
   hashIp,
   INVITE_PER_IP,
   INVITE_PER_USER,
@@ -91,6 +93,18 @@ describe("choosing checks", () => {
     const out: boolean[] = [];
     for (let i = 0; i < BULK_PER_USER.limit + 1; i++) out.push(await withinLimits(actionChecks("release_invites", "u1", "h"), hit));
     expect(out.at(-1)).toBe(false);
+  });
+  it("limits co-founder adds per user and per IP, per day", async () => {
+    expect(actionChecks("add_cofounder", "u1", "h")).toEqual([
+      { bucket: "cofounder:user:u1", rule: COFOUNDER_PER_USER },
+      { bucket: "cofounder:ip:h", rule: COFOUNDER_PER_IP },
+    ]);
+    expect(COFOUNDER_PER_USER.windowSeconds).toBe(86400);
+    const hit = memoryHit();
+    const out: boolean[] = [];
+    for (let i = 0; i < COFOUNDER_PER_USER.limit + 1; i++) out.push(await withinLimits(actionChecks("add_cofounder", "u1", "h"), hit));
+    expect(out.filter(Boolean)).toHaveLength(COFOUNDER_PER_USER.limit);
+    expect(await withinLimits(actionChecks("add_cofounder", "u2", "h"), hit)).toBe(true);
   });
   it("adds nothing for other actions", () => {
     expect(actionChecks("notify_checkpoint_opened", "u1", "h")).toEqual([]);
