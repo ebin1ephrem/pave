@@ -140,7 +140,7 @@ export const NAV: Record<Role, NavSection[]> = {
           icon: Layers,
           empty: {
             title: "No programs yet",
-            body: "Create a program with its dates and sector tags, then assign the managers who will run it.",
+            body: "Merstra sets up your programs. Assign the managers who will run each one.",
           },
         },
         {
@@ -181,6 +181,12 @@ export const NAV: Record<Role, NavSection[]> = {
           href: "/admin",
           icon: Building2,
           empty: { title: "No tenants yet", body: "Each customer organisation is an isolated tenant. Create the first one to begin." },
+        },
+        {
+          label: "Programs",
+          href: "/admin/programs",
+          icon: Layers,
+          empty: { title: "No programs yet", body: "Create a program for an organisation and invite the managers who will run it." },
         },
         {
           label: "Cohort",

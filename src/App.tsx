@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { SessionProvider } from "@/auth/session";
 import Aggregate from "@/pages/admin/aggregate";
+import AdminPrograms from "@/pages/admin/programs";
 import AdminTenants from "@/pages/admin/tenants";
 import CustomerManagers from "@/pages/customer/managers";
 import CustomerPrograms from "@/pages/customer/programs";
@@ -77,6 +78,7 @@ export default function App() {
           </Route>
           <Route element={<RequireRole roles={["merstra_admin"]} />}>
             <Route path="/admin" element={<AdminTenants />} />
+            <Route path="/admin/programs" element={<AdminPrograms />} />
             <Route path="/admin/aggregate" element={<Aggregate />} />
           </Route>
           {["/manager/*", "/customer/*", "/admin/*"].map((path) => (
