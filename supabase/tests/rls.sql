@@ -10,6 +10,8 @@ declare
   t1 uuid; t2 uuid; p1 uuid; p1b uuid; p2 uuid; pnew uuid;
   sa uuid; sb uuid; sc uuid; sd uuid; ea uuid; eb uuid; ed uuid; ca uuid; cb uuid; cd uuid;
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; s text;
+  two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
+                      {"line":3,"name":"Imported B","founded_year":null}]';
 begin
   begin
     -- Fixtures -------------------------------------------------------------
@@ -207,6 +209,72 @@ begin
       select count(*) into n from public.tenants; ok := (n = 0); s := 'rows visible: ' || n;
     exception when others then ok := true; s := sqlerrm; end;
     names := names || 'signed-out visitors read nothing'::text; oks := oks || ok; notes := notes || s;
+    ok := false; s := null; begin
+      perform public.import_startups(p1, two_rows);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'signed-out visitors cannot import startups'::text; oks := oks || ok; notes := notes || coalesce(s, 'import was allowed');
+
+    -- Startup import and invite status (after the counts above, so they stay as they were) ----
+    -- A held invitation for founder A, as an import with "Hold invites" on would leave it.
+    perform set_config('role', 'none', true);
+    insert into public.email_outbox (tenant_id, to_email, template, payload, status)
+    select t1, p.email, 'invitation', jsonb_build_object('program_id', p1), 'held' from public.profiles p where p.id = fa;
+    perform set_config('role', 'authenticated', true);
+
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    ok := true; s := null; begin
+      select count(*) into n from public.import_startups(p1, two_rows);
+    exception when others then ok := false; s := sqlerrm; n := 0; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n2 from public.startups st join public.enrollments e on e.startup_id = st.id
+    where e.program_id = p1 and st.name like 'Imported %'
+      and (st.name = 'Imported B' or (st.founded_year = 2021 and st.website = 'https://a.example.org'));
+    perform set_config('role', 'authenticated', true);
+    names := names || 'manager imports startups into their program, enrolled, with year and website'::text;
+    oks := oks || (ok and n = 2 and n2 = 2); notes := notes || coalesce(s, 'returned: ' || n || ', enrolled in P1: ' || n2);
+    ok := false; s := null; begin
+      perform public.import_startups(p1, '[{"line":2,"name":"Good"},{"line":3,"name":" "}]'::jsonb);
+    exception when invalid_parameter_value then ok := true; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.startups where name = 'Good';
+    perform set_config('role', 'authenticated', true);
+    names := names || 'an import with a bad row creates nothing'::text; oks := oks || (ok and n = 0); notes := notes || (coalesce(s, 'import was allowed') || '; created: ' || n);
+    ok := false; s := null; begin
+      perform public.import_startups(p1, (select jsonb_agg(jsonb_build_object('line', i, 'name', 'S' || i)) from generate_series(1, 201) i));
+    exception when invalid_parameter_value then ok := true; s := sqlerrm; end;
+    names := names || 'an import is limited to 200 rows'::text; oks := oks || ok; notes := notes || coalesce(s, '201 rows were accepted');
+    ok := false; s := null; begin
+      perform public.import_startups(p1b, two_rows);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'manager cannot import into an unassigned program in their tenant'::text; oks := oks || ok; notes := notes || coalesce(s, 'import was allowed');
+    select count(*) into n from public.program_invites(p1) where user_id = fa and status = 'held';
+    names := names || 'manager sees their founders'' held invitations'::text; oks := oks || (n = 1); notes := notes || ('held rows for founder A: ' || n);
+
+    perform set_config('request.jwt.claims', json_build_object('sub', m2, 'role', 'authenticated')::text, true);
+    ok := false; s := null; begin
+      perform public.import_startups(p1, two_rows);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'another program''s manager cannot import'::text; oks := oks || ok; notes := notes || coalesce(s, 'import was allowed');
+    ok := false; s := null; begin
+      perform public.program_invites(p1);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'another program''s manager cannot read its invitations'::text; oks := oks || ok; notes := notes || coalesce(s, 'read was allowed');
+
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
+    ok := false; s := null; begin
+      perform public.import_startups(p1, two_rows);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'a founder cannot import'::text; oks := oks || ok; notes := notes || coalesce(s, 'import was allowed');
+    ok := false; s := null; begin
+      perform public.program_invites(p1);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'a founder cannot read the program''s invitations'::text; oks := oks || ok; notes := notes || coalesce(s, 'read was allowed');
+
+    perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true);
+    ok := true; s := null; begin
+      select count(*) into n from public.import_startups(p2, '[{"line":2,"name":"Imported by Merstra"}]'::jsonb);
+    exception when others then ok := false; s := sqlerrm; n := 0; end;
+    names := names || 'Merstra admin can import into any program'::text; oks := oks || (ok and n = 1); notes := notes || coalesce(s, 'returned: ' || n);
 
     -- Integrity rules, checked with full privileges -----------------------
     perform set_config('role', 'none', true);
