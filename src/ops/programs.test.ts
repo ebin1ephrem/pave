@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EmailResult } from "./api";
 import {
   checkProgramForm,
+  firstErrorField,
   inviteManagers,
   inviteRowFrom,
   MAX_MANAGERS_PER_PROGRAM,
@@ -35,22 +36,35 @@ describe("parseEmailList", () => {
 });
 
 describe("checkProgramForm", () => {
-  it("accepts a complete form, with or without dates and managers", () => {
-    expect(checkProgramForm(form)).toBeNull();
-    expect(checkProgramForm({ ...form, startDate: "", endDate: "" })).toBeNull();
+  it("accepts a complete form, with or without managers", () => {
+    expect(checkProgramForm(form)).toEqual({});
+    expect(checkProgramForm({ ...form, managers: "a@example.org" })).toEqual({});
   });
-  it("needs an organisation and a name", () => {
-    expect(checkProgramForm({ ...form, tenantId: "" })).toMatch(/organisation/);
-    expect(checkProgramForm({ ...form, name: "  " })).toMatch(/name/);
-    expect(checkProgramForm({ ...form, name: "x".repeat(201) })).toMatch(/too long/);
+  it("gives each missing required field its own message", () => {
+    expect(checkProgramForm({ ...form, tenantId: "", name: " ", startDate: "", endDate: "" })).toEqual({
+      tenantId: "Choose an organisation",
+      name: "Enter a program name",
+      startDate: "Choose a start date",
+      endDate: "Choose an end date",
+    });
+    expect(checkProgramForm({ ...form, name: "x".repeat(201) })).toEqual({ name: expect.stringMatching(/too long/) });
   });
-  it("refuses an end date before the start date", () => {
-    expect(checkProgramForm({ ...form, endDate: "2027-01-09" })).toBe("The end date is before the start date.");
+  it("refuses an end date before the start date, and accepts the same day", () => {
+    expect(checkProgramForm({ ...form, endDate: "2027-01-09" })).toEqual({ endDate: "The end date is before the start date" });
+    expect(checkProgramForm({ ...form, endDate: form.startDate })).toEqual({});
   });
   it("stays within the invitation rate limit", () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => `m${i}@example.org`).join("\n");
-    expect(checkProgramForm({ ...form, managers: many(MAX_MANAGERS_PER_PROGRAM) })).toBeNull();
-    expect(checkProgramForm({ ...form, managers: many(MAX_MANAGERS_PER_PROGRAM + 1) })).toMatch(/at most 20/);
+    expect(checkProgramForm({ ...form, managers: many(MAX_MANAGERS_PER_PROGRAM) })).toEqual({});
+    expect(checkProgramForm({ ...form, managers: many(MAX_MANAGERS_PER_PROGRAM + 1) }).managers).toMatch(/at most 20/);
+  });
+});
+
+describe("firstErrorField", () => {
+  it("picks the first field in screen order, not in the order the messages were added", () => {
+    expect(firstErrorField({ endDate: "x", name: "y" })).toBe("name");
+    expect(firstErrorField({ managers: "x", tenantId: "y" })).toBe("tenantId");
+    expect(firstErrorField({})).toBeNull();
   });
 });
 

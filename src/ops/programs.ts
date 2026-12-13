@@ -37,16 +37,29 @@ export function parseEmailList(text: string): string[] {
   return [...new Set(text.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean))];
 }
 
-/** The first problem with the form, or null when it can be sent. */
-export function checkProgramForm(f: NewProgramForm): string | null {
-  if (!f.tenantId) return "Choose the organisation the program belongs to.";
-  if (!f.name.trim()) return "Enter the program name.";
-  if (f.name.trim().length > 200) return "The program name is too long.";
-  if (f.startDate && f.endDate && f.endDate < f.startDate) return "The end date is before the start date.";
+/** The form fields that can carry a message, in the order they appear on screen. */
+export const PROGRAM_FIELDS = ["tenantId", "name", "startDate", "endDate", "managers"] as const;
+export type ProgramField = (typeof PROGRAM_FIELDS)[number];
+export type FieldErrors = Partial<Record<ProgramField, string>>;
+
+/** One message per field that stops the form being sent; empty when it can be sent. */
+export function checkProgramForm(f: NewProgramForm): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!f.tenantId) errors.tenantId = "Choose an organisation";
+  if (!f.name.trim()) errors.name = "Enter a program name";
+  else if (f.name.trim().length > 200) errors.name = "The program name is too long (200 characters at most)";
+  if (!f.startDate) errors.startDate = "Choose a start date";
+  if (!f.endDate) errors.endDate = "Choose an end date";
+  else if (f.startDate && f.endDate < f.startDate) errors.endDate = "The end date is before the start date";
   if (parseEmailList(f.managers).length > MAX_MANAGERS_PER_PROGRAM) {
-    return `Add at most ${MAX_MANAGERS_PER_PROGRAM} managers at a time.`;
+    errors.managers = `Add at most ${MAX_MANAGERS_PER_PROGRAM} managers at a time`;
   }
-  return null;
+  return errors;
+}
+
+/** The first field on screen that has a message, so focus can move to it; null when there is none. */
+export function firstErrorField(errors: FieldErrors): ProgramField | null {
+  return PROGRAM_FIELDS.find((k) => errors[k]) ?? null;
 }
 
 /** One line of the status list from what the invite_manager action reported for that address. */
