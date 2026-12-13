@@ -7,9 +7,11 @@ declare
   names text[] := '{}'; oks boolean[] := '{}'; notes text[] := '{}';
   admin uuid := gen_random_uuid(); ta1 uuid := gen_random_uuid(); m1 uuid := gen_random_uuid();
   m2 uuid := gen_random_uuid(); fa uuid := gen_random_uuid(); fb uuid := gen_random_uuid();
+  fc uuid := gen_random_uuid(); x1 uuid := gen_random_uuid(); x2 uuid := gen_random_uuid();
+  x3 uuid := gen_random_uuid(); x4 uuid := gen_random_uuid();
   t1 uuid; t2 uuid; p1 uuid; p1b uuid; p2 uuid; pnew uuid;
   sa uuid; sb uuid; sc uuid; sd uuid; ea uuid; eb uuid; ed uuid; ca uuid; cb uuid; cd uuid;
-  score_a uuid; ev_a uuid; n int; n2 int; ok boolean; s text;
+  score_a uuid; ev_a uuid; n int; n2 int; ok boolean; ok2 boolean; s text;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
                       {"line":3,"name":"Imported B","founded_year":null}]';
 begin
@@ -18,7 +20,7 @@ begin
     insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
     select u, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
            'rls-test-' || u || '@example.org', '{}', '{}', now(), now()
-    from unnest(array[admin, ta1, m1, m2, fa, fb]) u;
+    from unnest(array[admin, ta1, m1, m2, fa, fb, fc, x1, x2, x3, x4]) u;
     insert into public.platform_admins (user_id) values (admin);
     insert into public.tenants (name) values ('RLS test tenant 1') returning id into t1;
     insert into public.tenants (name) values ('RLS test tenant 2') returning id into t2;
@@ -275,6 +277,76 @@ begin
       select count(*) into n from public.import_startups(p2, '[{"line":2,"name":"Imported by Merstra"}]'::jsonb);
     exception when others then ok := false; s := sqlerrm; n := 0; end;
     names := names || 'Merstra admin can import into any program'::text; oks := oks || (ok and n = 1); notes := notes || coalesce(s, 'returned: ' || n);
+
+    -- Co-founders --------------------------------------------------------
+    -- Founder A adds founder C to startup A (as the pave function does, with founder A's sign-in).
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
+    ok := null; s := null; begin
+      ok := public.add_cofounder(sa, fc);
+    exception when others then ok := false; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.startup_members where startup_id = sa and user_id = fc;
+    select count(*) into n2 from public.audit_log
+    where table_name = 'startup_members' and action = 'INSERT' and actor = fa and new_row ->> 'user_id' = fc::text;
+    perform set_config('role', 'authenticated', true);
+    names := names || 'a founder can add a co-founder to their own startup, with an audit row'::text;
+    oks := oks || (coalesce(ok, false) and n = 1 and n2 = 1); notes := notes || coalesce(s, 'added: ' || n || ', audit rows by founder A: ' || n2);
+    ok := false; s := null; begin
+      perform public.add_cofounder(sb, x1);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'a founder cannot add a co-founder to another startup'::text; oks := oks || ok; notes := notes || coalesce(s, 'add was allowed');
+    perform public.add_cofounder(sa, x1);
+    perform public.add_cofounder(sa, x2);
+    perform public.add_cofounder(sa, x3);
+    ok := false; s := null; begin
+      perform public.add_cofounder(sa, x4);
+    exception when check_violation then ok := true; s := sqlerrm; end;
+    select public.add_cofounder(sa, fc) into ok2;
+    names := names || 'a sixth founder is refused; re-adding an existing one is not counted'::text;
+    oks := oks || (ok and ok2 = false); notes := notes || coalesce(s, 'a sixth founder was added');
+    perform set_config('role', 'none', true);
+    ok := false; s := null; begin
+      insert into public.startup_members (startup_id, user_id) values (sa, x4);
+    exception when check_violation then ok := true; s := sqlerrm; end;
+    select count(*) into n from public.startup_members where startup_id = sa;
+    perform set_config('role', 'authenticated', true);
+    names := names || 'the 5-founder cap also holds for a direct insert (invite and import paths)'::text;
+    oks := oks || (ok and n = 5); notes := notes || (coalesce(s, 'insert was allowed') || '; founders: ' || n);
+
+    -- The added founder sees startup A and nothing else.
+    perform set_config('request.jwt.claims', json_build_object('sub', fc, 'role', 'authenticated')::text, true);
+    select count(*) into n from public.startups;
+    select count(*) into n2 from public.startups where id <> sa;
+    names := names || 'the added founder sees that startup and no other'::text; oks := oks || (n = 1 and n2 = 0); notes := notes || ('startups visible: ' || n || ', others: ' || n2);
+    select count(*) into n from public.startup_founders(sa);
+    select count(*) into n2 from public.startup_founders(sa) where status = 'invited';
+    names := names || 'a founder lists their startup''s founders with a status'::text; oks := oks || (n = 5 and n2 = 5); notes := notes || ('founders: ' || n || ', invited: ' || n2);
+    ok := false; s := null; begin
+      perform public.startup_founders(sb);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'a founder cannot list another startup''s founders'::text; oks := oks || ok; notes := notes || coalesce(s, 'read was allowed');
+
+    -- Manager of the program can add; a manager in another tenant cannot; nor can anyone signed out.
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    ok := true; s := null; begin
+      perform public.add_cofounder(sb, x4);
+    exception when others then ok := false; s := sqlerrm; end;
+    names := names || 'the program''s manager can add a co-founder'::text; oks := oks || ok; notes := notes || coalesce(s, 'added');
+    perform set_config('request.jwt.claims', json_build_object('sub', m2, 'role', 'authenticated')::text, true);
+    ok := false; s := null; begin
+      perform public.add_cofounder(sb, x1);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    ok2 := false; begin
+      perform public.startup_founders(sb);
+    exception when insufficient_privilege then ok2 := true; end;
+    names := names || 'another tenant''s manager cannot add or list founders'::text; oks := oks || (ok and ok2); notes := notes || coalesce(s, 'add was allowed');
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    perform set_config('role', 'anon', true);
+    ok := false; s := null; begin
+      perform public.add_cofounder(sa, x4);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'signed-out visitors cannot add a co-founder'::text; oks := oks || ok; notes := notes || coalesce(s, 'add was allowed');
 
     -- Integrity rules, checked with full privileges -----------------------
     perform set_config('role', 'none', true);
