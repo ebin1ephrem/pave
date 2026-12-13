@@ -5,7 +5,7 @@ import { ROLE_HOME, useSession } from "@/auth/session";
 import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { SITE } from "@/site/config";
+import { SITE, contactFor } from "@/site/config";
 import { CookieNotice } from "./cookie-notice";
 import { Pending } from "./primitives";
 
@@ -182,6 +182,7 @@ function SiteHeader() {
 }
 
 function SiteFooter() {
+  const email = contactFor("general");
   return (
     <footer className="on-dark bg-ink text-on-dark">
       <div className="page-shell py-16 md:py-20">
@@ -193,6 +194,13 @@ function SiteFooter() {
             <p className="mt-4 max-w-[34ch] text-[14px] leading-relaxed text-on-dark-muted">
               PAVE is the Venture Progression Assessment tool from Merstra.
             </p>
+            {email ? (
+              <p className="mt-3 text-[13.5px]">
+                <a href={`mailto:${email}`} className="text-on-dark-muted underline underline-offset-2 transition-colors hover:text-on-dark">
+                  {email}
+                </a>
+              </p>
+            ) : null}
           </div>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
             {FOOTER.map((col) => (

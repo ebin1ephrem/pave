@@ -7,8 +7,11 @@
  * Resolve them here, not in the page files.
  */
 export const SITE = {
-  /** [TBD] Shown wherever the copy says [CONTACT EMAIL]. null hides the email. */
-  contactEmail: null as string | null,
+  /**
+   * Public contact address: the footer, the demo page and the demo form's error message.
+   * This is the only place in the source where the address may be written. null hides it.
+   */
+  contactEmail: "gangotri@getpave.si" as string | null,
   /** [TBD] Partnerships and research inbox. null falls back to contactEmail. */
   partnershipsEmail: null as string | null,
 
