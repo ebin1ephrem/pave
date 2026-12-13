@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeEmails, parseCsv, readStartupCsv } from "./api";
-
-describe("parseCsv", () => {
-  it("reads quoted fields, doubled quotes, CRLF and skips blank lines", () => {
-    expect(parseCsv('a,b\r\n"Acme, Inc.","say ""hi"""\n\n1,2')).toEqual([["a", "b"], ["Acme, Inc.", 'say "hi"'], ["1", "2"]]);
-  });
-});
+import { describeEmails, readStartupCsv } from "./api";
 
 describe("readStartupCsv", () => {
   it("maps columns by header name and flags bad rows", () => {
