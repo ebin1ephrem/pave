@@ -132,11 +132,14 @@ export async function listPrograms(tenantId: string): Promise<ProgramRow[]> {
   }));
 }
 
-/** Creates a program and returns its id. Only the super admin may (see the programs_insert policy). */
+/**
+ * Creates a program and returns its id with the dates as the database stored them, so the caller
+ * can confirm they are the ones entered. Only the super admin may (see the programs_insert policy).
+ */
 export async function createProgram(
   tenantId: string,
   input: { name: string; start_date: string; end_date: string; sector_tags: string[] },
-): Promise<string> {
+): Promise<{ id: string; start_date: string | null; end_date: string | null }> {
   const { data, error } = await db()
     .from("programs")
     .insert({
@@ -147,10 +150,10 @@ export async function createProgram(
       sector_tags: input.sector_tags,
       status: "active",
     })
-    .select("id")
+    .select("id, start_date, end_date")
     .single();
   fail(error);
-  return (data as { id: string }).id;
+  return data as { id: string; start_date: string | null; end_date: string | null };
 }
 
 export async function assignManager(programId: string, userId: string): Promise<void> {

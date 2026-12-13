@@ -37,6 +37,82 @@ export function parseEmailList(text: string): string[] {
   return [...new Set(text.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean))];
 }
 
+// Dates ------------------------------------------------------------------------
+// A date input gives "YYYY-MM-DD" and Postgres stores and returns a `date` the same way. Dates stay
+// strings end to end: going through `Date` in local time is how a day or month can shift.
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** Warn, without blocking, past these. */
+export const LONG_PROGRAM_MONTHS = 24;
+export const OLD_START_MONTHS = 12;
+
+function parts(iso: string): [number, number, number] | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? [y, mo, d] : null;
+}
+
+/** True for a real calendar date written YYYY-MM-DD ("2027-02-30" is not one). */
+export function isIsoDate(iso: string): boolean {
+  return parts(iso) !== null;
+}
+
+/** "2027-06-30" → "30 Jun 2027": the same in every browser language, so day and month cannot be swapped. */
+export function formatIsoDate(iso: string | null): string {
+  const p = iso ? parts(iso) : null;
+  return p ? `${p[2]} ${MONTHS[p[1] - 1]} ${p[0]}` : "—";
+}
+
+/** The date `n` months after (or before, if negative) a YYYY-MM-DD date, kept within the month: 31 Jan + 1 → 28/29 Feb. */
+export function addMonths(iso: string, n: number): string {
+  const p = parts(iso);
+  if (!p) throw new Error(`Not a date: ${iso}`);
+  const total = p[0] * 12 + (p[1] - 1) + n;
+  const y = Math.floor(total / 12), mo = total - y * 12 + 1;
+  const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  return `${String(y).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(Math.min(p[2], last)).padStart(2, "0")}`;
+}
+
+/** Today in the browser's own time zone, as YYYY-MM-DD. */
+export function todayIso(now = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+/** Checks worth a second look that do not stop the program being created. */
+export function programDateWarnings(startDate: string, endDate: string, today: string): string[] {
+  const warnings: string[] = [];
+  if (!isIsoDate(startDate)) return warnings;
+  if (isIsoDate(endDate) && endDate >= startDate && endDate > addMonths(startDate, LONG_PROGRAM_MONTHS)) {
+    warnings.push(`This program runs for more than ${LONG_PROGRAM_MONTHS} months (${formatIsoDate(startDate)} to ${formatIsoDate(endDate)}). Check the dates.`);
+  }
+  if (isIsoDate(today) && startDate < addMonths(today, -OLD_START_MONTHS)) {
+    warnings.push(`The start date (${formatIsoDate(startDate)}) is more than ${OLD_START_MONTHS} months ago. Check the year.`);
+  }
+  return warnings;
+}
+
+/**
+ * Compares the dates the database kept with the ones entered. Null when they match; otherwise a
+ * message naming each date that differs, so a shifted date is never accepted unnoticed.
+ */
+export function savedDateMismatch(
+  entered: { startDate: string; endDate: string },
+  saved: { start_date: string | null; end_date: string | null },
+): string | null {
+  const diffs: string[] = [];
+  if ((saved.start_date ?? "") !== entered.startDate) {
+    diffs.push(`start date saved as ${formatIsoDate(saved.start_date)}, entered as ${formatIsoDate(entered.startDate)}`);
+  }
+  if ((saved.end_date ?? "") !== entered.endDate) {
+    diffs.push(`end date saved as ${formatIsoDate(saved.end_date)}, entered as ${formatIsoDate(entered.endDate)}`);
+  }
+  return diffs.length ? `The saved dates do not match what was entered: ${diffs.join("; ")}.` : null;
+}
+
+// The form ---------------------------------------------------------------------
+
 /** The form fields that can carry a message, in the order they appear on screen. */
 export const PROGRAM_FIELDS = ["tenantId", "name", "startDate", "endDate", "managers"] as const;
 export type ProgramField = (typeof PROGRAM_FIELDS)[number];
@@ -49,8 +125,12 @@ export function checkProgramForm(f: NewProgramForm): FieldErrors {
   if (!f.name.trim()) errors.name = "Enter a program name";
   else if (f.name.trim().length > 200) errors.name = "The program name is too long (200 characters at most)";
   if (!f.startDate) errors.startDate = "Choose a start date";
+  else if (!isIsoDate(f.startDate)) errors.startDate = "Enter a real start date";
   if (!f.endDate) errors.endDate = "Choose an end date";
-  else if (f.startDate && f.endDate < f.startDate) errors.endDate = "The end date is before the start date";
+  else if (!isIsoDate(f.endDate)) errors.endDate = "Enter a real end date";
+  else if (isIsoDate(f.startDate) && f.endDate < f.startDate) {
+    errors.endDate = `The end date (${formatIsoDate(f.endDate)}) is before the start date (${formatIsoDate(f.startDate)})`;
+  }
   if (parseEmailList(f.managers).length > MAX_MANAGERS_PER_PROGRAM) {
     errors.managers = `Add at most ${MAX_MANAGERS_PER_PROGRAM} managers at a time`;
   }

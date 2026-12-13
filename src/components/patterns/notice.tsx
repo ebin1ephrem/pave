@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 /** A one-line result message under a form or action. */
-export function Notice({ tone, children }: { tone: "ok" | "error" | "info"; children: React.ReactNode }) {
+export function Notice({ tone, children }: { tone: "ok" | "error" | "info" | "warn"; children: React.ReactNode }) {
   if (!children) return null;
   return (
     <p
@@ -11,6 +11,7 @@ export function Notice({ tone, children }: { tone: "ok" | "error" | "info"; chil
         tone === "ok" && "border-ok/30 bg-ok/5 text-ok",
         tone === "error" && "border-danger/30 bg-danger/5 text-danger",
         tone === "info" && "border-line bg-subtle text-muted",
+        tone === "warn" && "border-warn/40 bg-warn/5 text-warn",
       )}
     >
       {children}
