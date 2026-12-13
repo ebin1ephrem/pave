@@ -132,19 +132,25 @@ export async function listPrograms(tenantId: string): Promise<ProgramRow[]> {
   }));
 }
 
+/** Creates a program and returns its id. Only the super admin may (see the programs_insert policy). */
 export async function createProgram(
   tenantId: string,
   input: { name: string; start_date: string; end_date: string; sector_tags: string[] },
-): Promise<void> {
-  const { error } = await db().from("programs").insert({
-    tenant_id: tenantId,
-    name: input.name.trim(),
-    start_date: input.start_date || null,
-    end_date: input.end_date || null,
-    sector_tags: input.sector_tags,
-    status: "active",
-  });
+): Promise<string> {
+  const { data, error } = await db()
+    .from("programs")
+    .insert({
+      tenant_id: tenantId,
+      name: input.name.trim(),
+      start_date: input.start_date || null,
+      end_date: input.end_date || null,
+      sector_tags: input.sector_tags,
+      status: "active",
+    })
+    .select("id")
+    .single();
   fail(error);
+  return (data as { id: string }).id;
 }
 
 export async function assignManager(programId: string, userId: string): Promise<void> {
