@@ -1,157 +1,95 @@
-import { ArrowRight, Check, Globe2, Minus, UsersRound } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowRight, Check, Globe2, UsersRound } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { SITE } from "@/site/config";
 import { PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
-
-const ON_REQUEST = "On request";
-
-function tbd(value: string | null, note: string): ReactNode {
-  return value ? value : <Pending note={note}>{ON_REQUEST}</Pending>;
-}
-
-type Cell = boolean | ReactNode;
-
-const TIERS = [
-  {
-    name: "Starter",
-    for: "One cohort",
-    price: tbd(SITE.pricing.starter.price, "Starter price"),
-    cta: { label: "Book a demo", to: "/demo" },
-  },
-  {
-    name: "Growth",
-    for: "Several programs a year",
-    price: tbd(SITE.pricing.growth.price, "Growth price"),
-    cta: { label: "Book a demo", to: "/demo" },
-    featured: true,
-  },
-  {
-    name: "Enterprise",
-    for: "Government, multi-partner and national programs",
-    price: "Contact us",
-    cta: { label: "Talk to us", to: "/demo" },
-  },
-];
-
-const ROWS: { label: string; cells: [Cell, Cell, Cell] }[] = [
-  {
-    label: "Active startups",
-    cells: [tbd(SITE.pricing.starter.startups, "Starter startup limit"), tbd(SITE.pricing.growth.startups, "Growth startup limit"), "Custom"],
-  },
-  {
-    label: "Manager seats",
-    cells: [tbd(SITE.pricing.starter.seats, "Starter seats"), tbd(SITE.pricing.growth.seats, "Growth seats"), "Custom"],
-  },
-  { label: "Checkpoints, evidence review, dashboard", cells: [true, true, true] },
-  { label: "Venture Progression Profile PDFs", cells: [true, true, true] },
-  { label: "Cohort summary report", cells: [true, true, true] },
-  { label: "Your logo on reports", cells: [false, true, true] },
-  { label: "Cross-program view", cells: [false, true, true] },
-  {
-    label: "Onboarding and assessor training",
-    cells: [tbd(SITE.pricing.starter.onboarding, "Starter onboarding"), tbd(SITE.pricing.growth.onboarding, "Growth onboarding"), "Included"],
-  },
-];
-
-function Value({ v }: { v: Cell }) {
-  if (v === true) return <Check className="size-4 text-ok" aria-label="Included" />;
-  if (v === false) return <Minus className="size-4 text-faint" aria-label="Not included" />;
-  return <span className="text-[14px]">{v}</span>;
-}
+import { priceLabel, shownBands } from "@/site/pricing";
 
 export default function Pricing() {
-  usePageMeta("PAVE pricing", "PAVE pricing for startup programs, from a single cohort to multi-program organisations.");
+  usePageMeta(
+    "PAVE pricing",
+    "PAVE is priced per evaluation: one startup in one program, measured at Benchmark and Endline, with the reports.",
+  );
+  const price = priceLabel(SITE.pricing.perEvaluation);
+  const bands = shownBands(SITE.pricing.volumeBands);
 
   return (
     <>
       <PageHero
         eyebrow="Pricing"
-        title="Priced by program, not by founder login."
-        lede={
-          <Pending note="Pricing model and all figures">
-            Founders and mentors do not pay.
-          </Pending>
-        }
+        title="Priced per evaluation."
+        lede="One evaluation is one startup in one program: its Benchmark and Endline measurement, with the reports. Founders do not pay."
       />
 
       <Section>
-        {/* Tier cards */}
-        <div className="grid gap-4 lg:grid-cols-3">
-          {TIERS.map((t) => (
-            <div
-              key={t.name}
-              className={cn(
-                "flex flex-col rounded-[16px] border p-7",
-                t.featured ? "on-dark border-ink bg-ink text-on-dark" : "border-line",
-              )}
-            >
-              <div className="flex items-center justify-between">
-                <h2 className="text-[22px] tracking-[-0.03em]">{t.name}</h2>
-                {t.featured ? <span className="block h-[3px] w-9 rounded-full bg-accent" /> : null}
-              </div>
-              <p className={cn("mt-1.5 text-[14px]", t.featured ? "text-on-dark-muted" : "text-muted")}>{t.for}</p>
-              <p className="mt-8 font-display text-[32px] leading-none font-medium tracking-[-0.035em]">{t.price}</p>
-              <ul className={cn("mt-8 grid gap-2.5 text-[14px]", t.featured ? "text-on-dark-muted" : "text-muted")}>
-                {ROWS.filter((r) => [true, "Included"].includes(r.cells[TIERS.indexOf(t)] as never)).map((r) => (
-                  <li key={r.label} className="flex items-start gap-2.5">
-                    <Check className={cn("mt-0.5 size-4 shrink-0", t.featured ? "text-accent" : "text-ok")} aria-hidden="true" />
-                    {r.label}
+        <div className="grid gap-4 lg:grid-cols-2">
+          {/* The unit */}
+          <div className="on-dark flex flex-col rounded-[16px] border border-ink bg-ink p-7 text-on-dark">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[22px] tracking-[-0.03em]">One evaluation</h2>
+              <span className="block h-[3px] w-9 rounded-full bg-accent" />
+            </div>
+            <p className="mt-1.5 text-[14px] text-on-dark-muted">One startup in one program</p>
+            <p className="mt-8 font-display text-[32px] leading-none font-medium tracking-[-0.035em]">
+              {SITE.pricing.perEvaluation ? price : <Pending note="Price per evaluation">{price}</Pending>}
+            </p>
+            <div className="mt-auto pt-8">
+              <Button asChild className="w-full" variant="accent">
+                <Link to="/demo">
+                  Contact us <ArrowRight className="size-4" aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
+          </div>
+
+          {/* What is included */}
+          <Pending note="What one evaluation includes" block>
+            <div className="h-full rounded-[16px] border border-line p-7">
+              <h2 className="text-[22px] tracking-[-0.03em]">What one evaluation includes</h2>
+              <ul className="mt-6 grid gap-2.5 text-[14.5px] text-muted">
+                {SITE.pricing.included.map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
+                    {item}
                   </li>
                 ))}
               </ul>
-              <div className="mt-auto pt-8">
-                <Button asChild className="w-full" variant={t.featured ? "accent" : "primary"}>
-                  <Link to={t.cta.to}>{t.cta.label}</Link>
-                </Button>
-              </div>
             </div>
-          ))}
+          </Pending>
         </div>
 
-        {/* Comparison table */}
-        <div className="mt-16 overflow-x-auto rounded-[12px] border border-line">
-          <table className="w-full min-w-[640px] border-collapse text-left">
-            <caption className="sr-only">Plan comparison</caption>
-            <thead>
-              <tr className="border-b border-line bg-subtle">
-                <th scope="col" className="px-5 py-4 text-[11px] font-semibold tracking-[0.07em] text-faint uppercase">
-                  Compare plans
-                </th>
-                {TIERS.map((t) => (
-                  <th key={t.name} scope="col" className="px-5 py-4 text-[14px] font-medium">
-                    {t.name}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-b border-line">
-                <th scope="row" className="px-5 py-4 text-[14px] font-normal text-muted">For</th>
-                {TIERS.map((t) => (
-                  <td key={t.name} className="px-5 py-4 text-[14px]">{t.for}</td>
-                ))}
-              </tr>
-              <tr className="border-b border-line">
-                <th scope="row" className="px-5 py-4 text-[14px] font-normal text-muted">Price</th>
-                {TIERS.map((t) => (
-                  <td key={t.name} className="px-5 py-4 text-[14px] font-medium">{t.price}</td>
-                ))}
-              </tr>
-              {ROWS.map((r) => (
-                <tr key={r.label} className="border-b border-line last:border-0">
-                  <th scope="row" className="px-5 py-4 text-[14px] font-normal text-muted">{r.label}</th>
-                  {r.cells.map((c, i) => (
-                    <td key={i} className="px-5 py-4">
-                      <Value v={c} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          {/* Volume */}
+          <Pending note="Volume bands and their prices" block>
+            <div className="h-full rounded-[16px] border border-line p-7">
+              <h2 className="text-[18px] tracking-[-0.02em]">Volume</h2>
+              {bands.length ? (
+                <table className="mt-4 w-full border-collapse text-left text-[14px]">
+                  <caption className="sr-only">Price per evaluation by yearly volume</caption>
+                  <tbody>
+                    {bands.map((b) => (
+                      <tr key={b.range} className="border-b border-line last:border-0">
+                        <th scope="row" className="py-3 font-normal text-muted">{b.range}</th>
+                        <td className="py-3 text-right font-medium">{b.price}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="mt-3 text-[14.5px] leading-relaxed text-muted">
+                  Running many evaluations a year? Volume pricing is on request.
+                </p>
+              )}
+            </div>
+          </Pending>
+
+          {/* Pilot */}
+          <Pending note="Pilot terms" block>
+            <div className="h-full rounded-[16px] border border-line p-7">
+              <h2 className="text-[18px] tracking-[-0.02em]">Pilot</h2>
+              <p className="mt-3 text-[14.5px] leading-relaxed text-muted">{SITE.pricing.pilotNote}</p>
+            </div>
+          </Pending>
         </div>
       </Section>
 

@@ -30,10 +30,42 @@ export const SITE = {
   responseTime: "two working days",
   responseTimeConfirmed: false,
 
-  /** [CONFIRM] Pricing model and figures. null renders "On request". */
+  /**
+   * Pricing is per evaluation: one startup in one program, measured at Benchmark and Endline,
+   * with the reports. Do not put a figure here until Merstra confirms it; null renders "On request".
+   */
   pricing: {
-    starter: { price: null as string | null, startups: null as string | null, seats: null as string | null, onboarding: null as string | null },
-    growth: { price: null as string | null, startups: null as string | null, seats: null as string | null, onboarding: null as string | null },
+    /** [CONFIRM] Price of one evaluation, as it should read on the page. null renders "On request". */
+    perEvaluation: null as string | null,
+
+    /**
+     * [ASK] PLACEHOLDER, NOT SHOWN ON THE SITE: whether Midline is included in one evaluation.
+     * null = not decided. No visible copy says either way until this is answered.
+     */
+    midlineIncluded: null as boolean | null,
+
+    /** [CONFIRM] What one evaluation includes. Do not mention Midline here until midlineIncluded is decided. */
+    included: [
+      "Benchmark measurement across the six dimensions, with the evidence behind each score",
+      "Endline measurement and the change from Benchmark to Endline",
+      "A Venture Progression Profile report for the startup",
+      "Evidence review and the program dashboard for managers",
+      "The startup's place in the cohort summary report",
+    ] as readonly string[],
+
+    /** [CONFIRM] Pilot terms. Wording only; no price or length is promised. */
+    pilotNote: "Starting with a pilot? Tell us about your cohort and we will propose a pilot scope with you.",
+
+    /**
+     * [CONFIRM] Volume bands, in evaluations per year. PLACEHOLDERS: every bound and price is null
+     * until confirmed. A band shows on the page only once its lower bound is set; a band without a
+     * price reads "On request".
+     */
+    volumeBands: [
+      { from: null as number | null, to: null as number | null, price: null as string | null },
+      { from: null as number | null, to: null as number | null, price: null as string | null },
+      { from: null as number | null, to: null as number | null, price: null as string | null },
+    ],
   },
 
   /** [CONFIRM] Whether the Emerging Markets Edition launches with v1. */
