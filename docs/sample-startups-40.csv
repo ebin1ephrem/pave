@@ -1,0 +1,41 @@
+startup_name,founder_name,founder_email,sector,website,founded_year
+Sample Startup 01,Founder 01,founder01@example.org,medtech,https://startup01.example.org,2017
+Sample Startup 02,Founder 02,founder02@example.org,fintech,https://startup02.example.org,2018
+Sample Startup 03,Founder 03,founder03@example.org,edtech,https://startup03.example.org,2019
+Sample Startup 04,Founder 04,founder04@example.org,climate,https://startup04.example.org,2020
+Sample Startup 05,Founder 05,founder05@example.org,logistics,https://startup05.example.org,2021
+Sample Startup 06,Founder 06,founder06@example.org,agritech,https://startup06.example.org,2022
+Sample Startup 07,Founder 07,founder07@example.org,medtech,https://startup07.example.org,2023
+Sample Startup 08,Founder 08,founder08@example.org,fintech,https://startup08.example.org,2024
+Sample Startup 09,Founder 09,founder09@example.org,edtech,https://startup09.example.org,2016
+Sample Startup 10,Founder 10,founder10@example.org,climate,https://startup10.example.org,2017
+Sample Startup 11,Founder 11,founder11@example.org,logistics,https://startup11.example.org,2018
+Sample Startup 12,Founder 12,founder12@example.org,agritech,https://startup12.example.org,2019
+Sample Startup 13,Founder 13,founder13@example.org,medtech,https://startup13.example.org,2020
+Sample Startup 14,Founder 14,founder14@example.org,fintech,https://startup14.example.org,2021
+Sample Startup 15,Founder 15,founder15@example.org,edtech,https://startup15.example.org,2022
+Sample Startup 16,Founder 16,founder16@example.org,climate,https://startup16.example.org,2023
+Sample Startup 17,Founder 17,founder17@example.org,logistics,https://startup17.example.org,2024
+Sample Startup 18,Founder 18,founder18@example.org,agritech,https://startup18.example.org,2016
+Sample Startup 19,Founder 19,founder19@example.org,medtech,https://startup19.example.org,2017
+Sample Startup 20,Founder 20,founder20@example.org,fintech,https://startup20.example.org,2018
+Sample Startup 21,Founder 21,founder21@example.org,edtech,https://startup21.example.org,2019
+Sample Startup 22,Founder 22,founder22@example.org,climate,https://startup22.example.org,2020
+Sample Startup 23,Founder 23,founder23@example.org,logistics,https://startup23.example.org,2021
+Sample Startup 24,Founder 24,founder24@example.org,agritech,https://startup24.example.org,2022
+Sample Startup 25,Founder 25,founder25@example.org,medtech,https://startup25.example.org,2023
+Sample Startup 26,Founder 26,founder26@example.org,fintech,https://startup26.example.org,2024
+Sample Startup 27,Founder 27,founder27@example.org,edtech,https://startup27.example.org,2016
+Sample Startup 28,Founder 28,founder28@example.org,climate,https://startup28.example.org,2017
+Sample Startup 29,Founder 29,founder29@example.org,logistics,https://startup29.example.org,2018
+Sample Startup 30,Founder 30,founder30@example.org,agritech,https://startup30.example.org,2019
+Sample Startup 31,Founder 31,founder31@example.org,medtech,https://startup31.example.org,2020
+Sample Startup 32,Founder 32,founder32@example.org,fintech,https://startup32.example.org,2021
+Sample Startup 33,Founder 33,founder33@example.org,edtech,https://startup33.example.org,2022
+Sample Startup 34,Founder 34,founder34@example.org,climate,https://startup34.example.org,2023
+Merstra Test A,Test Founder A,gangothri+founderA@merstra.com,logistics,,2025
+Merstra Test B,Test Founder B,gangothri+founderB@merstra.com,agritech,,2025
+Merstra Test C,Test Founder C,gangothri+founderC@merstra.com,medtech,,2025
+,Founder Missing Name,founder35@example.org,agritech,,2023
+Sample Startup 36,Founder 36,founder36-at-example.org,medtech,,2022
+Sample Startup 37,Founder 37,founder05@example.org,fintech,,2021
