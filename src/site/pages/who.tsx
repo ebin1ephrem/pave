@@ -77,8 +77,7 @@ export default function WhoItsFor() {
             <Lightbulb className="size-6" strokeWidth={1.7} aria-hidden="true" />
           </span>
           <div>
-            <p className="eyebrow">For founders</p>
-            <h2 className="display-md mt-2.5">Founders</h2>
+            <h2 className="display-md">Founders</h2>
             <p className="lede mt-4 max-w-[64ch]">
               You get a clear picture of where your venture stands, what proof is missing, and what to do in the next 90 days.
               Your program invites you; there is nothing to buy.
