@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useSession } from "@/auth/session";
+import { useNavigate } from "react-router-dom";
+import { ROLE_HOME, useSession } from "@/auth/session";
 import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
 import { CONSENT } from "@/content/consent";
@@ -7,14 +8,18 @@ import { CONSENT } from "@/content/consent";
 /** Shown to a founder once, before anything else, until they accept the data notice. */
 export default function Consent() {
   const { acceptConsent, signOut } = useSession();
+  const navigate = useNavigate();
   const [research, setResearch] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const onAccept = async () => {
     setBusy(true);
-    setError(await acceptConsent(research));
+    const failed = await acceptConsent(research);
+    setError(failed);
     setBusy(false);
+    // Whatever address the founder arrived at, they land on their startup's profile.
+    if (!failed) navigate(ROLE_HOME.founder, { replace: true });
   };
 
   return (

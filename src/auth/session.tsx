@@ -14,7 +14,8 @@ export const ROLE_HOME: Record<Role, string> = {
   merstra_admin: "/admin",
   customer_admin: "/customer",
   manager: "/manager",
-  founder: "/founder",
+  // The startup profile: where the invitation link and the consent screen lead.
+  founder: "/founder/profile",
 };
 
 /** Bump this when the data notice changes; founders are then asked again. */

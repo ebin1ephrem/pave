@@ -35,6 +35,15 @@ export const NAV: Record<Role, NavSection[]> = {
       title: "Your venture",
       items: [
         {
+          label: "Startup",
+          href: "/founder/profile",
+          icon: Building2,
+          empty: {
+            title: "No startup yet",
+            body: "Your startup's details, founders and checkpoints appear here once you are added to a startup.",
+          },
+        },
+        {
           label: "Overview",
           href: "/founder",
           icon: LayoutDashboard,

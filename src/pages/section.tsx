@@ -6,6 +6,8 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Brand } from "@/components/shell/brand";
 import { findNavItem } from "@/components/shell/nav";
 import { Button } from "@/components/ui/button";
+import { noAccessMessage } from "@/founder/profile";
+import { contactFor } from "@/site/config";
 
 /** Signed-in screen for a nav item that has no content yet: page header plus its empty state. */
 export default function SectionPage() {
@@ -29,7 +31,7 @@ export default function SectionPage() {
           <EmptyState
             icon={Lock}
             title="You do not have access yet"
-            body={`${user.email} is signed in but has not been added to a program. Ask your program manager to invite you.`}
+            body={noAccessMessage(user.email, contactFor("general"))}
             action={
               <Button size="sm" variant="secondary" onClick={() => void signOut()}>
                 Sign out

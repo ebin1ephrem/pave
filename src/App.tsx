@@ -9,6 +9,7 @@ import FounderAssessment from "@/pages/founder/assessment";
 import FounderForm from "@/pages/founder/form";
 import FounderOverview from "@/pages/founder/overview";
 import FounderPlan from "@/pages/founder/plan";
+import FounderProfile from "@/pages/founder/profile";
 import { RequireRole } from "@/pages/guard";
 import ManagerCheckpoints from "@/pages/manager/checkpoints";
 import Profiles from "@/pages/manager/profiles";
@@ -56,6 +57,7 @@ export default function App() {
           <Route path="/styleguide" element={<Styleguide />} />
           <Route element={<RequireRole roles={["founder"]} />}>
             <Route path="/founder" element={<FounderOverview />} />
+            <Route path="/founder/profile" element={<FounderProfile />} />
             <Route path="/founder/assessment" element={<FounderAssessment />} />
             <Route path="/founder/assessment/:type" element={<FounderForm />} />
             <Route path="/founder/plan" element={<FounderPlan />} />
