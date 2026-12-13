@@ -6,6 +6,7 @@ import { render } from "./emails/templates.ts";
 import { corsHeaders, isAllowedOrigin, parseOrigins } from "../_shared/cors.ts";
 import { checkEmail, isReservedAddress, RESERVED_DETAIL } from "../_shared/email-check.ts";
 import { MAX_FOUNDERS_PER_CALL, planFounders, readFounderBatch, REPLACED_DETAIL } from "../_shared/founder-invites.ts";
+import { FOUNDER_LIMIT_MESSAGE, founderLimitError, isSharedMailbox, SHARED_MAILBOX_WARNING } from "../_shared/founders.ts";
 import { type MailSettings, NO_PROVIDER, providerOf, sendMail } from "../_shared/mailer.ts";
 import { redactEmails } from "../_shared/redact.ts";
 import { actionChecks, type Check, clientIp, hashIp, publicChecks, withinLimits } from "../_shared/ratelimit.ts";
@@ -29,6 +30,8 @@ const ALLOWED_ORIGINS = parseOrigins(Deno.env.get("ALLOWED_ORIGINS"));
 
 const json = (cors: Record<string, string>, body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 class Refused extends Error {
   constructor(message: string, public status = 400) {
@@ -175,6 +178,19 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
   const invite = (tenant_id: string, email: string, role: string, context: string, site: string) =>
     queue([{ tenant_id, to_email: email, template: "invitation", payload: { name: text("full_name"), role, context, inviter: callerName, site } }]);
 
+  const startupOf = async (id: string) => {
+    const { data } = await admin.from("startups").select("name, tenant_id").eq("id", id).maybeSingle();
+    if (!data) throw new Refused("That startup does not exist.");
+    return data as { name: string; tenant_id: string };
+  };
+  // Sends a founder their invitation. A direct invitation (or Resend) replaces one still held from
+  // an import, so "Send invites" cannot send it twice. Reserved test addresses are skipped in deliver().
+  const inviteFounder = async (s: { name: string; tenant_id: string }, email: string, site: string) => {
+    await admin.from("email_outbox").update({ status: "skipped", detail: REPLACED_DETAIL })
+      .eq("status", "held").eq("template", "invitation").eq("tenant_id", s.tenant_id).eq("to_email", email);
+    return await invite(s.tenant_id, email, "founder", s.name, site);
+  };
+
   switch (body.action) {
     case "invite_customer_admin": {
       if (!(await can("is_merstra_admin"))) throw new Refused("Only Merstra can add a customer administrator.", 403);
@@ -211,14 +227,40 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
         throw new Refused("You do not manage this startup.", 403);
       }
       const site = siteOf(), email = emailOf();
-      const { data: s } = await admin.from("startups").select("name, tenant_id").eq("id", startup).maybeSingle();
-      if (!s) throw new Refused("That startup does not exist.");
+      const s = await startupOf(startup);
       const user = await ensureUser(email, text("full_name") || null);
-      await admin.from("startup_members").upsert({ startup_id: startup, user_id: user });
-      // A direct invitation (or Resend) replaces one still held from an import, so "Send invites" cannot send it twice.
-      await admin.from("email_outbox").update({ status: "skipped", detail: REPLACED_DETAIL })
-        .eq("status", "held").eq("template", "invitation").eq("tenant_id", s.tenant_id).eq("to_email", email);
-      return { emails: await invite(s.tenant_id, email, "founder", s.name, site) };
+      const linked = await admin.from("startup_members").upsert({ startup_id: startup, user_id: user });
+      if (linked.error) throw linked.error.code === "23514" ? new Refused(FOUNDER_LIMIT_MESSAGE) : linked.error;
+      return { emails: await inviteFounder(s, email, site) };
+    }
+    case "add_cofounder": {
+      // A founder (or the program's manager, or Merstra) adds another founder to the startup.
+      // Every founder gets their own account and invitation.
+      const startup = text("startup_id");
+      if (!UUID_RE.test(startup)) throw new Refused("That startup does not exist.");
+      if (!((await can("is_merstra_admin")) || (await can("is_startup_member", { _startup: startup })) || (await can("manages_startup", { _startup: startup })))) {
+        throw new Refused("You cannot add founders to this startup.", 403);
+      }
+      const site = siteOf(), email = emailOf();
+      if (!text("full_name")) throw new Refused("Enter the co-founder's name.");
+      if (isSharedMailbox(email) && body.confirm_shared !== true) throw new Refused(SHARED_MAILBOX_WARNING, 409);
+      const s = await startupOf(startup);
+      // Check the cap before creating an account; the database checks it again when adding.
+      const { data: members, error: membersError } = await admin.from("startup_members").select("user_id, profiles(email)").eq("startup_id", startup);
+      if (membersError) throw membersError;
+      // deno-lint-ignore no-explicit-any
+      if ((members ?? []).some((m: any) => m.profiles?.email === email)) throw new Refused("This person is already a founder of this startup.");
+      const full = founderLimitError((members ?? []).length);
+      if (full) throw new Refused(full);
+      const user = await ensureUser(email, text("full_name"));
+      // With the caller's own sign-in: the database checks their rights again and audits them as the actor.
+      const { error } = await caller.rpc("add_cofounder", { _startup: startup, _user: user });
+      if (error) {
+        if (error.code === "23514") throw new Refused(FOUNDER_LIMIT_MESSAGE);
+        if (error.code === "42501") throw new Refused("You cannot add founders to this startup.", 403);
+        throw new Refused("The co-founder could not be added. Try again.", 500);
+      }
+      return { emails: await inviteFounder(s, email, site) };
     }
     case "link_founders": {
       // After import_startups: link each founder to their new startup and hold or send their invitation.
@@ -257,7 +299,7 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
         try {
           const user = await ensureUser(plan.email, plan.full_name || null);
           const linked = await admin.from("startup_members").upsert({ startup_id: plan.startup_id, user_id: user });
-          if (linked.error) throw linked.error;
+          if (linked.error) throw linked.error.code === "23514" ? new Refused(FOUNDER_LIMIT_MESSAGE) : linked.error;
           const { data: queued, error } = await admin.from("email_outbox").insert({
             tenant_id: p.tenant_id, to_email: plan.email, template: "invitation", status: plan.initial, detail: plan.detail,
             payload: { name: plan.full_name, role: "founder", context: startupName, inviter: callerName, site, program_id: program },
