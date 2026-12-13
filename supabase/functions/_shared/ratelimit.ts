@@ -31,11 +31,25 @@ export function clientIp(headers: { get(name: string): string | null }): string 
   return forwarded || headers.get("x-real-ip")?.trim() || "unknown";
 }
 
-/** SHA-256 of salt + IP, hex. The raw IP is never stored. */
-export async function hashIp(ip: string, salt: string): Promise<string> {
+/** SHA-256 of salt + value, hex. Used so raw IPs and email addresses never reach a bucket key. */
+export async function saltedHash(value: string, salt: string): Promise<string> {
   if (!salt) throw new Error("RATE_LIMIT_SALT is not set.");
-  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}\u0000${ip}`)));
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}\u0000${value}`)));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** SHA-256 of salt + IP, hex. The raw IP is never stored. */
+export const hashIp = (ip: string, salt: string): Promise<string> => saltedHash(ip, salt);
+
+/** Counts hits with public.rate_limit_hit through a service-role client. Throws if the count fails. */
+export function rpcHit(client: {
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+}): Hit {
+  return async (bucket, limit, windowSeconds) => {
+    const { data, error } = await client.rpc("rate_limit_hit", { _bucket: bucket, _limit: limit, _window_seconds: windowSeconds });
+    if (error) throw new Error(`rate_limit_hit failed: ${error.message}`);
+    return data === true;
+  };
 }
 
 /** The check for any call before sign-in. */

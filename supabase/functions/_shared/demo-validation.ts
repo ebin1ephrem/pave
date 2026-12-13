@@ -1,0 +1,63 @@
+// Validation for the public site's demo form. The browser (src/site/demo-request.ts re-exports this)
+// and the "lead" server function run the same code. No imports and no Deno or Vite globals.
+
+export const ORG_TYPES = [
+  "Incubator",
+  "Accelerator",
+  "University",
+  "Government or donor program",
+  "Investor",
+  "Other",
+] as const;
+
+export const VOLUMES = ["Up to 25", "26–100", "101–500", "More than 500"] as const;
+
+export interface DemoRequest {
+  fullName: string;
+  workEmail: string;
+  organisation: string;
+  role: string;
+  orgType: string;
+  country: string;
+  volume: string;
+  message: string;
+  consent: boolean;
+}
+
+export type DemoErrors = Partial<Record<keyof DemoRequest, string>>;
+
+/** Longest accepted value per field, matching the database's limits. */
+export const MAX_LENGTH: Record<Exclude<keyof DemoRequest, "consent">, number> = {
+  fullName: 200,
+  workEmail: 254,
+  organisation: 200,
+  role: 200,
+  orgType: 100,
+  country: 100,
+  volume: 100,
+  message: 5000,
+};
+
+const REQUIRED = "This field is required.";
+const TOO_LONG = "Please shorten this.";
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Field errors, in form order, using the wording from the site copy. */
+export function validateDemoRequest(r: DemoRequest): DemoErrors {
+  const e: DemoErrors = {};
+  const long = (k: keyof typeof MAX_LENGTH) => (r[k] ?? "").length > MAX_LENGTH[k];
+  if (!r.fullName.trim()) e.fullName = REQUIRED;
+  else if (long("fullName")) e.fullName = TOO_LONG;
+  if (!EMAIL.test(r.workEmail.trim()) || long("workEmail")) e.workEmail = "Please enter your work email.";
+  if (!r.organisation.trim()) e.organisation = REQUIRED;
+  else if (long("organisation")) e.organisation = TOO_LONG;
+  if (!r.role.trim()) e.role = REQUIRED;
+  else if (long("role")) e.role = TOO_LONG;
+  if (!(ORG_TYPES as readonly string[]).includes(r.orgType)) e.orgType = "Please choose an organisation type.";
+  if (!r.country.trim()) e.country = REQUIRED;
+  else if (long("country")) e.country = TOO_LONG;
+  if (r.volume && !(VOLUMES as readonly string[]).includes(r.volume)) e.volume = "Please choose one of the options.";
+  if (long("message")) e.message = TOO_LONG;
+  if (r.consent !== true) e.consent = REQUIRED;
+  return e;
+}

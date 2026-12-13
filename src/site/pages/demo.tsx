@@ -5,18 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { SITE, contactFor } from "@/site/config";
 import { PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
-import { submitDemoRequest, validateDemoRequest, type DemoErrors, type DemoRequest } from "@/site/demo-request";
-
-export const ORG_TYPES = [
-  "Incubator",
-  "Accelerator",
-  "University",
-  "Government or donor program",
-  "Investor",
-  "Other",
-] as const;
-
-export const VOLUMES = ["Up to 25", "26–100", "101–500", "More than 500"] as const;
+import { ORG_TYPES, submitDemoRequest, validateDemoRequest, VOLUMES, type DemoErrors, type DemoRequest } from "@/site/demo-request";
 
 const INTEREST_NOTE: Record<string, string> = {
   "emerging-markets": "I'd like to check eligibility for the Emerging Markets Edition.",
