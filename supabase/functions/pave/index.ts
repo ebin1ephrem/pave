@@ -4,6 +4,7 @@
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { render } from "./emails/templates.ts";
 import { corsHeaders, isAllowedOrigin, parseOrigins } from "./lib/cors.ts";
+import { checkEmail } from "./lib/email.ts";
 import { safeEqual } from "./lib/secret.ts";
 import { siteFromEnv } from "./lib/site.ts";
 
@@ -28,7 +29,6 @@ class Refused extends Error {
 }
 
 const admin = createClient(URL_, SERVICE, { auth: { persistSession: false } });
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** The site that email links point to: env SITE_URL. Anything the request says (body.origin) is ignored. */
 function siteOf(): string {
@@ -141,9 +141,9 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
   };
   const text = (k: string) => (typeof body[k] === "string" ? (body[k] as string).trim() : "");
   const emailOf = () => {
-    const email = text("email").toLowerCase();
-    if (!EMAIL_RE.test(email) || email.length > 254) throw new Refused("Enter a valid email address.");
-    return email;
+    const checked = checkEmail(body.email);
+    if (!checked.ok) throw new Refused(checked.error);
+    return checked.email;
   };
   const invite = (tenant_id: string, email: string, role: string, context: string, site: string) =>
     queue([{ tenant_id, to_email: email, template: "invitation", payload: { name: text("full_name"), role, context, inviter: callerName, site } }]);
