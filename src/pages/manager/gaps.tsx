@@ -17,7 +17,7 @@ import { useLoad } from "@/lib/use-load";
 import type { Gap, GapIssue } from "@/manager/compute";
 import { loadResults, requestEvidence, type StartupResult } from "@/manager/results";
 import { CHECKPOINT_OPTIONS, DIMENSION_NAME, ISSUE_LABEL, useCanManage } from "@/manager/shared";
-import { describeEmails } from "@/ops/api";
+import { describeEmails, recordedDownload } from "@/ops/api";
 import { VPAF } from "@/scoring/framework";
 
 const EVIDENCE_LABEL = new Map(VPAF.evidence_types.map((t) => [t.id, t.label]));
@@ -46,8 +46,10 @@ export default function EvidenceGaps() {
       (!search.trim() || g.startup.name.toLowerCase().includes(search.trim().toLowerCase())),
   );
 
-  const exportCsv = () =>
-    downloadCsv("pave-evidence-gaps.csv", [
+  const [exportError, setExportError] = useState<string | null>(null);
+  const exportCsv = () => {
+    setExportError(null);
+    void recordedDownload("gaps_csv", programId!, () => downloadCsv("pave-evidence-gaps.csv", [
       ["Startup", "Checkpoint", "Checkpoint status", "Dimension", "Question", "Answer", "Stage claimed", "Issue", "Proof that would count"],
       ...rows.map((g) => [
         g.startup.name,
@@ -60,7 +62,8 @@ export default function EvidenceGaps() {
         ISSUE_LABEL[g.issue],
         g.evidenceTypes.map((t) => EVIDENCE_LABEL.get(t) ?? t).join("; "),
       ]),
-    ]);
+    ])).catch((e: Error) => setExportError(e.message));
+  };
 
   return (
     <AppShell>
@@ -71,6 +74,7 @@ export default function EvidenceGaps() {
         actions={all.length ? <Button size="sm" variant="secondary" onClick={exportCsv}><Download className="size-3.5" aria-hidden="true" /> Export CSV</Button> : null}
       />
       <PageBody className="grid gap-5">
+        {exportError ? <Notice tone="error">{exportError}</Notice> : null}
         {!key ? (
           <EmptyState icon={FileSearch} title="No program selected" body="Choose a program in the bar above." />
         ) : (

@@ -1,6 +1,7 @@
 import { CHECKPOINT_LABEL, type CheckpointType } from "@/founder/api";
 import { supabase } from "@/lib/supabase";
 import { loadPlans } from "@/manager/collab";
+import { logExport } from "@/ops/api";
 import type { StartupResult } from "@/manager/results";
 import { cohortSummary, reportCode, startupProfile } from "./content";
 import type { Meta } from "./pdf";
@@ -198,6 +199,8 @@ export async function listReports(filter: { programId: string } | { enrollmentId
 
 /** Downloads a stored report under its file name. */
 export async function downloadReport(r: StoredReport): Promise<void> {
+  // Recorded in the audit log first; nothing is downloaded if that fails.
+  await logExport("report_download", r.id);
   const { data, error } = await db().storage.from("reports").createSignedUrl(r.storage_path, 60, { download: r.file_name });
   fail(error);
   const a = document.createElement("a");

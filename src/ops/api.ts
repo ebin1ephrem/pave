@@ -327,3 +327,21 @@ export async function saveWindow(programId: string, type: CheckpointType, next: 
   if (next.is_open && !wasOpen) return pave("notify_checkpoint_opened", { program_id: programId, type });
   return null;
 }
+
+// Download records (see public.log_export) -------------------------------------
+
+export type ExportKind = "cohort_csv" | "delta_csv" | "gaps_csv" | "report_download";
+
+export const EXPORT_NOT_RECORDED = "This download could not be recorded, so it did not start. Try again.";
+
+/** Records a download in the audit log. The download should start only if this succeeds. */
+export async function logExport(kind: ExportKind, id: string): Promise<void> {
+  const { error } = await db().rpc("log_export", { _kind: kind, _id: id });
+  if (error) throw new Error(EXPORT_NOT_RECORDED);
+}
+
+/** Records the download, then starts it. Rejects with EXPORT_NOT_RECORDED and starts nothing if recording fails. */
+export async function recordedDownload(kind: ExportKind, id: string, download: () => void): Promise<void> {
+  await logExport(kind, id);
+  download();
+}

@@ -5,7 +5,7 @@ import { DIMENSIONS } from "../../../framework/schema";
 import { useSession } from "@/auth/session";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterChips } from "@/components/patterns/filter-chips";
-import { LoadState } from "@/components/patterns/notice";
+import { LoadState, Notice } from "@/components/patterns/notice";
 import { SectionHeader } from "@/components/patterns/section-header";
 import { bandOf, StageBadge, type Band } from "@/components/patterns/stage-badge";
 import { StatStrip } from "@/components/patterns/stat-tile";
@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CHECKPOINT_LABEL, type CheckpointType } from "@/founder/api";
 import { downloadCsv } from "@/lib/csv";
+import { recordedDownload } from "@/ops/api";
 import { useLoad } from "@/lib/use-load";
 import { cn } from "@/lib/utils";
 import { averageStage, bottleneckOf, latestSubmitted } from "@/manager/compute";
@@ -58,8 +59,10 @@ export default function Cohort() {
     rows.flatMap((s) => (s.checkpoints[type]?.gaps ?? []).filter((g) => g.issue === "missing").map((g) => `${s.enrollmentId}:${g.dimension}`)),
   ).size;
 
-  const exportGrid = () =>
-    downloadCsv(`pave-cohort-${type}.csv`, [
+  const [exportError, setExportError] = useState<string | null>(null);
+  const exportGrid = () => {
+    setExportError(null);
+    void recordedDownload("cohort_csv", programId!, () => downloadCsv(`pave-cohort-${type}.csv`, [
       ["Startup", "Sector", "Checkpoint", "Status", ...DIMENSIONS.flatMap((d) => [`${d.name} stage`, `${d.name} confidence`, `${d.name} adjusted`]), "Bottleneck"],
       ...rows.map((s) => {
         const r = s.checkpoints[type];
@@ -73,7 +76,8 @@ export default function Cohort() {
           dims ? DIMENSION_NAME[bottleneckOf(dims).dimension] : "",
         ];
       }),
-    ]);
+    ])).catch((e: Error) => setExportError(e.message));
+  };
 
   return (
     <AppShell>
@@ -90,6 +94,7 @@ export default function Cohort() {
         }
       />
       <PageBody className="grid gap-6">
+        {exportError ? <Notice tone="error">{exportError}</Notice> : null}
         {!key ? (
           <EmptyState icon={Grid3x3} title="No program selected" body="Choose a program in the bar above, or ask to be assigned to one." />
         ) : (
@@ -152,7 +157,7 @@ export default function Cohort() {
                   rationale and evidence.
                 </p>
 
-                <DeltaTable startups={rows} />
+                <DeltaTable startups={rows} programId={programId!} />
               </>
             )}
           </LoadState>
@@ -205,7 +210,8 @@ function GridRow({ startup, type }: { startup: StartupResult; type: CheckpointTy
   );
 }
 
-function DeltaTable({ startups }: { startups: StartupResult[] }) {
+function DeltaTable({ startups, programId }: { startups: StartupResult[]; programId: string }) {
+  const [exportError, setExportError] = useState<string | null>(null);
   const rows = startups.map((s) => {
     const finals = (t: CheckpointType) => {
       const dims = s.checkpoints[t]?.dims;
@@ -217,8 +223,9 @@ function DeltaTable({ startups }: { startups: StartupResult[] }) {
   });
   const complete = rows.filter((r) => r.has);
 
-  const exportDelta = () =>
-    downloadCsv("pave-cohort-delta.csv", [
+  const exportDelta = () => {
+    setExportError(null);
+    void recordedDownload("delta_csv", programId, () => downloadCsv("pave-cohort-delta.csv", [
       ["Startup", ...DIMENSIONS.map((d) => `${d.name} change`), "Average change", "Bottleneck", "Bottleneck stage", "As of"],
       ...rows.map(({ s, delta, has, bottleneck, latest }) => [
         s.name,
@@ -228,10 +235,12 @@ function DeltaTable({ startups }: { startups: StartupResult[] }) {
         bottleneck?.finalStage ?? "",
         latest ? CHECKPOINT_LABEL[latest.checkpoint.type] : "",
       ]),
-    ]);
+    ])).catch((e: Error) => setExportError(e.message));
+  };
 
   return (
     <section aria-labelledby="delta-heading" className="mt-4 grid gap-4">
+      {exportError ? <Notice tone="error">{exportError}</Notice> : null}
       <SectionHeader
         eyebrow="Progress"
         title="Benchmark to Endline"
