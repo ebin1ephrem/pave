@@ -19,7 +19,7 @@ export const SHARED_MAILBOX_WARNING =
 export function isSharedMailbox(email: string): boolean {
   const at = email.lastIndexOf("@");
   if (at <= 0) return false;
-  const local = email.slice(0, at).trim().toLowerCase().split("+")[0];
+  const local = email.slice(0, at).trim().toLowerCase().split("+")[0] ?? "";
   return SHARED_MAILBOX_NAMES.includes(local);
 }
 

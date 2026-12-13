@@ -16,7 +16,7 @@ export interface EmailResult {
 }
 
 /** Calls the server function and returns its whole answer. Throws its error message on failure. */
-async function paveCall<T>(action: string, body: Record<string, unknown>): Promise<T> {
+export async function paveCall<T>(action: string, body: Record<string, unknown>): Promise<T> {
   const { data: session } = await db().auth.getSession();
   const res = await fetch(`${SUPABASE_URL}/functions/v1/pave`, {
     method: "POST",
