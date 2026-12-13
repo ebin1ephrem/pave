@@ -36,6 +36,7 @@ begin
     insert into public.enrollments (tenant_id, startup_id, program_id) values (t1, sc, p1b);
     insert into public.enrollments (tenant_id, startup_id, program_id) values (t2, sd, p2) returning id into ed;
     select id into ca from public.checkpoints where enrollment_id = ea and type = 'benchmark';
+    insert into public.checkpoint_windows (program_id, type, is_open) values (p1, 'benchmark', true);
     select id into cb from public.checkpoints where enrollment_id = eb and type = 'benchmark';
     select id into cd from public.checkpoints where enrollment_id = ed and type = 'benchmark';
     insert into public.responses (checkpoint_id, question_id, option_id, entered_by)
