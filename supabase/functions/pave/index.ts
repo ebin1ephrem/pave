@@ -5,6 +5,8 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { render } from "./emails/templates.ts";
 import { corsHeaders, isAllowedOrigin, parseOrigins } from "../_shared/cors.ts";
 import { checkEmail } from "../_shared/email-check.ts";
+import { type MailSettings, NO_PROVIDER, providerOf, sendMail } from "../_shared/mailer.ts";
+import { redactEmails } from "../_shared/redact.ts";
 import { actionChecks, type Check, clientIp, hashIp, publicChecks, withinLimits } from "../_shared/ratelimit.ts";
 import { safeEqual } from "../_shared/secret.ts";
 import { siteFromEnv } from "../_shared/site.ts";
@@ -12,8 +14,12 @@ import { siteFromEnv } from "../_shared/site.ts";
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const RESEND_KEY = Deno.env.get("RESEND_API_KEY");
-const EMAIL_FROM = Deno.env.get("EMAIL_FROM");
+// Email: Brevo if BREVO_API_KEY is set, else Resend if RESEND_API_KEY is set (see _shared/mailer.ts).
+const MAIL: MailSettings = {
+  BREVO_API_KEY: Deno.env.get("BREVO_API_KEY"),
+  RESEND_API_KEY: Deno.env.get("RESEND_API_KEY"),
+  EMAIL_FROM: Deno.env.get("EMAIL_FROM"),
+};
 // Shared with the daily job through Supabase Vault. When it is unset, dispatch is refused.
 const DISPATCH_SECRET = Deno.env.get("DISPATCH_SECRET");
 
@@ -64,7 +70,10 @@ function siteOf(): string {
   }
 }
 
-/** Sends one queued email. Without an email provider only invitations go out, through Supabase's own mail. */
+/**
+ * Sends one queued email through the shared adapter. Without an email provider only invitations
+ * go out, through Supabase's own mail.
+ */
 async function deliver(row: { id: string; to_email: string; template: string; payload: Record<string, string> }) {
   const done = (status: string, detail: string) =>
     admin.from("email_outbox").update({ status, detail, sent_at: status === "sent" ? new Date().toISOString() : null }).eq("id", row.id);
@@ -74,7 +83,7 @@ async function deliver(row: { id: string; to_email: string; template: string; pa
     if (/@(example\.(org|com|net)|[^@]+\.(test|example|invalid|localhost))$/i.test(row.to_email)) {
       return await done("skipped", "Reserved test address; nothing was sent");
     }
-    if (RESEND_KEY && EMAIL_FROM) {
+    if (providerOf(MAIL) && MAIL.EMAIL_FROM) {
       const payload = { ...row.payload };
       if (row.template === "invitation") {
         const { data, error } = await admin.auth.admin.generateLink({
@@ -87,13 +96,8 @@ async function deliver(row: { id: string; to_email: string; template: string; pa
       }
       const mail = render(row.template, payload);
       if (!mail) return await done("failed", `Unknown template ${row.template}`);
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: EMAIL_FROM, to: [row.to_email], subject: mail.subject, text: mail.text }),
-      });
-      if (!res.ok) return await done("failed", `Email provider answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
-      return await done("sent", "Sent through the email provider");
+      const sent = await sendMail({ to: row.to_email, subject: mail.subject, text: mail.text }, MAIL);
+      return await done(sent.status, sent.detail);
     }
     if (row.template === "invitation") {
       const anon = createClient(URL_, ANON, { auth: { persistSession: false } });
@@ -101,12 +105,12 @@ async function deliver(row: { id: string; to_email: string; template: string; pa
         email: row.to_email,
         options: { shouldCreateUser: false, emailRedirectTo: `${site}/sign-in` },
       });
-      if (error) return await done("failed", error.message);
+      if (error) return await done("failed", redactEmails(error.message));
       return await done("sent", "Sent as a standard Supabase sign-in email (no email provider is configured)");
     }
-    return await done("skipped", "No email provider is configured, so this message was not sent");
+    return await done("skipped", NO_PROVIDER);
   } catch (e) {
-    return await done("failed", e instanceof Error ? e.message : String(e));
+    return await done("failed", redactEmails(e instanceof Error ? e.message : String(e)));
   }
 }
 
@@ -279,7 +283,7 @@ Deno.serve(async (req) => {
     return json(cors, await handle(body, caller, me?.full_name || who.user.email || "Your program"));
   } catch (e) {
     if (e instanceof Refused) return json(cors, { error: e.message }, e.status);
-    console.error(e);
+    console.error(redactEmails(e instanceof Error ? `${e.name}: ${e.message}\n${e.stack ?? ""}` : String(e)));
     return json(cors, { error: "Something went wrong. Try again." }, 500);
   }
 });
