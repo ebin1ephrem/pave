@@ -1,5 +1,5 @@
 import { DIMENSIONS, STAGES, type DimensionCode } from "../../framework/schema";
-import { CHECKPOINT_ORDER, checkpointLabel, type CheckpointType } from "@/founder/api";
+import { CHECKPOINT_ORDER, checkpointLabel, reportsChange, type CheckpointType } from "@/founder/api";
 import type { Plan } from "@/manager/collab";
 import { averageStage, bottleneckOf, type DimensionResult } from "@/manager/compute";
 import type { StartupResult } from "@/manager/results";
@@ -132,6 +132,8 @@ export interface CohortSummary {
   total: number;
   bands: { band: string; count: number }[];
   delta: { startup: string; changes: (number | null)[] }[];
+  /** False in an Evaluation-only program: it has no Endline, so change is never reported or mentioned. */
+  showsChange: boolean;
 }
 
 export function cohortSummary(startups: StartupResult[], type: CheckpointType, program: string, tenant: string | null): CohortSummary {
@@ -167,6 +169,7 @@ export function cohortSummary(startups: StartupResult[], type: CheckpointType, p
     total: rows.length,
     bands: ["Explore", "Validate", "Scale"].map((band) => ({ band, count: all.filter((st) => BAND.get(st) === band).length })),
     delta,
+    showsChange: reportsChange(startups[0]?.checkpointSetup),
   };
 }
 

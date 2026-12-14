@@ -39,6 +39,11 @@ export function checkpointLabel(type: CheckpointType, setup: CheckpointSetup = "
   return type === "benchmark" && setup === "evaluation" ? "Evaluation" : CHECKPOINT_LABEL[type];
 }
 
+/** True when the program runs an Endline, so Benchmark to Endline change can be reported. */
+export function reportsChange(setup: CheckpointSetup = "full"): boolean {
+  return enabledCheckpoints(setup).includes("endline");
+}
+
 /** The switched-on checkpoint after `type`, or null when `type` is the program's last. */
 export function nextCheckpoint(type: CheckpointType, setup: CheckpointSetup = "full"): CheckpointType | null {
   const on = enabledCheckpoints(setup);

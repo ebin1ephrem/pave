@@ -13,7 +13,7 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { type CheckpointType } from "@/founder/api";
+import { reportsChange, type CheckpointType } from "@/founder/api";
 import { downloadCsv } from "@/lib/csv";
 import { useCheckpoints } from "@/lib/checkpoints";
 import { recordedDownload } from "@/ops/api";
@@ -28,7 +28,7 @@ const BANDS: Band[] = ["Explore", "Validate", "Scale"];
 const STATUS_LABEL = { not_started: "Not started", in_progress: "In progress", submitted: "Submitted", reviewed: "Reviewed" } as const;
 
 export default function Cohort() {
-  const { label: cpLabel, options: cpOptions } = useCheckpoints();
+  const { label: cpLabel, options: cpOptions, setup } = useCheckpoints();
   const { user, programId } = useSession();
   const canManage = useCanManage();
   const key = user?.preview || !programId ? null : programId;
@@ -159,7 +159,8 @@ export default function Cohort() {
                   rationale and evidence.
                 </p>
 
-                <DeltaTable startups={rows} programId={programId!} />
+                {/* An Evaluation-only program has no Endline, so there is no change to report. */}
+                {reportsChange(setup) ? <DeltaTable startups={rows} programId={programId!} /> : null}
               </>
             )}
           </LoadState>

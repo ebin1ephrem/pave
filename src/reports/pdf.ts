@@ -648,7 +648,9 @@ export async function renderCohortSummary(c: CohortSummary, meta: Meta): Promise
   }
   l.y += 12;
 
-  if (c.delta.length) {
+  if (!c.showsChange) {
+    // An Evaluation-only program has no Endline: say nothing about change.
+  } else if (c.delta.length) {
     l.ensure(30);
     l.eyebrow("Benchmark to Endline change");
     l.y += 2;

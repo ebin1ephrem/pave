@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkpointLabel, enabledCheckpoints, nextCheckpoint } from "./api";
+import { checkpointLabel, enabledCheckpoints, nextCheckpoint, reportsChange } from "./api";
 
 describe("checkpoint setup", () => {
   it("runs all three checkpoints by default", () => {
@@ -32,5 +32,14 @@ describe("nextCheckpoint", () => {
     // An Evaluation-only program has nothing after its single checkpoint, so no later checkpoint is named.
     expect(nextCheckpoint("benchmark", "evaluation")).toBeNull();
     expect(nextCheckpoint("midline", "benchmark_endline")).toBeNull();
+  });
+});
+
+describe("reportsChange", () => {
+  it("reports Benchmark to Endline change only when the program runs an Endline", () => {
+    expect(reportsChange()).toBe(true);
+    expect(reportsChange("full")).toBe(true);
+    expect(reportsChange("benchmark_endline")).toBe(true);
+    expect(reportsChange("evaluation")).toBe(false);
   });
 });

@@ -94,6 +94,20 @@ describe("cohortSummary", () => {
     expect(c.rows[1]).toMatchObject({ startup: "Beta", average: null });
     expect(c.averages[1]).toBe(4);
     expect(c.bands).toEqual([{ band: "Explore", count: 5 }, { band: "Validate", count: 1 }, { band: "Scale", count: 0 }]);
+    expect(c.showsChange).toBe(true);
+  });
+
+  it("in an Evaluation-only program, names the checkpoint Evaluation and reports no change", () => {
+    const evaluation = { ...wrap(computeEnrollment({ checkpoints: [cp("benchmark")], data: { "cp-benchmark": bench }, scores: [], overrides: [] })), checkpointSetup: "evaluation" as const };
+    const c = cohortSummary([evaluation], "benchmark", "Cohort 1", null);
+    expect(c.checkpoint).toBe("Evaluation");
+    expect(c.showsChange).toBe(false);
+    expect(c.delta).toEqual([]);
+    const p = startupProfile(evaluation, "benchmark", null);
+    expect(p.checkpoint).toBe("Evaluation");
+    expect(p.delta).toBeNull();
+    // Nothing the PDFs print from these summaries names another checkpoint.
+    expect(JSON.stringify([c, p])).not.toMatch(/Benchmark|Midline|Endline/);
   });
 });
 
