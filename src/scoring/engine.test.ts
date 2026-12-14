@@ -407,6 +407,64 @@ describe("unproven lower stages (docs/unbroken-stage-spec.md)", () => {
     expect(d.rationale).toMatch(/Stage 3 has no proof of its own\.$/);
   });
 
+  // Decided by Merstra on 14 December 2026: a real written answer covers Stages 2 and 3, never Stage 4 up.
+  // "Real" is what rule 3 already accepts: not blank, placeholder or template text, and not contradicted.
+  const stage2Written = () => ans("cus.conversations", "a_few", "We spoke with eight farmers at two milk collection centres.");
+  const stage3Written = () => ans("cus.segment_clarity", "one_group_named", "Smallholder dairy farmers with under ten cattle.");
+
+  it("3b. real written answers cover Stages 2 and 3: only Stage 4 is listed", () => {
+    const d = dim({ answers: [stage5Answer, stage2Written(), stage3Written()], evidence: stage5Proof() }, "CUS");
+    expect(d.stage).toBe(5);
+    expect(d.unprovenBelow).toEqual([4]);
+    expect(d.unbrokenStage).toBe(3);
+    expect(d.confidence).toBe("LOW");
+    expect(d.rationale).toMatch(/Stage 5 test met with accepted proof \([^)]*\)\. Stage 4 has no proof of its own\.$/);
+    expect(d.rationale).not.toMatch(/Stages 2|Stage 2 has|Stage 3 has/);
+  });
+
+  it("3c. not from Stage 4 up: a written answer alone does not cover Stage 4", () => {
+    const stage4Written = ans("cus.pattern", "pattern_logged", "Seven of eight farmers named milk spoilage before collection.");
+    const d = dim({ answers: [stage5Answer, stage2Written(), stage3Written(), stage4Written], evidence: stage5Proof() }, "CUS");
+    expect(d.stage).toBe(5);
+    expect(d.unprovenBelow).toEqual([4]);
+    expect(d.unbrokenStage).toBe(3);
+  });
+
+  it("3d. placeholder text does not cover a stage, where the same answer written for real does", () => {
+    // Product: Stage 2 needs a design document, Stage 3 a demo, Stages 4 and 5 a test report.
+    const prdStage5 = ans("prd.testing_done", "retested");
+    const proof = () => [ev("PRD", "demo_media"), ev("PRD", "test_report")];
+    const placeholder = dim({ answers: [prdStage5, ans("prd.build_plan", "buildable_plan", "tbd")], evidence: proof() }, "PRD");
+    expect(placeholder.stage).toBe(5);
+    expect(placeholder.unprovenBelow).toEqual([2]);
+    expect(placeholder.unbrokenStage).toBe(1);
+    expect(placeholder.confidence).toBe("LOW");
+
+    const written = dim(
+      { answers: [prdStage5, ans("prd.build_plan", "buildable_plan", "Parts list, wiring drawing and a two-week build schedule.")], evidence: proof() },
+      "PRD",
+    );
+    expect(written.unprovenBelow).toEqual([]);
+    expect(written.unbrokenStage).toBe(5);
+    expect(written.confidence).toBe("HIGH");
+  });
+
+  it("3e. a stage covered only by a written answer does not raise confidence", () => {
+    // Stage 5 proof is weak, so Stage 4 is scored; Stage 4 has proof, Stages 2 and 3 written answers only.
+    const d = dim(
+      {
+        answers: [stage5Answer, stage2Written(), stage3Written()],
+        evidence: [...stage4Proof(), ev("CUS", "user_test_record", "weak"), ev("CUS", "change_record", "weak")],
+      },
+      "CUS",
+    );
+    expect(d.stage).toBe(4);
+    expect(d.unprovenBelow).toEqual([]);
+    expect(d.unbrokenStage).toBe(4);
+    expect(d.confidence).toBe("MEDIUM");
+    expect(d.rationale).not.toMatch(/no proof of its own|no proof of their own/);
+  });
+
   it("4. rejected proof at Stage 4 counts as unproven; weak or pending proof counts as proven", () => {
     const rejected = dim(
       { answers: [stage5Answer], evidence: [...CUS_BELOW_4, ev("CUS", "interview_log", "rejected"), ev("CUS", "written_offer"), ...stage5Proof()] },
@@ -531,18 +589,19 @@ describe("unproven lower stages (docs/unbroken-stage-spec.md)", () => {
     });
 
     it("held for low proof confidence: still held, and the gaps below the anchor are listed", () => {
+      // The Midline's real Stage 3 written answer covers Stages 2 and 3; Stage 4 has no proof.
       const d = dim(
         {
-          answers: [ans("cus.segment_clarity", "one_group_named", "Smallholder dairy farmers with under ten cattle.")],
+          answers: [stage3Written()],
           evidence: [],
-          anchors: { CUS: { stage: 5, evidence: [...stage4Proof(), ...stage5Proof()] } },
+          anchors: { CUS: { stage: 5, evidence: stage5Proof() } },
         },
         "CUS",
       );
       expect(d.held).toBe("low_confidence");
       expect(d.stage).toBe(5);
-      expect(d.unprovenBelow).toEqual([2, 3]);
-      expect(d.unbrokenStage).toBe(1);
+      expect(d.unprovenBelow).toEqual([4]);
+      expect(d.unbrokenStage).toBe(3);
     });
 
     it("lists nothing when the held stage has no proof of its own in the pool", () => {
