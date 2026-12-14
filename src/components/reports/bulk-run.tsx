@@ -4,7 +4,7 @@ import { Notice } from "@/components/patterns/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { CHECKPOINT_LABEL, type CheckpointType } from "@/founder/api";
+import { type CheckpointType } from "@/founder/api";
 import type { StartupResult } from "@/manager/results";
 import { generateStartupReport } from "@/reports/api";
 import { formatDuration, mergeRows, planBulk, retryable, runBulk, summarise, type BulkItem, type BulkRow, type RunControl } from "@/reports/bulk";
@@ -26,6 +26,7 @@ const STATUS: Record<BulkRow["status"], { label: string; tone: "ok" | "faint" | 
 export function BulkRun({
   startups,
   type,
+  label,
   existing,
   filtered,
   disabled,
@@ -35,6 +36,8 @@ export function BulkRun({
 }: {
   startups: StartupResult[];
   type: CheckpointType;
+  /** What the program calls this checkpoint, e.g. "Evaluation" (checkpointLabel). */
+  label: string;
   /** Enrollments that already have a report for this checkpoint. */
   existing: ReadonlySet<string>;
   /** True when a search or filter narrows the list, so the copy can say so. */
@@ -44,7 +47,6 @@ export function BulkRun({
   onStored: () => void;
   onCohort: () => void;
 }) {
-  const label = CHECKPOINT_LABEL[type];
   const [regenerate, setRegenerate] = useState(false);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number; current: string | null } | null>(null);

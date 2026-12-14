@@ -208,6 +208,7 @@ export default function Profiles() {
                     <BulkRun
                       startups={matchingStartups}
                       type={type}
+                      label={cpLabel(type)}
                       existing={existing}
                       filtered={matching.length !== startups.length}
                       disabled={!!busy || readyMatching === 0}
