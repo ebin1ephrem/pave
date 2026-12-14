@@ -19,13 +19,15 @@ const STATUS: Record<BulkRow["status"], { label: string; tone: "ok" | "faint" | 
 };
 
 /**
- * "Generate all reports" for one program and checkpoint. Startups are drawn one at a time, in the
- * order of the table, and each PDF is stored before the next starts.
+ * "Generate all reports" for one program and checkpoint. It covers every startup that matches the
+ * search and filters, on every page of the table, not only the page on screen. Startups are drawn
+ * one at a time, in the order of the table, and each PDF is stored before the next starts.
  */
 export function BulkRun({
   startups,
   type,
   existing,
+  filtered,
   disabled,
   onRunning,
   onStored,
@@ -35,6 +37,8 @@ export function BulkRun({
   type: CheckpointType;
   /** Enrollments that already have a report for this checkpoint. */
   existing: ReadonlySet<string>;
+  /** True when a search or filter narrows the list, so the copy can say so. */
+  filtered: boolean;
   disabled: boolean;
   onRunning: (running: boolean) => void;
   onStored: () => void;
@@ -49,12 +53,14 @@ export function BulkRun({
   const [cancelling, setCancelling] = useState(false);
   const control = useRef<RunControl>({ cancelled: false });
 
-  // A different checkpoint or program starts a fresh run.
-  const scope = `${type}:${startups.map((s) => s.enrollmentId).join(",")}`;
+  // A different checkpoint starts afresh. Changing the search or filters keeps the last results on
+  // screen: they describe the startups that run covered.
   useEffect(() => {
     setRows(null);
     setElapsed(null);
-  }, [scope]);
+  }, [type]);
+  /** The startups the last run covered, so Retry failed works whatever the filters are now. */
+  const lastItems = useRef<Item[]>([]);
 
   // Closing or reloading the tab stops the run; ask first.
   useEffect(() => {
@@ -67,6 +73,7 @@ export function BulkRun({
     return () => window.removeEventListener("beforeunload", warn);
   }, [running]);
 
+  const startupCount = `${startups.length} ${startups.length === 1 ? "startup" : "startups"}`;
   const items: Item[] = startups.map((s) => ({ enrollmentId: s.enrollmentId, name: s.name, submitted: !!s.checkpoints[type]?.dims, startup: s }));
 
   const execute = async (queue: Item[]): Promise<BulkRow[]> => {
@@ -91,6 +98,7 @@ export function BulkRun({
 
   const generateAll = async () => {
     const plan = planBulk(items, existing, regenerate, label);
+    lastItems.current = items;
     setRows(null);
     const ran = await execute(plan.queue);
     // Back into table order, so the list reads like the table above.
@@ -101,7 +109,7 @@ export function BulkRun({
   const retry = async () => {
     if (!rows) return;
     const ids = new Set(retryable(rows));
-    const again = await execute(items.filter((i) => ids.has(i.enrollmentId) && i.submitted));
+    const again = await execute(lastItems.current.filter((i) => ids.has(i.enrollmentId) && i.submitted));
     setRows(mergeRows(rows, again));
   };
 
@@ -112,10 +120,10 @@ export function BulkRun({
   return (
     <Card className="grid gap-4 p-5">
       <div className="flex flex-wrap items-start gap-4">
-        <div className="min-w-[240px] flex-1">
-          <h2 className="text-[17px] font-medium tracking-[-0.02em]">Generate all reports</h2>
+        <div className="min-w-0 flex-[1_1_240px]">
+          <h3 className="text-[17px] font-medium tracking-[-0.02em]">Generate all reports</h3>
           <p className="mt-1 text-[13.5px] text-muted">
-            One {label} profile per startup, drawn one at a time in your browser and stored with a report ID. Startups that have not submitted the {label} are skipped.
+            One {label} profile for each of the {startupCount}{filtered ? " that match the search and filters" : " in this program"}, on every page of the list, not only the one on screen. Drawn one at a time in your browser and stored with a report ID. Startups that have not submitted the {label} are skipped.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -132,7 +140,7 @@ export function BulkRun({
             </Button>
           ) : (
             <Button size="sm" disabled={disabled} onClick={() => void generateAll()}>
-              <FileText className="size-3.5" aria-hidden="true" /> Generate all reports
+              <FileText className="size-3.5" aria-hidden="true" /> Generate all reports ({startupCount})
             </Button>
           )}
         </div>
