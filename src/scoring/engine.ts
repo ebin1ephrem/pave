@@ -75,7 +75,8 @@ export interface DimensionScore {
   contradictions: string[];
   nextStage: { stage: number; needs: string[] } | null;
   /**
-   * Stages below the awarded one with no proof of their own (empty when unbroken). Only checked
+   * Stages below the awarded one that are not proven (empty when unbroken). For Stages 2 and 3 a
+   * real written answer also counts as proven; from Stage 4 up only proof does. Only checked
    * when the awarded stage passed its own proof test: a written-answer or floor result is already
    * LOW and says so.
    */

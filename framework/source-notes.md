@@ -27,7 +27,7 @@ Stage numbers keep the same meaning as the scores already issued to past cohorts
 6. If two answers contradict each other, the contradicted claim is not counted. **[Ruling]**
 7. A missing upload lowers confidence in that dimension; it does not by itself cancel the founder's written answer. **[Ruling]**
 8. Numbers with no source are not counted. **[Ruling]**
-9. Proof at a stage is accepted even when lower stages lack their own proof. The gap sets confidence to LOW and the unproven stages are listed. A manager may lower the stage to the highest unbroken stage with a written justification.
+9. Proof at a stage is accepted even when lower stages lack their own proof. The gap sets confidence to LOW and the unproven stages are listed. A manager may lower the stage to the highest unbroken stage with a written justification. For Stages 2 and 3, a real written answer that meets the stage test counts as covering the stage; from Stage 4 up, only proof does.
 
 ## 3. Checkpoint rules (Benchmark, Midline, Endline)
 
@@ -243,7 +243,7 @@ Recorded 2026-11-16:
 5. A stage's proofs are all required unless its test says "or" (section 6).
 
 Recorded 2026-12-15 (v1.1):
-6. Rule 9 replaced: a stage proven on its own is not capped by unproven stages below it. The gap lowers confidence and is listed; the manager's override is the way to lower the stage. Only proof, not a written answer, counts as covering a lower stage here.
+6. Rule 9 replaced: a stage proven on its own is not capped by unproven stages below it. The gap lowers confidence and is listed; the manager's override is the way to lower the stage. For Stages 2 and 3 a real written answer that meets the stage test counts as covering the stage (decided by Merstra on 2026-12-14); from Stage 4 up, only proof does.
 
 Still open:
 - Confirm that stage numbers keep 1:1 meaning with scores issued to past cohorts.
