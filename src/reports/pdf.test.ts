@@ -1,0 +1,93 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import type { Checkpoint } from "@/founder/api";
+import { computeEnrollment } from "@/manager/compute";
+import type { StartupResult } from "@/manager/results";
+import { assertPdf } from "./bulk";
+import { cohortSummary, startupProfile, type StartupProfile } from "./content";
+import type { Meta } from "./pdf";
+
+// Draws real PDFs with jsPDF in Node. Fonts are read from disk in place of fetch.
+beforeAll(() => {
+  vi.stubGlobal("fetch", async (url: string) => new Response(readFileSync(join(__dirname, "..", "..", url.replace(/^\//, "")))));
+});
+const pdf = () => import("./pdf");
+
+const LONG_NAME =
+  "Rehearsal venture 05 Integrated Smallholder Cold-Chain, Traceability and Post-Harvest Loss Reduction Cooperative Services Private Limited (Pilot Phase Two)";
+const meta = (logo: Meta["logo"] = null): Meta => ({ code: "VPP-2026-AAAAAA", generatedAt: new Date("2026-12-14T00:00:00Z"), logo });
+
+const cp: Checkpoint = { id: "cp-benchmark", type: "benchmark", status: "submitted", submitted_at: "2026-11-01T09:00:00Z" };
+const result = (name: string): StartupResult => ({
+  ...computeEnrollment({ checkpoints: [cp], data: { "cp-benchmark": { responses: [], evidence: [] } }, scores: [], overrides: [] }),
+  enrollmentId: `e-${name}`, startupId: `s-${name}`, name, sector: null, programId: "p", programName: "Rehearsal cohort (placeholder)",
+  tenantId: "t", tenantName: "Rehearsal incubator (placeholder)", enrollmentStatus: "active",
+});
+/** No answers and no evidence: every list in the profile is empty or generated. Plan data missing (null). */
+const bare = (name = "Bare venture"): StartupProfile => startupProfile(result(name), "benchmark", null);
+
+const longText = "A long free-text note written to test wrapping across several lines and pages. ".repeat(8);
+const heavy = (name: string): StartupProfile => {
+  const p = bare(name);
+  return {
+    ...p,
+    dimensions: p.dimensions.map((d) => ({
+      ...d, stage: 5, band: "Validate",
+      rationale: [longText, longText],
+      reliedOn: Array.from({ length: 8 }, (_, i) => `Evidence item ${i + 1}, accepted`),
+      missing: Array.from({ length: 6 }, () => longText),
+      nextActions: Array.from({ length: 4 }, () => longText),
+    })),
+  };
+};
+const emptyLists = (): StartupProfile => {
+  const p = bare();
+  return { ...p, dimensions: p.dimensions.map((d) => ({ ...d, rationale: [], reliedOn: [], missing: [], nextActions: [] })) };
+};
+
+describe("renderStartupProfile edge cases produce a valid PDF", () => {
+  it("no evidence, no answers and no plan", async () => {
+    await assertPdf(await (await pdf()).renderStartupProfile(bare(), meta()));
+  });
+  it("completely empty lists", async () => {
+    await assertPdf(await (await pdf()).renderStartupProfile(emptyLists(), meta()));
+  });
+  it("a very long startup name", async () => {
+    await assertPdf(await (await pdf()).renderStartupProfile(bare(LONG_NAME.repeat(3)), meta()));
+  });
+  it("long free text everywhere", async () => {
+    await assertPdf(await (await pdf()).renderStartupProfile(heavy(LONG_NAME), meta()));
+  });
+  it("a broken or zero-sized logo is left off rather than failing the report", async () => {
+    const { renderStartupProfile, renderCohortSummary } = await pdf();
+    const broken = { dataUrl: "data:image/png;base64,AAAA", format: "PNG" as const, width: 100, height: 40 };
+    await assertPdf(await renderStartupProfile(bare(), meta(broken)));
+    await assertPdf(await renderStartupProfile(bare(), meta({ ...broken, width: 0, height: 0 })));
+    const c = cohortSummary([result("A"), result(LONG_NAME)], "benchmark", LONG_NAME, null);
+    await assertPdf(await renderCohortSummary(c, meta(broken)));
+  });
+});
+
+describe("cohort size", () => {
+  it("renders 40 profiles one after another and a 40-row cohort summary", async () => {
+    const { renderStartupProfile, renderCohortSummary } = await pdf();
+    await renderStartupProfile(bare(), meta()); // load fonts once, as the app does
+    const start = performance.now();
+    let bytes = 0;
+    for (let i = 1; i <= 40; i++) {
+      const p = i % 3 === 0 ? heavy(i % 12 === 0 ? LONG_NAME : `Rehearsal venture ${i}`) : bare(`Rehearsal venture ${i}`);
+      const blob = await renderStartupProfile(p, meta());
+      await assertPdf(blob);
+      bytes += blob.size;
+    }
+    const profilesMs = performance.now() - start;
+    const summary = await renderCohortSummary(
+      cohortSummary(Array.from({ length: 40 }, (_, i) => result(i === 4 ? LONG_NAME : `Rehearsal venture ${i + 1}`)), "benchmark", "Rehearsal cohort (placeholder)", null),
+      meta(),
+    );
+    await assertPdf(summary);
+    console.info(`40 profiles rendered in ${(profilesMs / 1000).toFixed(1)} s (${Math.round(profilesMs / 40)} ms each, ${Math.round(bytes / 1024)} KB total); rendering only, no upload.`);
+    expect(profilesMs).toBeLessThan(120_000);
+  }, 180_000);
+});

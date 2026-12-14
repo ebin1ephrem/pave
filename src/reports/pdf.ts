@@ -156,6 +156,40 @@ class Layout {
   }
 }
 
+/**
+ * The startup's name on the cover: 32 pt when it fits on two lines, smaller for long names, and never
+ * more than three lines (the last one ends in an ellipsis), so a very long name cannot push the
+ * cover off the page.
+ */
+function fitCoverTitle(l: Layout, text: string, sizes = [32, 26, 20], maxLines = 3): void {
+  for (const size of sizes) {
+    l.font("InterTight", "normal", size);
+    let lines = l.lines(text, l.width);
+    const last = size === sizes[sizes.length - 1];
+    if (lines.length > (last ? maxLines : 2) && !last) continue;
+    if (lines.length > maxLines) {
+      let tail = `${lines.slice(maxLines - 1).join(" ")}`;
+      while (tail.length > 1 && l.doc.getTextWidth(`${tail}…`) > l.width) tail = tail.slice(0, -1).trimEnd();
+      lines = [...lines.slice(0, maxLines - 1), `${tail}…`];
+    }
+    for (const line of lines) {
+      l.doc.text(line, l.left, l.y + l.lineH(size) * 0.8);
+      l.y += l.lineH(size) * 0.92;
+    }
+    return;
+  }
+}
+
+/** Draws the tenant logo, or nothing if it cannot be drawn: a bad logo never stops a report. */
+function drawLogo(doc: JsPDF, logo: NonNullable<Meta["logo"]>, x: number, y: number, w: number, h: number): void {
+  try {
+    if (!(w > 0 && h > 0 && Number.isFinite(w) && Number.isFinite(h))) return;
+    doc.addImage(logo.dataUrl, logo.format, x, y, w, h);
+  } catch {
+    // Leave the logo off; the rest of the cover is unchanged.
+  }
+}
+
 function brand(l: Layout, x: number, y: number) {
   const d = l.doc;
   d.setFillColor(C.ink);
@@ -205,12 +239,12 @@ export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promi
     const maxW = 42, maxH = 16;
     const s = Math.min(maxW / meta.logo.width, maxH / meta.logo.height);
     const w = meta.logo.width * s, h = meta.logo.height * s;
-    doc.addImage(meta.logo.dataUrl, meta.logo.format, l.right - w, 20 + (8 - h) / 2 > 14 ? 14 : 20 + (8 - h) / 2, w, h);
+    drawLogo(doc, meta.logo, l.right - w, 20 + (8 - h) / 2 > 14 ? 14 : 20 + (8 - h) / 2, w, h);
   }
   l.y = 72;
   l.eyebrow("Venture Progression Profile");
   l.y += 2;
-  l.heading(p.startup, 32);
+  fitCoverTitle(l, p.startup);
   l.y += 6;
   l.para(`${p.checkpoint} checkpoint`, l.left, undefined, 13, C.muted);
   l.y += 14;
@@ -359,11 +393,11 @@ export async function renderCohortSummary(c: CohortSummary, meta: Meta): Promise
   brand(l, l.left, 16);
   if (meta.logo) {
     const s = Math.min(40 / meta.logo.width, 14 / meta.logo.height);
-    doc.addImage(meta.logo.dataUrl, meta.logo.format, l.right - meta.logo.width * s, 14, meta.logo.width * s, meta.logo.height * s);
+    drawLogo(doc, meta.logo, l.right - meta.logo.width * s, 14, meta.logo.width * s, meta.logo.height * s);
   }
   l.y = 34;
   l.eyebrow("Cohort summary");
-  l.heading(`${c.program}`, 22);
+  fitCoverTitle(l, c.program, [22, 18], 2);
   l.y += 3;
   l.para(`${c.checkpoint} · ${c.submitted} of ${c.total} startups submitted${c.tenant ? ` · ${c.tenant}` : ""}`, l.left, undefined, 10.5, C.muted);
   l.y += 6;
