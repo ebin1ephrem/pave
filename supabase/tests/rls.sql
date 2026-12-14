@@ -473,7 +473,7 @@ begin
       names := names || 'TEST RUN ABORTED'::text; oks := oks || false; notes := notes || sqlerrm;
     end if;
   end;
-  return query select names[i], oks[i], notes[i] from generate_subscripts(names, 1) i;
+  return query select names[gs.idx], oks[gs.idx], notes[gs.idx] from generate_subscripts(names, 1) as gs(idx);
 end $fn$;
 
 select * from pg_temp.rls_tests();
