@@ -6,17 +6,22 @@ import { LoadState, Notice } from "@/components/patterns/notice";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, Label } from "@/components/ui/input";
-import { ACCEPTED_FILE_TYPES, CHECKPOINT_LABEL, CHECKPOINT_ORDER, type CheckpointType, type Enrollment } from "@/founder/api";
+import { ACCEPTED_FILE_TYPES, CHECKPOINT_ORDER, type CheckpointType, type Enrollment } from "@/founder/api";
+import { useCheckpoints } from "@/lib/checkpoints";
 import { useLoad } from "@/lib/use-load";
 import { completeAction, loadPlans, type PlanAction } from "@/manager/collab";
 import { useEnrollment } from "./assessment";
 
-const NEXT: Record<CheckpointType, CheckpointType | null> = { benchmark: "midline", midline: "endline", endline: null };
-
 export default function FounderPlan() {
+  const { label: cpLabel } = useCheckpoints();
   const { status, enrollment } = useEnrollment();
   const submitted = (enrollment?.checkpoints ?? []).filter((c) => c.status === "submitted" || c.status === "reviewed");
   const { data, loading, error, reload } = useLoad(enrollment ? `${enrollment.id}:${submitted.length}` : null, () => loadPlans(submitted.map((c) => c.id)));
+  // The next switched-on checkpoint, where completed plan actions count as evidence.
+  const nextOf = (t: CheckpointType) => {
+    const on = enrollment?.checkpoints.map((c) => c.type) ?? [];
+    return on[on.indexOf(t) + 1] ?? null;
+  };
   const plans = [...CHECKPOINT_ORDER]
     .reverse()
     .map((t) => ({ type: t, checkpoint: submitted.find((c) => c.type === t) }))
@@ -36,14 +41,14 @@ export default function FounderPlan() {
             <EmptyState icon={ListChecks} title="No plan yet" body="Your program manager drafts a plan after each checkpoint you submit. It will appear here." />
           ) : (
             plans.map(({ type, plan }, i) => (
-              <section key={plan.id} className="grid gap-4" aria-label={`Plan after ${CHECKPOINT_LABEL[type]}`}>
+              <section key={plan.id} className="grid gap-4" aria-label={`Plan after ${cpLabel(type)}`}>
                 <div>
                   <p className="eyebrow">{i === 0 ? "Current plan" : "Earlier plan"}</p>
-                  <h2 className="display-md mt-2">After {CHECKPOINT_LABEL[type]}</h2>
+                  <h2 className="display-md mt-2">After {cpLabel(type)}</h2>
                 </div>
                 <PlanView
                   plan={plan}
-                  nextLabel={NEXT[type] ? CHECKPOINT_LABEL[NEXT[type]!] : null}
+                  nextLabel={nextOf(type) ? cpLabel(nextOf(type)!) : null}
                   renderAction={(a) => <ActionControls action={a} enrollment={enrollment!} sourceType={type} onDone={reload} />}
                 />
               </section>

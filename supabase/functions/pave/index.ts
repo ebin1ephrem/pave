@@ -389,31 +389,40 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       const { data: w } = await admin.from("checkpoint_windows").select("is_open, due_date").eq("program_id", program).eq("type", type).maybeSingle();
       if (!w?.is_open) throw new Refused("That checkpoint is not open.");
       const people = await founderRecipients({ program_id: program });
+      const label = await labelFor(program, type);
       return {
         emails: await queue(people.map((p) => ({
           tenant_id: p.tenant_id, to_email: p.email, template: "checkpoint_opened",
-          payload: { startup: p.startup, program: p.program, checkpoint: type, due_date: w.due_date, site },
+          payload: { startup: p.startup, program: p.program, checkpoint: type, label, due_date: w.due_date, site },
         }))),
       };
     }
     case "notify_checkpoint_reopened":
     case "request_evidence": {
       const checkpoint = text("checkpoint_id");
-      const { data: c } = await admin.from("checkpoints").select("type, enrollment_id").eq("id", checkpoint).maybeSingle();
+      const { data: c } = await admin.from("checkpoints").select("type, enrollment_id, enrollments(program_id)").eq("id", checkpoint).maybeSingle();
       if (!c || !(await can("manages_enrollment", { _enrollment: c.enrollment_id }))) throw new Refused("You do not manage this startup.", 403);
       const site = siteOf();
       const people = await founderRecipients({ enrollment_id: c.enrollment_id });
       const template = body.action === "request_evidence" ? "evidence_requested" : "checkpoint_reopened";
+      const label = await labelFor((c.enrollments as unknown as { program_id: string } | null)?.program_id ?? "", c.type);
       return {
         emails: await queue(people.map((p) => ({
           tenant_id: p.tenant_id, to_email: p.email, template,
-          payload: { startup: p.startup, program: p.program, checkpoint: c.type, note: text("note").slice(0, 1000), dimension: text("dimension"), site },
+          payload: { startup: p.startup, program: p.program, checkpoint: c.type, label, note: text("note").slice(0, 1000), dimension: text("dimension"), site },
         }))),
       };
     }
     default:
       throw new Refused("Unknown action.");
   }
+}
+
+/** "Evaluation" for the single checkpoint of a Benchmark-only program; otherwise the template's own name. */
+async function labelFor(programId: string, type: string): Promise<string | null> {
+  if (type !== "benchmark" || !programId) return null;
+  const { data } = await admin.from("programs").select("checkpoint_setup").eq("id", programId).maybeSingle();
+  return data?.checkpoint_setup === "evaluation" ? "Evaluation" : null;
 }
 
 Deno.serve(async (req) => {

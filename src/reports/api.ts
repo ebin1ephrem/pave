@@ -1,4 +1,4 @@
-import { CHECKPOINT_LABEL, type CheckpointType } from "@/founder/api";
+import { checkpointLabel, type CheckpointType } from "@/founder/api";
 import { supabase } from "@/lib/supabase";
 import { loadPlans } from "@/manager/collab";
 import { logExport } from "@/ops/api";
@@ -157,7 +157,7 @@ async function drawn(render: () => Promise<Blob>): Promise<Blob> {
 /** Builds, stores and records one startup's profile for a submitted checkpoint. */
 export async function generateStartupReport(s: StartupResult, type: CheckpointType): Promise<StoredReport> {
   const r = s.checkpoints[type];
-  if (!r?.dims) throw new Error(`${s.name} has not submitted the ${CHECKPOINT_LABEL[type]}.`);
+  if (!r?.dims) throw new Error(`${s.name} has not submitted the ${checkpointLabel(type, s.checkpointSetup)}.`);
   const plans = await loadPlans([r.checkpoint.id]);
   const content = startupProfile(s, type, plans[r.checkpoint.id] ?? null);
   const [{ renderStartupProfile }, logo] = await Promise.all([import("./pdf"), tenantLogo(s.tenantId)]);
@@ -171,14 +171,14 @@ export async function generateStartupReport(s: StartupResult, type: CheckpointTy
     programId: s.programId,
     enrollmentId: s.enrollmentId,
     type,
-    fileName: `VPP ${slug(s.name)} ${CHECKPOINT_LABEL[type]} ${code}.pdf`,
+    fileName: `VPP ${slug(s.name)} ${checkpointLabel(type, s.checkpointSetup)} ${code}.pdf`,
   });
 }
 
 export async function generateCohortReport(startups: StartupResult[], type: CheckpointType): Promise<StoredReport> {
   const first = startups[0];
   if (!first) throw new Error("There are no startups in this program.");
-  if (!startups.some((s) => s.checkpoints[type]?.dims)) throw new Error(`No startup has submitted the ${CHECKPOINT_LABEL[type]} yet.`);
+  if (!startups.some((s) => s.checkpoints[type]?.dims)) throw new Error(`No startup has submitted the ${checkpointLabel(type, startups[0]?.checkpointSetup)} yet.`);
   const content = cohortSummary(startups, type, first.programName, first.tenantName);
   const [{ renderCohortSummary }, logo] = await Promise.all([import("./pdf"), tenantLogo(first.tenantId)]);
   const now = new Date();
@@ -191,7 +191,7 @@ export async function generateCohortReport(startups: StartupResult[], type: Chec
     programId: first.programId,
     enrollmentId: null,
     type,
-    fileName: `Cohort ${slug(first.programName)} ${CHECKPOINT_LABEL[type]} ${code}.pdf`,
+    fileName: `Cohort ${slug(first.programName)} ${checkpointLabel(type, first.checkpointSetup)} ${code}.pdf`,
   });
 }
 

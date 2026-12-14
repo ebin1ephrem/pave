@@ -9,7 +9,8 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
-import { CHECKPOINT_LABEL, CHECKPOINT_ORDER, type CheckpointStatus } from "@/founder/api";
+import { CHECKPOINT_ORDER, type CheckpointStatus } from "@/founder/api";
+import { useCheckpoints } from "@/lib/checkpoints";
 import { downloadCsv } from "@/lib/csv";
 import { useLoad } from "@/lib/use-load";
 import {
@@ -465,6 +466,7 @@ function StartupCard({
   canDelete: boolean;
   onChanged: () => void;
 }) {
+  const { label: cpLabel, types: cpTypes } = useCheckpoints();
   const [panel, setPanel] = useState<null | "invite" | "reopen" | "delete">(null);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -473,7 +475,7 @@ function StartupCard({
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>(null);
-  const ordered = [...startup.checkpoints].sort((a, b) => CHECKPOINT_ORDER.indexOf(a.type) - CHECKPOINT_ORDER.indexOf(b.type));
+  const ordered = startup.checkpoints.filter((c) => cpTypes.includes(c.type)).sort((a, b) => CHECKPOINT_ORDER.indexOf(a.type) - CHECKPOINT_ORDER.indexOf(b.type));
   const reopenable = ordered.filter((c) => c.status === "submitted" || c.status === "reviewed");
 
   const run = async (work: () => Promise<string>) => {
@@ -519,7 +521,7 @@ function StartupCard({
       <ul className="mt-4 grid gap-2 sm:grid-cols-3">
         {ordered.map((c) => (
           <li key={c.id} className="flex items-center justify-between gap-2 rounded-[8px] border border-line px-3 py-2">
-            <span className="text-[13px] font-medium">{CHECKPOINT_LABEL[c.type]}</span>
+            <span className="text-[13px] font-medium">{cpLabel(c.type)}</span>
             <span className="flex items-center gap-2">
               <Badge tone={STATUS[c.status].tone}>{STATUS[c.status].label}</Badge>
               <Link to={`/manager/startups/${startup.enrollmentId}/assessment/${c.type}`} className="text-[12.5px] text-muted underline-offset-2 hover:text-ink hover:underline">
@@ -549,7 +551,7 @@ function StartupCard({
           <div className="flex flex-wrap gap-1.5">
             {reopenable.map((c) => (
               <button key={c.id} type="button" aria-pressed={reopenId === c.id} onClick={() => setReopenId(c.id)} className={`pill h-8 cursor-pointer px-3 text-[12.5px] ${reopenId === c.id ? "border-ink bg-ink text-white" : ""}`}>
-                {CHECKPOINT_LABEL[c.type]}
+                {cpLabel(c.type)}
               </button>
             ))}
           </div>

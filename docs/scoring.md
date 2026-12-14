@@ -60,3 +60,13 @@ These are choices the source notes leave open. Each is covered by a test, so cha
 | Override | One editable row | System score and override kept as separate permanent records |
 
 No thresholds were ported: every legacy threshold was a free number, which PAVE does not collect.
+
+## Checkpoint setup per program
+
+A program runs all three checkpoints (default), Benchmark and Endline, or a single Evaluation
+(the Benchmark, under another name). Switched-off checkpoints are left out before scoring, so:
+
+- With Midline off, the Endline anchors on the Benchmark, and completed plan actions count at the Endline.
+- With only the Evaluation, there is no change to report and plan actions are recorded without being filed as evidence.
+- Turning a checkpoint off never deletes answers, evidence or scores. Turning it back on shows them again,
+  and the next load re-scores later checkpoints against it (the anchor may change).

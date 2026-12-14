@@ -20,7 +20,7 @@ const bench: CheckpointData = {
   ],
 };
 const wrap = (computed: ReturnType<typeof computeEnrollment>, name = "Alpha"): StartupResult => ({
-  ...computed, enrollmentId: `e-${name}`, startupId: `s-${name}`, name, sector: null, programId: "p", programName: "Cohort 1",
+  ...computed, enrollmentId: `e-${name}`, startupId: `s-${name}`, name, sector: null, programId: "p", programName: "Cohort 1", checkpointSetup: "full",
   tenantId: "t", tenantName: "Sample incubator", enrollmentStatus: "active",
 });
 

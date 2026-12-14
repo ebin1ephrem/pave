@@ -1,6 +1,6 @@
 import { DIMENSIONS, type DimensionCode } from "../../framework/schema";
 import { useSession } from "@/auth/session";
-import { CHECKPOINT_LABEL, CHECKPOINT_ORDER, type CheckpointType } from "@/founder/api";
+import { CHECKPOINT_ORDER, type CheckpointType } from "@/founder/api";
 import type { StartupResult } from "./results";
 
 export const DIMENSION_NAME = Object.fromEntries(DIMENSIONS.map((d) => [d.code, d.name])) as Record<DimensionCode, string>;
@@ -19,6 +19,5 @@ export function defaultCheckpoint(startups: StartupResult[]): CheckpointType {
   return "benchmark";
 }
 
-export const CHECKPOINT_OPTIONS = CHECKPOINT_ORDER.map((t) => ({ value: t, label: CHECKPOINT_LABEL[t] }));
 
 export const ISSUE_LABEL = { missing: "No evidence", weak: "Weak evidence", rejected: "Evidence rejected" } as const;

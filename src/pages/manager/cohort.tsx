@@ -13,20 +13,22 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { CHECKPOINT_LABEL, type CheckpointType } from "@/founder/api";
+import { type CheckpointType } from "@/founder/api";
 import { downloadCsv } from "@/lib/csv";
+import { useCheckpoints } from "@/lib/checkpoints";
 import { recordedDownload } from "@/ops/api";
 import { useLoad } from "@/lib/use-load";
 import { cn } from "@/lib/utils";
 import { averageStage, bottleneckOf, latestSubmitted } from "@/manager/compute";
 import { loadResults, type StartupResult } from "@/manager/results";
-import { CHECKPOINT_OPTIONS, DIMENSION_NAME, defaultCheckpoint, useCanManage } from "@/manager/shared";
+import { DIMENSION_NAME, defaultCheckpoint, useCanManage } from "@/manager/shared";
 import { reportedDelta } from "@/scoring/engine";
 
 const BANDS: Band[] = ["Explore", "Validate", "Scale"];
 const STATUS_LABEL = { not_started: "Not started", in_progress: "In progress", submitted: "Submitted", reviewed: "Reviewed" } as const;
 
 export default function Cohort() {
+  const { label: cpLabel, options: cpOptions } = useCheckpoints();
   const { user, programId } = useSession();
   const canManage = useCanManage();
   const key = user?.preview || !programId ? null : programId;
@@ -70,7 +72,7 @@ export default function Cohort() {
         return [
           s.name,
           s.sector,
-          CHECKPOINT_LABEL[type],
+          cpLabel(type),
           r ? STATUS_LABEL[r.checkpoint.status] : "",
           ...DIMENSIONS.flatMap((d) => (dims ? [dims[d.code].finalStage, dims[d.code].system.confidence, dims[d.code].override ? "yes" : "no"] : ["", "", ""])),
           dims ? DIMENSION_NAME[bottleneckOf(dims).dimension] : "",
@@ -110,7 +112,7 @@ export default function Cohort() {
               <>
                 <div className="grid gap-3">
                   <Filter label="Checkpoint">
-                    <FilterChips label="Checkpoint" options={CHECKPOINT_OPTIONS} selected={[type]} onChange={(v) => v.length && setCheckpoint(v)} />
+                    <FilterChips label="Checkpoint" options={cpOptions} selected={[type]} onChange={(v) => v.length && setCheckpoint(v)} />
                   </Filter>
                   <Filter label="Band">
                     <FilterChips label="Band" multiple options={BANDS.map((b) => ({ value: b, label: b }))} selected={bands} onChange={setBands} />
@@ -125,7 +127,7 @@ export default function Cohort() {
                 <StatStrip
                   stats={[
                     { label: "Startups", value: rows.length, hint: rows.length !== startups.length ? `of ${startups.length} in the program` : "In this program" },
-                    { label: "Submitted", value: `${submittedRows.length} / ${rows.length}`, hint: CHECKPOINT_LABEL[type] },
+                    { label: "Submitted", value: `${submittedRows.length} / ${rows.length}`, hint: cpLabel(type) },
                     { label: "Average stage", value: average === null ? "—" : average.toFixed(1), hint: average === null ? "Nothing submitted yet" : byBand },
                     {
                       label: "Missing evidence",
@@ -139,7 +141,7 @@ export default function Cohort() {
 
                 <Card className="overflow-x-auto">
                   <table className="w-full min-w-[860px] border-collapse text-left text-[13.5px]">
-                    <caption className="sr-only">Final stage per startup and dimension at {CHECKPOINT_LABEL[type]}</caption>
+                    <caption className="sr-only">Final stage per startup and dimension at {cpLabel(type)}</caption>
                     <thead>
                       <tr className="border-b border-line text-[11.5px] tracking-[0.07em] text-muted uppercase">
                         <th scope="col" className="sticky left-0 bg-canvas px-4 py-3 font-semibold">Startup</th>
@@ -211,6 +213,7 @@ function GridRow({ startup, type }: { startup: StartupResult; type: CheckpointTy
 }
 
 function DeltaTable({ startups, programId }: { startups: StartupResult[]; programId: string }) {
+  const { label: cpLabel } = useCheckpoints();
   const [exportError, setExportError] = useState<string | null>(null);
   const rows = startups.map((s) => {
     const finals = (t: CheckpointType) => {
@@ -233,7 +236,7 @@ function DeltaTable({ startups, programId }: { startups: StartupResult[]; progra
         has ? (DIMENSIONS.reduce((t, d) => t + (delta[d.code] ?? 0), 0) / DIMENSIONS.length).toFixed(2) : "",
         bottleneck ? DIMENSION_NAME[bottleneck.dimension] : "",
         bottleneck?.finalStage ?? "",
-        latest ? CHECKPOINT_LABEL[latest.checkpoint.type] : "",
+        latest ? cpLabel(latest.checkpoint.type) : "",
       ]),
     ])).catch((e: Error) => setExportError(e.message));
   };
@@ -277,7 +280,7 @@ function DeltaTable({ startups, programId }: { startups: StartupResult[]; progra
                   {bottleneck ? (
                     <span className="flex flex-wrap items-center gap-1.5">
                       {DIMENSION_NAME[bottleneck.dimension]} <StageBadge stage={bottleneck.finalStage} />
-                      <Badge tone="faint">{CHECKPOINT_LABEL[latest!.checkpoint.type]}</Badge>
+                      <Badge tone="faint">{cpLabel(latest!.checkpoint.type)}</Badge>
                     </span>
                   ) : (
                     <span className="text-faint">Not submitted</span>

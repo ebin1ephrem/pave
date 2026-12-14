@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { CheckpointSetup } from "@/founder/api";
 import { supabase } from "@/lib/supabase";
 
 export type Role = "merstra_admin" | "customer_admin" | "manager" | "founder";
@@ -29,6 +30,7 @@ export interface Program {
   name: string;
   /** Founders cannot read tenant records, so this is absent for them. */
   tenant: string | null;
+  checkpointSetup: CheckpointSetup;
 }
 
 export interface SessionUser {
@@ -56,14 +58,16 @@ interface SessionValue {
   previewAs: (role: Role) => void;
   /** Records the founder's acceptance of the data notice. Resolves to an error message or null. */
   acceptConsent: (researchOptIn: boolean) => Promise<string | null>;
+  /** Records a program's new checkpoint setup in the session, after it was saved. */
+  setProgramSetup: (programId: string, setup: CheckpointSetup) => void;
   signOut: () => Promise<void>;
 }
 
 const Ctx = createContext<SessionValue | null>(null);
 
 const PREVIEW_PROGRAMS: Program[] = [
-  { id: "sample-1", name: "Sample program A", tenant: "Sample incubator" },
-  { id: "sample-2", name: "Sample program B", tenant: "Sample incubator" },
+  { id: "sample-1", name: "Sample program A", tenant: "Sample incubator", checkpointSetup: "full" },
+  { id: "sample-2", name: "Sample program B", tenant: "Sample incubator", checkpointSetup: "full" },
 ];
 
 function previewUser(role: Role): SessionUser {
@@ -82,7 +86,7 @@ async function loadUser(userId: string, email: string): Promise<SessionUser> {
   if (!supabase) throw new Error("Supabase is not configured");
   const [roles, programs, profile, consent] = await Promise.all([
     supabase.rpc("my_roles"),
-    supabase.from("programs").select("id, name, tenants(name)").order("name"),
+    supabase.from("programs").select("id, name, checkpoint_setup, tenants(name)").order("name"),
     supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
     supabase.from("consents").select("version").eq("user_id", userId).maybeSingle(),
   ]);
@@ -97,9 +101,10 @@ async function loadUser(userId: string, email: string): Promise<SessionUser> {
     role,
     tenantId: rows.find((x) => x.role === role)?.tenant_id ?? null,
     consented: consent.data?.version === CONSENT_VERSION,
-    programs: (programs.data as unknown as { id: string; name: string; tenants: { name: string } | null }[]).map((p) => ({
+    programs: (programs.data as unknown as { id: string; name: string; checkpoint_setup: CheckpointSetup; tenants: { name: string } | null }[]).map((p) => ({
       id: p.id,
       name: p.name,
+      checkpointSetup: p.checkpoint_setup ?? "full",
       tenant: p.tenants?.name ?? null,
     })),
     preview: false,
@@ -178,6 +183,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return null;
   }, []);
 
+  const setProgramSetup = useCallback((id: string, setup: CheckpointSetup) => {
+    setUser((u) => (u ? { ...u, programs: u.programs.map((p) => (p.id === id ? { ...p, checkpointSetup: setup } : p)) } : u));
+  }, []);
+
   const signOut = useCallback(async () => {
     setUser(null);
     setProgramId(null);
@@ -185,8 +194,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ loading, user, programId, setProgramId, signInWithEmail, previewAs, acceptConsent, signOut }),
-    [loading, user, programId, signInWithEmail, previewAs, acceptConsent, signOut],
+    () => ({ loading, user, programId, setProgramId, signInWithEmail, previewAs, acceptConsent, setProgramSetup, signOut }),
+    [loading, user, programId, signInWithEmail, previewAs, acceptConsent, setProgramSetup, signOut],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

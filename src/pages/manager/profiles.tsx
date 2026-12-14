@@ -11,11 +11,12 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { CHECKPOINT_LABEL, type CheckpointType } from "@/founder/api";
+import { type CheckpointType } from "@/founder/api";
+import { useCheckpoints } from "@/lib/checkpoints";
 import { useLoad } from "@/lib/use-load";
 import { averageStage } from "@/manager/compute";
 import { loadResults, type StartupResult } from "@/manager/results";
-import { CHECKPOINT_OPTIONS, defaultCheckpoint, useCanManage } from "@/manager/shared";
+import { defaultCheckpoint, useCanManage } from "@/manager/shared";
 import { deleteReport, deleteReports, downloadReport, generateCohortReport, generateStartupReport, listReports, type StoredReport } from "@/reports/api";
 import { filterStartups, matches, paginate, type PageSize, type ReportFilter, type SubmissionFilter } from "@/reports/listing";
 import { groupReports, type ReportGroup } from "@/reports/versions";
@@ -24,6 +25,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "nume
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export default function Profiles() {
+  const { label: cpLabel, options: cpOptions } = useCheckpoints();
   const { user, programId } = useSession();
   const canManage = useCanManage();
   const key = user?.preview || !programId ? null : programId;
@@ -160,7 +162,7 @@ export default function Profiles() {
               <>
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="eyebrow w-[84px] shrink-0">Checkpoint</span>
-                  <FilterChips label="Checkpoint" options={CHECKPOINT_OPTIONS} selected={[type]} onChange={(v) => v.length && setPicked(v[0]!)} />
+                  <FilterChips label="Checkpoint" options={cpOptions} selected={[type]} onChange={(v) => v.length && setPicked(v[0]!)} />
                 </div>
 
                 <section aria-labelledby="startups-heading" className="grid gap-3">
@@ -176,7 +178,7 @@ export default function Profiles() {
                     />
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                       <FilterChips<ReportFilter>
-                        label={`Report for the ${CHECKPOINT_LABEL[type]}`}
+                        label={`Report for the ${cpLabel(type)}`}
                         options={[
                           { value: "has", label: "Has report", count: searched.filter((r) => r.hasReport).length },
                           { value: "none", label: "No report", count: searched.filter((r) => !r.hasReport).length },
@@ -188,7 +190,7 @@ export default function Profiles() {
                         }}
                       />
                       <FilterChips<SubmissionFilter>
-                        label={`${CHECKPOINT_LABEL[type]} submission`}
+                        label={`${cpLabel(type)} submission`}
                         options={[
                           { value: "submitted", label: "Submitted", count: searched.filter((r) => r.submitted).length },
                           { value: "not_submitted", label: "Not submitted", count: searched.filter((r) => !r.submitted).length },
@@ -222,7 +224,7 @@ export default function Profiles() {
                   ) : (
                     <Card className="overflow-hidden">
                       <table className="block w-full border-collapse text-left text-[13.5px] sm:table">
-                        <caption className="sr-only">Profiles per startup at {CHECKPOINT_LABEL[type]}, {shown.from} to {shown.to} of {shown.total}</caption>
+                        <caption className="sr-only">Profiles per startup at {cpLabel(type)}, {shown.from} to {shown.to} of {shown.total}</caption>
                         <thead className="hidden sm:table-header-group">
                           <tr className="border-b border-line text-[11.5px] tracking-[0.07em] text-muted uppercase">
                             <th scope="col" className="px-4 py-3 font-semibold">Startup</th>
@@ -276,7 +278,7 @@ export default function Profiles() {
                   <div>
                     <h2 id="stored-heading" className="text-[17px] font-medium tracking-[-0.02em]">Stored reports</h2>
                     <p className="mt-1 text-[13.5px] text-muted">
-                      The latest report per startup for the {CHECKPOINT_LABEL[type]}, newest first. A regenerated profile gets a new ID; earlier versions stay listed and downloadable until deleted.
+                      The latest report per startup for the {cpLabel(type)}, newest first. A regenerated profile gets a new ID; earlier versions stay listed and downloadable until deleted.
                     </p>
                   </div>
                   {groups.length === 0 ? (

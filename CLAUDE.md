@@ -12,12 +12,14 @@
 ## Users
 - Merstra admin (platform owner), Customer (tenant: incubator / accelerator / university / government), Program manager, Founder.
 - A startup can be enrolled in several programs; each enrollment has its own independent assessments.
+- Only the Merstra admin creates or deletes programs, and only the Merstra admin changes a program's status or tenant (`admin_update_program`). Customer admins and the program's managers may change only its name, dates and sector tags, and its checkpoint setup through `set_checkpoint_setup`.
 
 ## Checkpoints
 - Benchmark, Midline, Endline. Reported delta is always Benchmark -> Endline.
+- Each program chooses its checkpoints (`programs.checkpoint_setup`): all three (default), Benchmark + Endline, or Evaluation only. Benchmark is always on. In an Evaluation-only program the Benchmark is shown as "Evaluation" and becomes "Benchmark" again when Midline or Endline is switched on. Switched-off checkpoints keep their data but are hidden; change the setup only through `set_checkpoint_setup`.
 
 ## Stack
-- React + TypeScript + Vite, Tailwind, shadcn/ui, Supabase (Postgres, Auth, Storage, RLS). Server-side PDF generation.
+- React + TypeScript + Vite, Tailwind, shadcn/ui, Supabase (Postgres, Auth, Storage, RLS). PDF generation in the browser (jsPDF, lazy-loaded).
 
 ## Working rules
 - Small commits, one feature per prompt. Write tests for the scoring engine before UI.

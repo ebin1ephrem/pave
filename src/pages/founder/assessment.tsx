@@ -5,7 +5,8 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { StatusCard } from "@/components/patterns/status-card";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import type { BadgeTone } from "@/components/ui/badge";
-import { CHECKPOINT_LABEL, CHECKPOINT_ORDER, loadEnrollment, type CheckpointStatus, type Enrollment } from "@/founder/api";
+import { loadEnrollment, type CheckpointStatus, type Enrollment } from "@/founder/api";
+import { useCheckpoints } from "@/lib/checkpoints";
 
 const STATUS: Record<CheckpointStatus, { label: string; tone: BadgeTone; cta: string }> = {
   not_started: { label: "Not started", tone: "neutral", cta: "Start" },
@@ -41,6 +42,7 @@ export function useEnrollment() {
 }
 
 export default function FounderAssessment() {
+  const { label: cpLabel } = useCheckpoints();
   const { status, enrollment } = useEnrollment();
 
   return (
@@ -62,7 +64,7 @@ export default function FounderAssessment() {
             body="Your startup is not enrolled in a program yet. You will get an email when your program manager adds you."
           />
         ) : (
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className={`grid gap-4 ${enrollment.checkpoints.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
             {enrollment.checkpoints.map((c, i) => {
               const before = enrollment.checkpoints[i - 1];
               const priorPending = !!before && (before.status === "not_started" || before.status === "in_progress") && c.status === "not_started";
@@ -77,12 +79,12 @@ export default function FounderAssessment() {
                 <StatusCard
                   key={c.id}
                   href={waiting ? undefined : `/founder/assessment/${c.type}`}
-                  title={CHECKPOINT_LABEL[c.type]}
-                  subtitle={`Checkpoint ${CHECKPOINT_ORDER.indexOf(c.type) + 1} of 3`}
-                  description={ABOUT[c.type]}
+                  title={cpLabel(c.type)}
+                  subtitle={enrollment.setup === "evaluation" ? "Single assessment" : `Checkpoint ${i + 1} of ${enrollment.checkpoints.length}`}
+                  description={enrollment.setup === "evaluation" ? "Where your startup stands today, across six dimensions." : ABOUT[c.type]}
                   statuses={[
                     priorPending
-                      ? { label: `Opens after ${CHECKPOINT_LABEL[before!.type]}`, tone: "faint" }
+                      ? { label: `Opens after ${cpLabel(before!.type)}`, tone: "faint" }
                       : closed
                         ? { label: c.status === "in_progress" ? "Closed by your manager" : "Not open yet", tone: "faint" }
                         : { label: s.label, tone: s.tone },

@@ -9,30 +9,12 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, Label, Select, Textarea } from "@/components/ui/input";
-import {
-  addFileEvidence,
-  addLinkEvidence,
-  ACCEPTED_FILE_TYPES,
-  CHECKPOINT_LABEL,
-  CHECKPOINT_ORDER,
-  checkFile,
-  evidenceHref,
-  loadCheckpointData,
-  loadEnrollment,
-  loadEnrollmentById,
-  removeEvidence,
-  saveResponse,
-  submitCheckpoint,
-  type Checkpoint,
-  type CheckpointType,
-  type Enrollment,
-  type EvidenceRow,
-  type ResponseRow,
-} from "@/founder/api";
+import { addFileEvidence, addLinkEvidence, ACCEPTED_FILE_TYPES, CHECKPOINT_ORDER, checkFile, evidenceHref, loadCheckpointData, loadEnrollment, loadEnrollmentById, removeEvidence, saveResponse, submitCheckpoint, type Checkpoint, type CheckpointType, type Enrollment, type EvidenceRow, type ResponseRow } from "@/founder/api";
 import { cn } from "@/lib/utils";
 import { listComments, type Comment } from "@/manager/collab";
 import type { CarryStatus } from "@/scoring/engine";
 import { QUESTIONS, VPAF } from "@/scoring/framework";
+import { useCheckpoints } from "@/lib/checkpoints";
 
 type Question = (typeof QUESTIONS.questions)[number];
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -50,6 +32,7 @@ const isAnswered = (r: ResponseRow | undefined) => !!r?.option_id;
 
 /** The six-step assessment. A manager can open it for any startup they manage and fill it in on the founder's behalf. */
 export default function FounderForm({ asManager = false }: { asManager?: boolean }) {
+  const { label: cpLabel } = useCheckpoints();
   const { type, enrollmentId } = useParams();
   const navigate = useNavigate();
   const { user, programId } = useSession();
@@ -60,7 +43,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
   const [evidence, setEvidence] = useState<EvidenceRow[]>([]);
   const [previous, setPrevious] = useState<{ responses: Record<string, ResponseRow>; evidence: EvidenceRow[] } | null>(null);
   const [step, setStep] = useState(0);
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "missing" | "error">("loading");
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "missing" | "off" | "error">("loading");
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [confirming, setConfirming] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -94,6 +77,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
         const e = asManager ? await loadEnrollmentById(enrollmentId!) : await loadEnrollment(programId!);
         if (cancelled) return;
         const cp = e?.checkpoints.find((c) => c.type === checkpointType);
+        if (e && !cp) return setLoadState("off");
         if (!e || !cp) return setLoadState("missing");
         const data = await loadCheckpointData(cp.id);
         const earlier = CHECKPOINT_ORDER.slice(0, CHECKPOINT_ORDER.indexOf(checkpointType)).reverse();
@@ -192,7 +176,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
   const listPath = asManager ? "/manager/startups" : "/founder/assessment";
   if (!checkpointType || user?.preview) return <Navigate to={listPath} replace />;
 
-  const title = `${CHECKPOINT_LABEL[checkpointType]} assessment`;
+  const title = `${cpLabel(checkpointType)} assessment`;
   const shell = (body: React.ReactNode) => (
     <AppShell>
       <PageHeader eyebrow={enrollment?.startupName} title={title} />
@@ -204,6 +188,14 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
   if (loadState === "error") {
     return shell(<EmptyState title="We could not load your assessment" body="Check your connection and reload the page. Your saved answers are not affected." />);
   }
+  if (loadState === "off") {
+    return shell(
+      <EmptyState
+        title={`This program does not run a ${cpLabel(checkpointType)}`}
+        body={asManager ? "It is switched off on the Checkpoints page. Anything entered earlier is kept and shows again if it is switched back on." : "Your program manager has switched it off. Go back to your overview to see what is open."}
+      />,
+    );
+  }
   if (loadState === "missing" || !checkpoint || !enrollment) {
     return shell(<EmptyState title="No assessment found" body={asManager ? "This startup is not in a program you manage." : "Your startup is not enrolled in this program. Ask your program manager to check your invitation."} />);
   }
@@ -211,7 +203,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
     return shell(
       <EmptyState
         icon={Lock}
-        title={`${CHECKPOINT_LABEL[checkpointType]} is not open yet`}
+        title={`${cpLabel(checkpointType)} is not open yet`}
         body="It opens once the checkpoint before it has been submitted."
         action={<Button asChild size="sm" variant="secondary"><Link to={listPath}>Back</Link></Button>}
       />,
@@ -315,7 +307,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
               question={q}
               response={responses[q.id]}
               evidence={evidence.filter((e) => e.question_id === q.id)}
-              previous={previous ? { response: previous.responses[q.id], evidence: previous.evidence.filter((e) => e.question_id === q.id), label: priorCheckpoint ? CHECKPOINT_LABEL[priorCheckpoint.type] : "previous checkpoint" } : null}
+              previous={previous ? { response: previous.responses[q.id], evidence: previous.evidence.filter((e) => e.question_id === q.id), label: priorCheckpoint ? cpLabel(priorCheckpoint.type) : "previous checkpoint" } : null}
               locked={locked}
               canResubmit={submitted && !asManager}
               enrollment={enrollment}
@@ -382,7 +374,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
             </span>
           ) : (
             <Button variant="accent" disabled={totals.answered === 0} onClick={() => setConfirming(true)}>
-              Submit {CHECKPOINT_LABEL[checkpointType]}
+              Submit {cpLabel(checkpointType)}
             </Button>
           )}
         </div>

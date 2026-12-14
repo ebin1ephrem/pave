@@ -11,12 +11,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
-import { CHECKPOINT_LABEL, type CheckpointType } from "@/founder/api";
+import { type CheckpointType } from "@/founder/api";
 import { downloadCsv } from "@/lib/csv";
+import { useCheckpoints } from "@/lib/checkpoints";
 import { useLoad } from "@/lib/use-load";
 import type { Gap, GapIssue } from "@/manager/compute";
 import { loadResults, requestEvidence, type StartupResult } from "@/manager/results";
-import { CHECKPOINT_OPTIONS, DIMENSION_NAME, ISSUE_LABEL, useCanManage } from "@/manager/shared";
+import { DIMENSION_NAME, ISSUE_LABEL, useCanManage } from "@/manager/shared";
 import { describeEmails, recordedDownload } from "@/ops/api";
 import { VPAF } from "@/scoring/framework";
 
@@ -25,6 +26,7 @@ const ISSUES: GapIssue[] = ["missing", "weak", "rejected"];
 type Row = Gap & { startup: StartupResult };
 
 export default function EvidenceGaps() {
+  const { label: cpLabel, options: cpOptions } = useCheckpoints();
   const { user, programId } = useSession();
   const canManage = useCanManage();
   const key = user?.preview || !programId ? null : programId;
@@ -53,7 +55,7 @@ export default function EvidenceGaps() {
       ["Startup", "Checkpoint", "Checkpoint status", "Dimension", "Question", "Answer", "Stage claimed", "Issue", "Proof that would count"],
       ...rows.map((g) => [
         g.startup.name,
-        CHECKPOINT_LABEL[g.checkpointType],
+        cpLabel(g.checkpointType),
         g.checkpointStatus,
         DIMENSION_NAME[g.dimension],
         g.questionText,
@@ -82,7 +84,7 @@ export default function EvidenceGaps() {
             <div className="grid gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="eyebrow w-[84px]">Checkpoint</span>
-                <FilterChips label="Checkpoint" multiple options={CHECKPOINT_OPTIONS} selected={checkpoints} onChange={setCheckpoints} />
+                <FilterChips label="Checkpoint" multiple options={cpOptions} selected={checkpoints} onChange={setCheckpoints} />
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="eyebrow w-[84px]">Dimension</span>
@@ -142,6 +144,7 @@ export default function EvidenceGaps() {
 }
 
 function GapRow({ gap, open, onToggle, canManage }: { gap: Row; open: boolean; onToggle: () => void; canManage: boolean }) {
+  const { label: cpLabel } = useCheckpoints();
   const locked = gap.checkpointStatus === "submitted" || gap.checkpointStatus === "reviewed";
   const proof = gap.evidenceTypes.map((t) => EVIDENCE_LABEL.get(t) ?? t);
   const [note, setNote] = useState(`For “${gap.questionText}” you answered “${gap.answer}”. Please attach one of: ${proof.join(", ")}.`);
@@ -168,7 +171,7 @@ function GapRow({ gap, open, onToggle, canManage }: { gap: Row; open: boolean; o
       <tr className="border-b border-line align-top last:border-b-0">
         <th scope="row" className="px-4 py-3 font-medium">
           <Link to={`/manager/startups/${gap.startup.enrollmentId}?checkpoint=${gap.checkpointType}#${gap.dimension}`} className="underline-offset-2 hover:underline">{gap.startup.name}</Link>
-          <span className="block text-[12px] font-normal text-muted">{CHECKPOINT_LABEL[gap.checkpointType]}{locked ? " · submitted" : " · in progress"}</span>
+          <span className="block text-[12px] font-normal text-muted">{cpLabel(gap.checkpointType)}{locked ? " · submitted" : " · in progress"}</span>
         </th>
         <td className="px-3 py-3">{DIMENSION_NAME[gap.dimension]}</td>
         <td className="px-3 py-3">
@@ -191,7 +194,7 @@ function GapRow({ gap, open, onToggle, canManage }: { gap: Row; open: boolean; o
               {locked ? (
                 <label className="flex items-start gap-2 text-[13px]">
                   <input type="checkbox" className="mt-[3px] accent-[#151515]" checked={reopen} onChange={(e) => setReopen(e.target.checked)} />
-                  <span>Reopen the {CHECKPOINT_LABEL[gap.checkpointType]} so they can add it. It is submitted, so otherwise they cannot.</span>
+                  <span>Reopen the {cpLabel(gap.checkpointType)} so they can add it. It is submitted, so otherwise they cannot.</span>
                 </label>
               ) : null}
               <div><Button size="sm" type="submit" disabled={busy}>{busy ? "Sending…" : "Send request"}</Button></div>
