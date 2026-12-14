@@ -191,8 +191,9 @@ export async function completeAction(
   const problem = checkFile(proof.file);
   if (problem) throw new Error(problem);
   // Store the file with the checkpoint it will count towards: the next one if it is still open.
-  const order: CheckpointType[] = ["benchmark", "midline", "endline"];
-  const next = enrollment.checkpoints.find((c) => c.type === order[order.indexOf(sourceType) + 1]);
+  // `enrollment.checkpoints` holds only the switched-on checkpoints, in order.
+  const position = enrollment.checkpoints.findIndex((c) => c.type === sourceType);
+  const next = position >= 0 ? enrollment.checkpoints[position + 1] : undefined;
   const home = next && (next.status === "not_started" || next.status === "in_progress") ? next : enrollment.checkpoints.find((c) => c.type === sourceType)!;
   const safe = proof.file.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80);
   const path = `${enrollment.tenant_id}/${enrollment.id}/${home.id}/plan-${crypto.randomUUID()}-${safe}`;

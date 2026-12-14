@@ -1,5 +1,5 @@
 import type { DimensionCode } from "../../framework/schema";
-import type { Checkpoint, CheckpointData, EvidenceRow, ResponseRow } from "@/founder/api";
+import { enabledCheckpoints, type Checkpoint, type CheckpointData, type CheckpointSetup, type EvidenceRow, type ResponseRow } from "@/founder/api";
 import { supabase } from "@/lib/supabase";
 import { pave, type EmailResult } from "@/ops/api";
 import { MIN_JUSTIFICATION } from "@/scoring/engine";
@@ -41,6 +41,8 @@ export interface StartupResult extends EnrollmentComputation {
   sector: string | null;
   programId: string;
   programName: string;
+  /** Which checkpoints the program runs; switched-off ones are left out of `checkpoints`. */
+  checkpointSetup: CheckpointSetup;
   tenantId: string;
   tenantName: string | null;
   enrollmentStatus: string;
@@ -62,7 +64,7 @@ interface EnrollmentRow {
   program_id: string;
   status: string;
   startups: { id: string; name: string; sector: string | null } | null;
-  programs: { name: string; tenants: { name: string } | null } | null;
+  programs: { name: string; checkpoint_setup: CheckpointSetup; tenants: { name: string } | null } | null;
   checkpoints: Checkpoint[];
 }
 
@@ -74,13 +76,19 @@ export async function loadResults(filter: Filter, persist: boolean): Promise<Res
   const enrollments = await fetchAll<EnrollmentRow>((from, to) => {
     let q = db()
       .from("enrollments")
-      .select("id, tenant_id, program_id, status, startups(id, name, sector), programs(name, tenants(name)), checkpoints(id, type, status, submitted_at)")
+      .select("id, tenant_id, program_id, status, startups(id, name, sector), programs(name, checkpoint_setup, tenants(name)), checkpoints(id, type, status, submitted_at)")
       .order("id")
       .range(from, to);
     if ("programId" in filter) q = q.eq("program_id", filter.programId);
     if ("enrollmentId" in filter) q = q.eq("id", filter.enrollmentId);
     return q as unknown as PromiseLike<{ data: EnrollmentRow[] | null; error: { message: string } | null }>;
   });
+
+  // Switched-off checkpoints keep their data but are not shown, scored or saved.
+  for (const e of enrollments) {
+    const on = enabledCheckpoints(e.programs?.checkpoint_setup ?? "full");
+    e.checkpoints = e.checkpoints.filter((c) => on.includes(c.type));
+  }
 
   const checkpointIds = enrollments.flatMap((e) => e.checkpoints.map((c) => c.id));
   const started = enrollments.flatMap((e) => e.checkpoints.filter((c) => c.status !== "not_started").map((c) => c.id));
@@ -146,6 +154,7 @@ export async function loadResults(filter: Filter, persist: boolean): Promise<Res
         sector: e.startups!.sector,
         programId: e.program_id,
         programName: e.programs?.name ?? "",
+        checkpointSetup: e.programs?.checkpoint_setup ?? "full",
         tenantId: e.tenant_id,
         tenantName: e.programs?.tenants?.name ?? null,
         enrollmentStatus: e.status,

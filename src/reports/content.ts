@@ -1,5 +1,5 @@
 import { DIMENSIONS, STAGES, type DimensionCode } from "../../framework/schema";
-import { CHECKPOINT_LABEL, CHECKPOINT_ORDER, type CheckpointType } from "@/founder/api";
+import { CHECKPOINT_ORDER, checkpointLabel, type CheckpointType } from "@/founder/api";
 import type { Plan } from "@/manager/collab";
 import { averageStage, bottleneckOf, type DimensionResult } from "@/manager/compute";
 import type { StartupResult } from "@/manager/results";
@@ -80,7 +80,7 @@ export function dimensionSection(d: DimensionResult, plan: Plan | null): Dimensi
   for (const c of d.system.contradictions) rationale.push(`Not counted because two answers disagree: ${c}`);
   const relied = d.evidence
     .filter((e) => e.used)
-    .map((e) => `${LABEL.get(e.row.evidence_type) ?? e.row.evidence_type}${e.carriedFrom ? ` (from ${CHECKPOINT_LABEL[e.carriedFrom]})` : ""}, ${REVIEW[e.row.review_status]}`);
+    .map((e) => `${LABEL.get(e.row.evidence_type) ?? e.row.evidence_type}${e.carriedFrom ? ` (from ${checkpointLabel(e.carriedFrom)})` : ""}, ${REVIEW[e.row.review_status]}`);
   return {
     code: d.dimension,
     name: NAME[d.dimension],
@@ -97,7 +97,7 @@ export function dimensionSection(d: DimensionResult, plan: Plan | null): Dimensi
 
 export function startupProfile(s: StartupResult, type: CheckpointType, plan: Plan | null): StartupProfile {
   const r = s.checkpoints[type];
-  if (!r?.dims) throw new Error(`${s.name} has not submitted the ${CHECKPOINT_LABEL[type]}.`);
+  if (!r?.dims) throw new Error(`${s.name} has not submitted the ${checkpointLabel(type, s.checkpointSetup)}.`);
   const finals = (t: CheckpointType) => {
     const dims = s.checkpoints[t]?.dims;
     return dims ? Object.fromEntries(DIMENSIONS.map((d) => [d.code, dims[d.code].finalStage])) : undefined;
@@ -109,7 +109,7 @@ export function startupProfile(s: StartupResult, type: CheckpointType, plan: Pla
     startup: s.name,
     program: s.programName,
     tenant: s.tenantName,
-    checkpoint: CHECKPOINT_LABEL[type],
+    checkpoint: checkpointLabel(type, s.checkpointSetup),
     submittedAt: r.checkpoint.submitted_at,
     average: averageStage(r.dims),
     bottleneck: NAME[bottleneckOf(r.dims).dimension],
@@ -159,7 +159,7 @@ export function cohortSummary(startups: StartupResult[], type: CheckpointType, p
   return {
     program,
     tenant,
-    checkpoint: CHECKPOINT_LABEL[type],
+    checkpoint: checkpointLabel(type, startups[0]?.checkpointSetup),
     dimensionNames: DIMENSIONS.map((d) => d.name),
     rows,
     averages: DIMENSIONS.map((_, i) => (scored.length ? scored.reduce((t, r) => t + r.stages[i]!, 0) / scored.length : null)),

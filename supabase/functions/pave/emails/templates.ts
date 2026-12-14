@@ -21,7 +21,8 @@ const ROLE: Record<string, string> = {
   customer_admin: "an administrator",
 };
 
-const cp = (p: Payload) => CHECKPOINT[p.checkpoint ?? ""] ?? "assessment";
+// `label` overrides the name, e.g. "Evaluation" for a Benchmark-only program.
+const cp = (p: Payload) => p.label || (CHECKPOINT[p.checkpoint ?? ""] ?? "assessment");
 const due = (p: Payload) => (p.due_date ? ` It is due on ${p.due_date}.` : "");
 const footer = "\n\nPAVE, the Venture Progression Assessment tool by Merstra.";
 

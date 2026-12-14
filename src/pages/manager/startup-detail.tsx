@@ -16,7 +16,8 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Hint, Label, Select, Textarea } from "@/components/ui/input";
-import { CHECKPOINT_LABEL, CHECKPOINT_ORDER, evidenceHref, type CheckpointType, type EvidenceRow } from "@/founder/api";
+import { CHECKPOINT_ORDER, checkpointLabel, enabledCheckpoints, evidenceHref, type CheckpointType, type EvidenceRow } from "@/founder/api";
+import { useCheckpoints } from "@/lib/checkpoints";
 import { useLoad } from "@/lib/use-load";
 import { cn } from "@/lib/utils";
 import { averageStage, bottleneckOf, latestSubmitted, type DimensionResult, type Gap } from "@/manager/compute";
@@ -103,9 +104,9 @@ export default function StartupDetail() {
                 <span className="eyebrow">Checkpoint</span>
                 <FilterChips
                   label="Checkpoint"
-                  options={CHECKPOINT_ORDER.map((t) => ({
+                  options={enabledCheckpoints(startup.checkpointSetup).map((t) => ({
                     value: t,
-                    label: CHECKPOINT_LABEL[t],
+                    label: checkpointLabel(t, startup.checkpointSetup),
                     disabled: !startup.checkpoints[t] || startup.checkpoints[t]!.checkpoint.status === "not_started",
                   }))}
                   selected={[type]}
@@ -238,6 +239,7 @@ function DimensionCard({
   onChanged: () => void;
   canManage: boolean;
 }) {
+  const { label: cpLabel } = useCheckpoints();
   const { system, override, staleOverride } = result;
   const code = result.dimension;
   const name = DIMENSION_NAME[code];
@@ -312,7 +314,7 @@ function DimensionCard({
                       </button>
                       <span className="block truncate text-[12px] text-muted">
                         {row.kind === "file" ? row.file_name : row.url}
-                        {carriedFrom ? ` · from ${CHECKPOINT_LABEL[carriedFrom]}` : ""}
+                        {carriedFrom ? ` · from ${cpLabel(carriedFrom)}` : ""}
                         {used ? " · relied on" : ""}
                       </span>
                     </span>
@@ -373,11 +375,11 @@ function History({ startup, code, current }: { startup: StartupResult; code: Dim
     <div>
       <p className="eyebrow">Checkpoint history</p>
       <ol className="mt-1.5 flex flex-wrap gap-2">
-        {CHECKPOINT_ORDER.map((t) => {
+        {enabledCheckpoints(startup.checkpointSetup).map((t) => {
           const d = startup.checkpoints[t]?.dims?.[code];
           return (
             <li key={t} className={cn("flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-[12.5px]", t === current ? "border-ink" : "border-line")}>
-              <span className="text-muted">{CHECKPOINT_LABEL[t]}</span>
+              <span className="text-muted">{checkpointLabel(t, startup.checkpointSetup)}</span>
               {d ? <StageBadge stage={d.finalStage} /> : <span className="text-faint">—</span>}
             </li>
           );

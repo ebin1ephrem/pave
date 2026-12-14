@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import type { CheckpointStatus, CheckpointType, Window } from "@/founder/api";
+import type { CheckpointSetup, CheckpointStatus, CheckpointType, Window } from "@/founder/api";
 
 function db() {
   if (!supabase) throw new Error("PAVE is not connected to its database.");
@@ -240,6 +240,12 @@ export async function listWindows(programId: string): Promise<Partial<Record<Che
   const { data, error } = await db().from("checkpoint_windows").select("type, is_open, due_date").eq("program_id", programId);
   fail(error);
   return Object.fromEntries((data ?? []).map((w) => [w.type, { is_open: w.is_open, due_date: w.due_date }]));
+}
+
+/** Changes which checkpoints the program runs. Switched-off checkpoints are closed and hidden, not deleted. */
+export async function setCheckpointSetup(programId: string, setup: CheckpointSetup): Promise<void> {
+  const { error } = await db().rpc("set_checkpoint_setup", { _program: programId, _setup: setup });
+  fail(error);
 }
 
 /** Saves a window. Opening one emails every founder in the program. */

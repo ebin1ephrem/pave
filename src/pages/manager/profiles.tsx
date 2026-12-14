@@ -9,16 +9,18 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { CHECKPOINT_LABEL, type CheckpointType } from "@/founder/api";
+import { type CheckpointType } from "@/founder/api";
+import { useCheckpoints } from "@/lib/checkpoints";
 import { useLoad } from "@/lib/use-load";
 import { averageStage } from "@/manager/compute";
 import { loadResults, type StartupResult } from "@/manager/results";
-import { CHECKPOINT_OPTIONS, defaultCheckpoint, useCanManage } from "@/manager/shared";
+import { defaultCheckpoint, useCanManage } from "@/manager/shared";
 import { deleteReport, downloadReport, generateCohortReport, generateStartupReport, listReports, type StoredReport } from "@/reports/api";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export default function Profiles() {
+  const { label: cpLabel, options: cpOptions } = useCheckpoints();
   const { user, programId } = useSession();
   const canManage = useCanManage();
   const key = user?.preview || !programId ? null : programId;
@@ -121,13 +123,13 @@ export default function Profiles() {
               <>
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="eyebrow w-[84px] shrink-0">Checkpoint</span>
-                  <FilterChips label="Checkpoint" options={CHECKPOINT_OPTIONS} selected={[type]} onChange={(v) => v.length && setPicked(v[0]!)} />
+                  <FilterChips label="Checkpoint" options={cpOptions} selected={[type]} onChange={(v) => v.length && setPicked(v[0]!)} />
                 </div>
                 {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
 
                 <Card className="overflow-x-auto">
                   <table className="w-full min-w-[720px] border-collapse text-left text-[13.5px]">
-                    <caption className="sr-only">Profiles per startup at {CHECKPOINT_LABEL[type]}</caption>
+                    <caption className="sr-only">Profiles per startup at {cpLabel(type)}</caption>
                     <thead>
                       <tr className="border-b border-line text-[11.5px] tracking-[0.07em] text-muted uppercase">
                         <th scope="col" className="px-4 py-3 font-semibold">Startup</th>
@@ -175,7 +177,7 @@ export default function Profiles() {
                   <div>
                     <h2 className="text-[17px] font-medium tracking-[-0.02em]">Stored reports</h2>
                     <p className="mt-1 text-[13.5px] text-muted">
-                      Every report generated for the {CHECKPOINT_LABEL[type]}, newest first. A regenerated profile gets a new ID; earlier ones stay until deleted.
+                      Every report generated for the {cpLabel(type)}, newest first. A regenerated profile gets a new ID; earlier ones stay until deleted.
                     </p>
                   </div>
                   {reports.length === 0 ? (

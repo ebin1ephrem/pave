@@ -11,12 +11,13 @@ import { StatStrip } from "@/components/patterns/stat-tile";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CHECKPOINT_LABEL, type Checkpoint } from "@/founder/api";
+import { type Checkpoint } from "@/founder/api";
 import { cn } from "@/lib/utils";
 import { listComments, type Comment } from "@/manager/collab";
 import { latestSubmitted, type StoredOverride } from "@/manager/compute";
 import { loadResults } from "@/manager/results";
 import { bottleneck, type DimensionScore } from "@/scoring/engine";
+import { useCheckpoints } from "@/lib/checkpoints";
 
 /** What the founder sees per dimension: the final stage, and the override behind it if there is one. */
 type Shown = DimensionScore & { override: StoredOverride | null };
@@ -27,6 +28,7 @@ const CONFIDENCE_TEXT = { HIGH: "High confidence", MEDIUM: "Medium confidence", 
 const BAND_BAR = { Explore: "bg-faint", Validate: "bg-ink", Scale: "bg-accent" } as const;
 
 export default function FounderOverview() {
+  const { label: cpLabel } = useCheckpoints();
   const { status, enrollment } = useEnrollment();
   const location = useLocation();
   const justSubmitted = (location.state as { submitted?: string } | null)?.submitted;
@@ -87,12 +89,12 @@ export default function FounderOverview() {
       <PageHeader
         eyebrow={enrollment?.startupName}
         title="Overview"
-        description={profile ? `Your profile at ${CHECKPOINT_LABEL[profile.checkpoint.type]}, scored from your answers and the evidence attached.` : undefined}
+        description={profile ? `Your profile at ${cpLabel(profile.checkpoint.type)}, scored from your answers and the evidence attached.` : undefined}
         actions={
           open && enrollment ? (
             <Button asChild size="sm" variant={open.status === "in_progress" ? "accent" : "primary"}>
               <Link to={`/founder/assessment/${open.type}`}>
-                {open.status === "in_progress" ? "Continue" : "Start"} {CHECKPOINT_LABEL[open.type]}
+                {open.status === "in_progress" ? "Continue" : "Start"} {cpLabel(open.type)}
               </Link>
             </Button>
           ) : null
@@ -117,7 +119,7 @@ export default function FounderOverview() {
             action={
               open ? (
                 <Button asChild size="sm">
-                  <Link to={`/founder/assessment/${open.type}`}>{open.status === "in_progress" ? "Continue" : "Start"} {CHECKPOINT_LABEL[open.type]}</Link>
+                  <Link to={`/founder/assessment/${open.type}`}>{open.status === "in_progress" ? "Continue" : "Start"} {cpLabel(open.type)}</Link>
                 </Button>
               ) : undefined
             }
@@ -126,7 +128,7 @@ export default function FounderOverview() {
           <>
             <StatStrip
               stats={[
-                { label: "Checkpoint", value: CHECKPOINT_LABEL[profile.checkpoint.type], hint: profile.checkpoint.status === "reviewed" ? "Reviewed by your manager" : "Awaiting manager review" },
+                { label: "Checkpoint", value: cpLabel(profile.checkpoint.type), hint: profile.checkpoint.status === "reviewed" ? "Reviewed by your manager" : "Awaiting manager review" },
                 { label: "Average stage", value: average.toFixed(1), hint: `${bandOf(Math.round(average))} band` },
                 { label: "Holding you back", value: lowest ? DIMENSION_NAME.get(lowest.dimension)! : "—", hint: lowest ? `Stage ${lowest.stage}` : undefined, emphasis: true },
                 { label: "Dimensions needing proof", value: missingCount, hint: "To reach the next stage" },

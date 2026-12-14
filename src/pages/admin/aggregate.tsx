@@ -6,7 +6,8 @@ import { SectionHeader } from "@/components/patterns/section-header";
 import { StatStrip } from "@/components/patterns/stat-tile";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Card } from "@/components/ui/card";
-import { CHECKPOINT_LABEL, CHECKPOINT_ORDER } from "@/founder/api";
+import { CHECKPOINT_ORDER } from "@/founder/api";
+import { useCheckpoints } from "@/lib/checkpoints";
 import { useLoad } from "@/lib/use-load";
 import { cn } from "@/lib/utils";
 import { loadResults, researchOptIns } from "@/manager/results";
@@ -15,6 +16,7 @@ import { loadResults, researchOptIns } from "@/manager/results";
 const MIN_GROUP = 5;
 
 export default function Aggregate() {
+  const { label: cpLabel } = useCheckpoints();
   const { data, loading, error } = useLoad("aggregate", async () => {
     const [results, consent] = await Promise.all([loadResults({ all: true }, false), researchOptIns()]);
     return { results, consent };
@@ -47,13 +49,13 @@ export default function Aggregate() {
                 const scored = included.filter((s) => s.checkpoints[type]?.dims);
                 return (
                   <section key={type} className="grid gap-3">
-                    <SectionHeader eyebrow={`${scored.length} startups`} title={CHECKPOINT_LABEL[type]} />
+                    <SectionHeader eyebrow={`${scored.length} startups`} title={cpLabel(type)} />
                     {scored.length < MIN_GROUP ? (
                       <Notice tone="info">Fewer than {MIN_GROUP} startups have submitted this checkpoint, so it is hidden.</Notice>
                     ) : (
                       <Card className="overflow-x-auto">
                         <table className="w-full min-w-[760px] text-left text-[13.5px]">
-                          <caption className="sr-only">Distribution of final stages at {CHECKPOINT_LABEL[type]}</caption>
+                          <caption className="sr-only">Distribution of final stages at {cpLabel(type)}</caption>
                           <thead>
                             <tr className="border-b border-line text-[11.5px] tracking-[0.07em] text-muted uppercase">
                               <th scope="col" className="px-4 py-3 font-semibold">Dimension</th>

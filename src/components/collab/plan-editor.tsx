@@ -6,11 +6,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Hint, Input, Label, Select, Textarea } from "@/components/ui/input";
-import { CHECKPOINT_LABEL, type Checkpoint } from "@/founder/api";
+import { type Checkpoint } from "@/founder/api";
 import { actionProofHref, createPlan, deletePlan, savePlan, type ActionEdit, type Plan, type PlanAction } from "@/manager/collab";
 import type { DimensionResult } from "@/manager/compute";
 import { byNeed, DEFAULT_OWNER, draftPlan, targetDate } from "@/manager/plan";
 import { DIMENSION_NAME } from "@/manager/shared";
+import { useCheckpoints } from "@/lib/checkpoints";
 
 const NEXT: Record<string, string | null> = { benchmark: "Midline", midline: "Endline", endline: null };
 const fmt = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -29,6 +30,7 @@ export function PlanEditor({
   canManage: boolean;
   onChanged: () => void;
 }) {
+  const { label: cpLabel } = useCheckpoints();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -52,7 +54,7 @@ export function PlanEditor({
     <section aria-labelledby="plan-heading" className="grid gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="eyebrow">After {CHECKPOINT_LABEL[checkpoint.type]}</p>
+          <p className="eyebrow">After {cpLabel(checkpoint.type)}</p>
           <h2 id="plan-heading" className="display-md mt-2">90-day plan</h2>
         </div>
         {plan && canManage && !editing ? <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>Edit plan</Button> : null}

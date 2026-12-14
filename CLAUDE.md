@@ -15,6 +15,7 @@
 
 ## Checkpoints
 - Benchmark, Midline, Endline. Reported delta is always Benchmark -> Endline.
+- Each program chooses its checkpoints (`programs.checkpoint_setup`): all three (default), Benchmark + Endline, or Evaluation only. Benchmark is always on. In an Evaluation-only program the Benchmark is shown as "Evaluation" and becomes "Benchmark" again when Midline or Endline is switched on. Switched-off checkpoints keep their data but are hidden; change the setup only through `set_checkpoint_setup`.
 
 ## Stack
 - React + TypeScript + Vite, Tailwind, shadcn/ui, Supabase (Postgres, Auth, Storage, RLS). PDF generation in the browser (jsPDF, lazy-loaded).

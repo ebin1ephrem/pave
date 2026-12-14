@@ -1,9 +1,10 @@
 import { Download, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { CHECKPOINT_LABEL, type CheckpointType } from "@/founder/api";
+import { type CheckpointType } from "@/founder/api";
 import type { StartupResult } from "@/manager/results";
 import { downloadReport, generateStartupReport, listReports, type StoredReport } from "@/reports/api";
+import { useCheckpoints } from "@/lib/checkpoints";
 
 const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -35,6 +36,7 @@ export function GenerateProfileButton({ startup, type }: { startup: StartupResul
 
 /** The stored profiles of one startup, newest first, for its founders. */
 export function StoredProfiles({ enrollmentId }: { enrollmentId: string }) {
+  const { label: cpLabel } = useCheckpoints();
   const [reports, setReports] = useState<StoredReport[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -51,7 +53,7 @@ export function StoredProfiles({ enrollmentId }: { enrollmentId: string }) {
       <ul className="mt-4 divide-y divide-line rounded-[12px] border border-line bg-canvas">
         {reports.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13.5px]">
-            <span className="font-medium">{CHECKPOINT_LABEL[r.checkpoint_type]}</span>
+            <span className="font-medium">{cpLabel(r.checkpoint_type)}</span>
             <span className="font-mono text-[12.5px] text-muted">{r.code}</span>
             <span className="text-muted">{date(r.generated_at)}</span>
             <Button

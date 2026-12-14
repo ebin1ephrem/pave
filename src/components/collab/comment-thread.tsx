@@ -4,9 +4,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label, Textarea } from "@/components/ui/input";
 import type { DimensionCode } from "../../../framework/schema";
-import { CHECKPOINT_LABEL, type CheckpointType } from "@/founder/api";
+import { type CheckpointType } from "@/founder/api";
 import { cn } from "@/lib/utils";
 import { addComment, type Comment } from "@/manager/collab";
+import { useCheckpoints } from "@/lib/checkpoints";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -31,6 +32,7 @@ export function CommentThread({
   onPosted: () => void;
   collapsed?: boolean;
 }) {
+  const { label: cpLabel } = useCheckpoints();
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +62,7 @@ export function CommentThread({
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
                 <span className="font-medium text-ink">{c.author_name || "Someone"}</span>
                 <Badge tone={c.author_role === "manager" ? "dark" : "neutral"}>{c.author_role === "manager" ? "Manager" : "Founder"}</Badge>
-                {c.checkpoint_type ? <span>{CHECKPOINT_LABEL[c.checkpoint_type]}</span> : null}
+                {c.checkpoint_type ? <span>{cpLabel(c.checkpoint_type)}</span> : null}
                 <time dateTime={c.created_at}>{when(c.created_at)}</time>
               </p>
               <p className="mt-1.5 text-[13.5px] leading-relaxed whitespace-pre-wrap">{c.body}</p>

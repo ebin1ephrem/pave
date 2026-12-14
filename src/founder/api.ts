@@ -19,6 +19,26 @@ export const CHECKPOINT_LABEL: Record<CheckpointType, string> = {
   endline: "Endline",
 };
 
+/**
+ * Which checkpoints a program runs. Benchmark is always on. A Benchmark-only program is a one-off
+ * evaluation: its single checkpoint is shown as "Evaluation" and becomes "Benchmark" again as soon
+ * as Midline or Endline is switched on. Switched-off checkpoints keep their data but are hidden.
+ */
+export type CheckpointSetup = "evaluation" | "benchmark_endline" | "full";
+export const CHECKPOINT_SETUPS: { value: CheckpointSetup; label: string; description: string }[] = [
+  { value: "full", label: "Benchmark, Midline and Endline", description: "The full program: a starting point, a mid-point check and a final assessment." },
+  { value: "benchmark_endline", label: "Benchmark and Endline", description: "A starting point and a final assessment, with no mid-point check." },
+  { value: "evaluation", label: "Evaluation only", description: "A single assessment, for example to evaluate startups before selection. No change is reported." },
+];
+
+export function enabledCheckpoints(setup: CheckpointSetup = "full"): CheckpointType[] {
+  return CHECKPOINT_ORDER.filter((t) => t === "benchmark" || (t === "endline" && setup !== "evaluation") || (t === "midline" && setup === "full"));
+}
+
+export function checkpointLabel(type: CheckpointType, setup: CheckpointSetup = "full"): string {
+  return type === "benchmark" && setup === "evaluation" ? "Evaluation" : CHECKPOINT_LABEL[type];
+}
+
 export interface Checkpoint {
   id: string;
   type: CheckpointType;
@@ -36,6 +56,8 @@ export interface Enrollment {
   tenant_id: string;
   program_id: string;
   startupName: string;
+  setup: CheckpointSetup;
+  /** Switched-on checkpoints only, in order. */
   checkpoints: Checkpoint[];
   /** Whether each checkpoint is open for founders, set by the program manager. */
   windows: Partial<Record<CheckpointType, Window>>;
@@ -93,7 +115,7 @@ function fail(error: { message: string } | null): void {
   if (error) throw new Error(error.message);
 }
 
-const ENROLLMENT_COLUMNS = "id, tenant_id, program_id, startups(name), checkpoints(id, type, status, submitted_at)";
+const ENROLLMENT_COLUMNS = "id, tenant_id, program_id, startups(name), programs(checkpoint_setup), checkpoints(id, type, status, submitted_at)";
 
 async function toEnrollment(data: unknown): Promise<Enrollment | null> {
   if (!data) return null;
@@ -102,8 +124,11 @@ async function toEnrollment(data: unknown): Promise<Enrollment | null> {
     tenant_id: string;
     program_id: string;
     startups: { name: string } | null;
+    programs: { checkpoint_setup: CheckpointSetup } | null;
     checkpoints: Checkpoint[];
   };
+  const setup = row.programs?.checkpoint_setup ?? "full";
+  const enabled = enabledCheckpoints(setup);
   const windows = await db().from("checkpoint_windows").select("type, is_open, due_date").eq("program_id", row.program_id);
   fail(windows.error);
   return {
@@ -111,9 +136,10 @@ async function toEnrollment(data: unknown): Promise<Enrollment | null> {
     tenant_id: row.tenant_id,
     program_id: row.program_id,
     startupName: row.startups?.name ?? "Your startup",
-    checkpoints: [...row.checkpoints].sort((a, b) => CHECKPOINT_ORDER.indexOf(a.type) - CHECKPOINT_ORDER.indexOf(b.type)),
+    setup,
+    checkpoints: row.checkpoints.filter((c) => enabled.includes(c.type)).sort((a, b) => CHECKPOINT_ORDER.indexOf(a.type) - CHECKPOINT_ORDER.indexOf(b.type)),
     windows: Object.fromEntries(
-      ((windows.data ?? []) as ({ type: CheckpointType } & Window)[]).map((w) => [w.type, { is_open: w.is_open, due_date: w.due_date }]),
+      ((windows.data ?? []) as ({ type: CheckpointType } & Window)[]).filter((w) => enabled.includes(w.type)).map((w) => [w.type, { is_open: w.is_open, due_date: w.due_date }]),
     ),
   };
 }
