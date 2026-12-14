@@ -5,6 +5,7 @@ import { logExport } from "@/ops/api";
 import type { StartupResult } from "@/manager/results";
 import { assertPdf } from "./bulk";
 import { cohortSummary, reportCode, startupProfile } from "./content";
+import { pageThrough } from "./listing";
 import type { Meta } from "./pdf";
 
 /**
@@ -196,16 +197,24 @@ export async function generateCohortReport(startups: StartupResult[], type: Chec
 
 // Listing and download ----------------------------------------------------------------------------
 
+/**
+ * Every stored report for a program or for some enrollments, newest first. Loaded in ranges of 500
+ * until the total count is reached, so no report is left out however many there are.
+ */
 export async function listReports(filter: { programId: string } | { enrollmentIds: string[] }): Promise<StoredReport[]> {
-  let q = db().from("reports").select(COLUMNS).order("generated_at", { ascending: false }).limit(500);
-  if ("programId" in filter) q = q.eq("program_id", filter.programId);
-  else {
-    if (filter.enrollmentIds.length === 0) return [];
-    q = q.in("enrollment_id", filter.enrollmentIds);
-  }
-  const { data, error } = await q;
-  fail(error);
-  return (data ?? []) as StoredReport[];
+  if ("enrollmentIds" in filter && filter.enrollmentIds.length === 0) return [];
+  return pageThrough(async (from, to) => {
+    let q = db()
+      .from("reports")
+      .select(COLUMNS, { count: "exact" })
+      .order("generated_at", { ascending: false })
+      .order("id", { ascending: false }) // a stable order, so ranges never skip or repeat a row
+      .range(from, to);
+    q = "programId" in filter ? q.eq("program_id", filter.programId) : q.in("enrollment_id", filter.enrollmentIds);
+    const { data, error, count } = await q;
+    fail(error);
+    return { rows: (data ?? []) as StoredReport[], total: count ?? null };
+  }, 500);
 }
 
 /** Downloads a stored report under its file name. */
