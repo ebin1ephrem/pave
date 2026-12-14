@@ -17,7 +17,7 @@
 - Benchmark, Midline, Endline. Reported delta is always Benchmark -> Endline.
 
 ## Stack
-- React + TypeScript + Vite, Tailwind, shadcn/ui, Supabase (Postgres, Auth, Storage, RLS). Server-side PDF generation.
+- React + TypeScript + Vite, Tailwind, shadcn/ui, Supabase (Postgres, Auth, Storage, RLS). PDF generation in the browser (jsPDF, lazy-loaded).
 
 ## Working rules
 - Small commits, one feature per prompt. Write tests for the scoring engine before UI.
