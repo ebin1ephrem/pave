@@ -39,6 +39,13 @@ export function checkpointLabel(type: CheckpointType, setup: CheckpointSetup = "
   return type === "benchmark" && setup === "evaluation" ? "Evaluation" : CHECKPOINT_LABEL[type];
 }
 
+/** The switched-on checkpoint after `type`, or null when `type` is the program's last. */
+export function nextCheckpoint(type: CheckpointType, setup: CheckpointSetup = "full"): CheckpointType | null {
+  const on = enabledCheckpoints(setup);
+  const i = on.indexOf(type);
+  return i < 0 ? null : (on[i + 1] ?? null);
+}
+
 export interface Checkpoint {
   id: string;
   type: CheckpointType;
