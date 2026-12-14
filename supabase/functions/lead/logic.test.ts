@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { saltedHash } from "../_shared/ratelimit";
+import { turnstileVerifier } from "../_shared/turnstile";
 import {
   CONSENT_VERSION,
+  DEFAULT_DAILY_EMAIL_CAP,
+  dailyEmailCap,
+  emailsFor,
   GENERIC_SUCCESS,
+  LEAD_EMAILS_PER_DAY,
   LEAD_PER_EMAIL,
   LEAD_PER_IP,
   type LeadDeps,
@@ -10,6 +15,8 @@ import {
   type LeadRow,
   parseLead,
   processLead,
+  REFUSED,
+  reserveEmails,
   staffNotification,
   validateLead,
   visitorConfirmation,
@@ -29,31 +36,62 @@ const demo = {
   website: "",
   language: "en-GB",
   utm: { utm_source: "newsletter", utm_campaign: "launch", other: "dropped" },
+  turnstileToken: "valid-token",
 };
 
-/** An in-memory stand-in for the database: rate-limit windows that respect a fake clock, and a leads table. */
-function memory(clock: { now: Date }) {
+/**
+ * A stand-in for Cloudflare's siteverify endpoint: "valid-token" passes, "expired-token" has timed
+ * out, anything else is invalid. No request leaves the test.
+ */
+const cloudflare = () =>
+  vi.fn(async (_url: string, init: RequestInit) => {
+    const token = (init.body as URLSearchParams).get("response");
+    const body =
+      token === "valid-token"
+        ? { success: true, "error-codes": [] }
+        : { success: false, "error-codes": [token === "expired-token" ? "timeout-or-duplicate" : "invalid-input-response"] };
+    return new Response(JSON.stringify(body), { status: 200 });
+  });
+
+/**
+ * An in-memory stand-in for the database: rate-limit windows that respect a fake clock, and a leads
+ * table. `calls` records every step in order, so tests can see what ran before what.
+ */
+function memory(clock: { now: Date }, opts: { secret?: string | null; cap?: number } = {}) {
   const counts = new Map<string, number>();
   const rows: (LeadRow & { id: string })[] = [];
   const hitLog: string[] = [];
+  const calls: string[] = [];
+  const siteverify = cloudflare();
+  const verifyToken = turnstileVerifier(opts.secret === undefined ? "test-secret" : opts.secret, siteverify);
+  const hit: LeadDeps["hit"] = async (bucket, limit, windowSeconds) => {
+    calls.push(`hit ${bucket.split(":").slice(0, 2).join(":")}`);
+    hitLog.push(bucket);
+    const key = `${bucket}@${Math.floor(clock.now.getTime() / 1000 / windowSeconds)}`;
+    const n = (counts.get(key) ?? 0) + 1;
+    counts.set(key, n);
+    return n <= limit;
+  };
   const deps: LeadDeps = {
-    hit: async (bucket, limit, windowSeconds) => {
-      hitLog.push(bucket);
-      const key = `${bucket}@${Math.floor(clock.now.getTime() / 1000 / windowSeconds)}`;
-      const n = (counts.get(key) ?? 0) + 1;
-      counts.set(key, n);
-      return n <= limit;
+    verify: async (token) => {
+      calls.push("verify");
+      return verifyToken(token, "203.0.113.7");
     },
+    hit,
     hashEmail: (email) => saltedHash(email, "test-salt"),
-    hasRecent: async (email: string, kind: LeadKind, since: Date) =>
-      rows.some((r) => r.work_email === email && r.kind === kind && new Date(r.consent_at) >= since),
+    hasRecent: async (email: string, kind: LeadKind, since: Date) => {
+      calls.push("duplicate check");
+      return rows.some((r) => r.work_email === email && r.kind === kind && new Date(r.consent_at) >= since);
+    },
     insert: async (row) => {
+      calls.push("insert");
       const id = `lead-${rows.length + 1}`;
       rows.push({ ...row, id });
       return id;
     },
+    reserveEmails: (row) => reserveEmails(emailsFor(row, true), opts.cap ?? DEFAULT_DAILY_EMAIL_CAP, hit),
   };
-  return { deps, rows, hitLog };
+  return { deps, rows, hitLog, calls, siteverify, counts };
 }
 
 const at = (iso: string) => ({ now: new Date(iso) });
@@ -198,11 +236,165 @@ describe("processLead", () => {
   });
 });
 
+describe("bot check (Turnstile)", () => {
+  const clock = () => at("2026-12-13T10:00:00Z");
+  const nothingWritten = (m: ReturnType<typeof memory>) => {
+    expect(m.calls).toEqual(["verify"]);
+    expect(m.hitLog).toEqual([]);
+    expect(m.rows).toHaveLength(0);
+  };
+
+  it("refuses a request with no token: generic 403, nothing counted, stored or sent, Cloudflare not called", async () => {
+    const c = clock();
+    const m = memory(c);
+    const { turnstileToken: _, ...noToken } = demo;
+    const r = await run(noToken, m, c);
+    expect(r).toEqual({ status: 403, body: REFUSED, outcome: "unverified", refusal: "missing" });
+    expect(m.siteverify).not.toHaveBeenCalled();
+    nothingWritten(m);
+  });
+
+  it("refuses an invalid token with the same answer, after asking Cloudflare", async () => {
+    const c = clock();
+    const m = memory(c);
+    const r = await run({ ...demo, turnstileToken: "forged" }, m, c);
+    expect(r).toMatchObject({ status: 403, body: REFUSED, outcome: "unverified", refusal: "invalid" });
+    expect(m.siteverify).toHaveBeenCalledTimes(1);
+    nothingWritten(m);
+  });
+
+  it("refuses an expired or reused token with the same answer", async () => {
+    const c = clock();
+    const m = memory(c);
+    const r = await run({ ...demo, turnstileToken: "expired-token" }, m, c);
+    expect(r).toMatchObject({ status: 403, body: REFUSED, outcome: "unverified", refusal: "expired" });
+    nothingWritten(m);
+  });
+
+  it("fails closed when TURNSTILE_SECRET_KEY is not set, even with a valid token", async () => {
+    const c = clock();
+    const m = memory(c, { secret: null });
+    const r = await run(demo, m, c);
+    expect(r).toMatchObject({ status: 403, body: REFUSED, outcome: "unverified", refusal: "not_configured" });
+    expect(m.siteverify).not.toHaveBeenCalled();
+    nothingWritten(m);
+  });
+
+  it("gives the same answer for every refusal reason", async () => {
+    const c = clock();
+    const answers = [
+      await run({ ...demo, turnstileToken: "" }, memory(c), c),
+      await run({ ...demo, turnstileToken: "forged" }, memory(c), c),
+      await run({ ...demo, turnstileToken: "expired-token" }, memory(c), c),
+      await run(demo, memory(c, { secret: null }), c),
+    ];
+    for (const a of answers) expect([a.status, a.body]).toEqual([403, REFUSED]);
+  });
+
+  it("verifies a valid token before the rate limiter, the duplicate check, the insert and any email", async () => {
+    const c = clock();
+    const m = memory(c);
+    const r = await run(demo, m, c);
+    expect(r.outcome).toBe("stored");
+    expect(m.calls).toEqual([
+      "verify",
+      "hit lead:ip",
+      "hit lead:email",
+      "duplicate check",
+      "hit lead:emails-day",
+      "hit lead:emails-day",
+      "insert",
+    ]);
+  });
+
+  it("does not count refused requests against the IP limit", async () => {
+    const c = clock();
+    const m = memory(c);
+    for (let i = 0; i < LEAD_PER_IP.limit + 3; i++) await run({ ...demo, turnstileToken: "forged" }, m, c);
+    expect((await run(demo, m, c)).outcome).toBe("stored");
+  });
+
+  it("never passes the token into a bucket key or the stored row", async () => {
+    const c = clock();
+    const m = memory(c);
+    await run(demo, m, c);
+    expect(m.hitLog.join(" ")).not.toContain("valid-token");
+    expect(JSON.stringify(m.rows)).not.toContain("valid-token");
+  });
+});
+
+describe("daily email cap", () => {
+  it("reads LEAD_DAILY_EMAIL_CAP, falling back to 100 for anything that is not a whole number", () => {
+    expect(DEFAULT_DAILY_EMAIL_CAP).toBe(100);
+    expect(dailyEmailCap(undefined)).toBe(100);
+    expect(dailyEmailCap("")).toBe(100);
+    expect(dailyEmailCap("250")).toBe(250);
+    expect(dailyEmailCap(" 7 ")).toBe(7);
+    expect(dailyEmailCap("0")).toBe(0);
+    for (const bad of ["-5", "1.5", "lots", "1e3", "9999999"]) expect(dailyEmailCap(bad)).toBe(100);
+  });
+
+  it("counts the staff notice and the confirmation, but only what will actually be sent", () => {
+    const row = { kind: "demo" } as LeadRow;
+    expect(emailsFor(row, true)).toBe(2);
+    expect(emailsFor(row, false)).toBe(1);
+    expect(emailsFor({ ...row, kind: "footer" }, true)).toBe(1);
+    expect(emailsFor({ ...row, kind: "contact" }, false)).toBe(0);
+  });
+
+  it("stores leads as usual until the cap, then stores them as queued_no_email with no email", async () => {
+    const c = at("2026-12-13T10:00:00Z");
+    const m = memory(c, { cap: 5 });
+    const results = [];
+    // Each demo request sends two emails (staff notice and confirmation); a different IP each time.
+    for (let i = 0; i < 4; i++) results.push(await run({ ...demo, workEmail: `p${i}@example.org` }, m, c, `ip-${i}`));
+    expect(results.map((r) => r.stored?.sendEmails)).toEqual([true, true, false, false]);
+    expect(m.rows.map((r) => r.status)).toEqual(["new", "new", "queued_no_email", "queued_no_email"]);
+    // The visitor sees the same success either way.
+    for (const r of results) expect(r).toMatchObject({ status: 200, body: GENERIC_SUCCESS, outcome: "stored" });
+  });
+
+  it("never lets a lead's emails go over the cap: a lead needing 2 with 1 left sends none", async () => {
+    const hits: string[] = [];
+    let n = 0;
+    const hit = async (bucket: string, limit: number) => (hits.push(bucket), ++n <= limit);
+    expect(await reserveEmails(2, 3, hit)).toBe(true);
+    expect(await reserveEmails(2, 3, hit)).toBe(false);
+    expect(hits.every((b) => b === LEAD_EMAILS_PER_DAY.name)).toBe(true);
+  });
+
+  it("starts again the next UTC day", async () => {
+    const c = at("2026-12-13T23:30:00Z");
+    const m = memory(c, { cap: 2 });
+    expect((await run({ ...demo, workEmail: "a@example.org" }, m, c, "1")).stored?.sendEmails).toBe(true);
+    expect((await run({ ...demo, workEmail: "b@example.org" }, m, c, "2")).stored?.sendEmails).toBe(false);
+    c.now = new Date("2026-12-14T00:00:01Z");
+    expect((await run({ ...demo, workEmail: "c@example.org" }, m, c, "3")).stored?.sendEmails).toBe(true);
+  });
+
+  it("a cap of 0 sends nothing and counts nothing; a lead with no email to send never hits the cap", async () => {
+    const hit = vi.fn(async () => true);
+    expect(await reserveEmails(2, 0, hit)).toBe(false);
+    expect(await reserveEmails(0, 0, hit)).toBe(true);
+    expect(hit).not.toHaveBeenCalled();
+  });
+
+  it("does not use the cap for requests that are not stored", async () => {
+    const c = at("2026-12-13T10:00:00Z");
+    const m = memory(c);
+    await run({ ...demo, website: "x" }, m, c, "1");
+    await run({ ...demo, workEmail: "nope" }, m, c, "2");
+    await run({ ...demo, turnstileToken: "forged" }, m, c, "3");
+    expect(m.hitLog.some((b) => b === LEAD_EMAILS_PER_DAY.name)).toBe(false);
+  });
+});
+
 describe("emails", () => {
   const row: LeadRow = {
     kind: "demo", full_name: "Sample Person", work_email: "person@example.org", organisation: "Sample incubator",
     role: "Program manager", org_type: "Incubator", country: "India", volume: null, message: "Hello",
     language: "en", utm: { utm_source: "newsletter" }, consent_version: CONSENT_VERSION, consent_at: "2026-12-13T10:00:00.000Z", ip_hash: "h",
+    status: "new",
   };
   it("tells staff everything they need, without the IP hash", () => {
     const n = staffNotification(row);

@@ -4,6 +4,7 @@
 import { type DemoErrors, type DemoRequest, HONEYPOT_FIELD, MAX_LENGTH, validateDemoRequest } from "../_shared/demo-validation.ts";
 import { checkEmail } from "../_shared/email-check.ts";
 import { type Hit, type Rule } from "../_shared/ratelimit.ts";
+import { tokenFrom, type TurnstileReason, type TurnstileVerdict } from "../_shared/turnstile.ts";
 
 export const LEAD_KINDS = ["demo", "sample", "footer", "contact"] as const;
 export type LeadKind = (typeof LEAD_KINDS)[number];
@@ -20,6 +21,23 @@ export const DUPLICATE_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** What the visitor's browser gets back. Every accepted, ignored or duplicate request looks the same. */
 export const GENERIC_SUCCESS = { ok: true } as const;
 export const TOO_MANY = { error: "Too many requests. Please try again later." } as const;
+/**
+ * The one answer for every refusal that is not about the visitor's own input: a missing, invalid or
+ * expired bot check, a missing server setting, or an origin that is not allowed. It says nothing
+ * about which of them happened.
+ */
+export const REFUSED = { error: "This form could not be sent. Please refresh the page and try again." } as const;
+export const REFUSED_STATUS = 403;
+
+/**
+ * Daily cost guard: emails the lead function may send per UTC day (staff notifications and visitor
+ * confirmations together), counted in the rate-limit table. LEAD_DAILY_EMAIL_CAP overrides the default.
+ */
+export const DEFAULT_DAILY_EMAIL_CAP = 100;
+export const LEAD_EMAILS_PER_DAY = { name: "lead:emails-day", windowSeconds: 86400 } as const;
+
+/** Status of a stored lead. queued_no_email: stored while the daily email cap was reached, so no email went out. */
+export type LeadStatus = "new" | "queued_no_email";
 
 const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"] as const;
 
@@ -46,11 +64,14 @@ export interface LeadRow {
   consent_version: string;
   consent_at: string;
   ip_hash: string;
+  status: LeadStatus;
 }
 
-export type Outcome = "stored" | "honeypot" | "invalid" | "ip_limited" | "email_limited" | "duplicate";
+export type Outcome = "stored" | "unverified" | "honeypot" | "invalid" | "ip_limited" | "email_limited" | "duplicate";
 
 export interface LeadDeps {
+  /** Checks the Turnstile token with Cloudflare. Runs before anything is counted, stored or sent. */
+  verify(token: string): Promise<TurnstileVerdict>;
   /** Counts one hit in a bucket (public.rate_limit_hit). */
   hit: Hit;
   /** Salted hash of the email, so the address never appears in a bucket key. */
@@ -59,14 +80,21 @@ export interface LeadDeps {
   hasRecent(email: string, kind: LeadKind, since: Date): Promise<boolean>;
   /** Stores the row and returns its id. */
   insert(row: LeadRow): Promise<string>;
+  /**
+   * Counts the emails this lead would send against the daily cap. False when the cap is reached
+   * (or cannot be checked): the lead is still stored, as queued_no_email, and no email is sent.
+   */
+  reserveEmails(row: LeadRow): Promise<boolean>;
 }
 
 export interface LeadResult {
   status: number;
   body: Record<string, unknown>;
   outcome: Outcome;
-  /** Set only when a row was stored: what the caller should notify about. */
-  stored?: { id: string; row: LeadRow };
+  /** Set only when a row was stored: what the caller should notify about, and whether email may go out. */
+  stored?: { id: string; row: LeadRow; sendEmails: boolean };
+  /** Set only for "unverified": why the bot check refused, for the log. */
+  refusal?: TurnstileReason;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -143,17 +171,22 @@ export function toRow(input: LeadInput, ipHash: string, now: Date): LeadRow {
     consent_version: CONSENT_VERSION,
     consent_at: now.toISOString(),
     ip_hash: ipHash,
+    status: "new",
   };
 }
 
 /**
  * Runs one submission through the pipeline, in this order:
- * count the IP (5 an hour) -> honeypot -> validation -> count the email (3 a day) ->
- * duplicate check (same email and kind within 24 hours) -> store.
- * Only an IP over its limit (429) or invalid fields (400) are told apart; everything else gets the
- * same generic success, so the response never says whether an address is already known.
+ * bot check (Turnstile) -> count the IP (5 an hour) -> honeypot -> validation -> count the email
+ * (3 a day) -> duplicate check (same email and kind within 24 hours) -> daily email cap -> store.
+ * The bot check comes first, so a request without a valid token writes nothing at all.
+ * A refused bot check (403, REFUSED), an IP over its limit (429) and invalid fields (400) are told
+ * apart; everything else gets the same generic success, so the response never says whether an
+ * address is already known.
  */
 export async function processLead(body: unknown, ipHash: string, deps: LeadDeps, now = new Date()): Promise<LeadResult> {
+  const verdict = await deps.verify(tokenFrom(body));
+  if (!verdict.ok) return { status: REFUSED_STATUS, body: { ...REFUSED }, outcome: "unverified", refusal: verdict.reason };
   if (!(await deps.hit(`${LEAD_PER_IP.name}:${ipHash}`, LEAD_PER_IP.limit, LEAD_PER_IP.windowSeconds))) {
     return { status: 429, body: { ...TOO_MANY }, outcome: "ip_limited" };
   }
@@ -171,8 +204,35 @@ export async function processLead(body: unknown, ipHash: string, deps: LeadDeps,
   if (await deps.hasRecent(row.work_email, row.kind, new Date(now.getTime() - DUPLICATE_WINDOW_MS))) {
     return { status: 200, body: { ...GENERIC_SUCCESS }, outcome: "duplicate" };
   }
+  const sendEmails = await deps.reserveEmails(row);
+  if (!sendEmails) row.status = "queued_no_email";
   const id = await deps.insert(row);
-  return { status: 200, body: { ...GENERIC_SUCCESS }, outcome: "stored", stored: { id, row } };
+  return { status: 200, body: { ...GENERIC_SUCCESS }, outcome: "stored", stored: { id, row, sendEmails } };
+}
+
+/** LEAD_DAILY_EMAIL_CAP as a whole number of at least 0; anything else gives the default. 0 sends no email. */
+export function dailyEmailCap(raw: string | null | undefined): number {
+  const t = raw?.trim() ?? "";
+  if (!/^\d{1,6}$/.test(t)) return DEFAULT_DAILY_EMAIL_CAP;
+  return Number(t);
+}
+
+/** How many emails a stored lead sends: the staff notification (when NOTIFY_TO is set) and any confirmation. */
+export function emailsFor(row: LeadRow, notifyStaff: boolean): number {
+  return (notifyStaff ? 1 : 0) + (visitorConfirmation(row) ? 1 : 0);
+}
+
+/**
+ * Counts `count` emails against today's cap, one hit each, and says whether all of them fit.
+ * When any does not, none are sent, so the day never goes over the cap.
+ */
+export async function reserveEmails(count: number, cap: number, hit: Hit): Promise<boolean> {
+  if (count === 0) return true;
+  if (cap < 1) return false;
+  for (let i = 0; i < count; i++) {
+    if (!(await hit(LEAD_EMAILS_PER_DAY.name, cap, LEAD_EMAILS_PER_DAY.windowSeconds))) return false;
+  }
+  return true;
 }
 
 // Emails ----------------------------------------------------------------------------------
