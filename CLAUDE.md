@@ -12,6 +12,7 @@
 ## Users
 - Merstra admin (platform owner), Customer (tenant: incubator / accelerator / university / government), Program manager, Founder.
 - A startup can be enrolled in several programs; each enrollment has its own independent assessments.
+- Only the Merstra admin creates or deletes programs, and only the Merstra admin changes a program's status or tenant (`admin_update_program`). Customer admins and the program's managers may change only its name, dates and sector tags, and its checkpoint setup through `set_checkpoint_setup`.
 
 ## Checkpoints
 - Benchmark, Midline, Endline. Reported delta is always Benchmark -> Endline.
