@@ -3,6 +3,7 @@ import { supabase } from "@/lib/supabase";
 import { loadPlans } from "@/manager/collab";
 import { logExport } from "@/ops/api";
 import type { StartupResult } from "@/manager/results";
+import { assertPdf } from "./bulk";
 import { cohortSummary, reportCode, startupProfile } from "./content";
 import type { Meta } from "./pdf";
 
@@ -119,6 +120,7 @@ async function store(input: {
   type: CheckpointType;
   fileName: string;
 }): Promise<StoredReport> {
+  await assertPdf(input.blob); // never store a blank or broken file
   const path = `${input.programId}/${input.enrollmentId ?? "cohort"}/${input.code}.pdf`;
   const { error } = await db().storage.from("reports").upload(path, input.blob, { contentType: "application/pdf", upsert: false });
   fail(error);
@@ -142,6 +144,15 @@ async function store(input: {
   return data as StoredReport;
 }
 
+/** Runs a renderer, turning a drawing failure into a plain reason for the manager. */
+async function drawn(render: () => Promise<Blob>): Promise<Blob> {
+  try {
+    return await render();
+  } catch (e) {
+    throw new Error(`The PDF could not be drawn${e instanceof Error && e.message ? ` (${e.message})` : ""}. Nothing was stored.`);
+  }
+}
+
 /** Builds, stores and records one startup's profile for a submitted checkpoint. */
 export async function generateStartupReport(s: StartupResult, type: CheckpointType): Promise<StoredReport> {
   const r = s.checkpoints[type];
@@ -151,7 +162,7 @@ export async function generateStartupReport(s: StartupResult, type: CheckpointTy
   const [{ renderStartupProfile }, logo] = await Promise.all([import("./pdf"), tenantLogo(s.tenantId)]);
   const now = new Date();
   const code = reportCode(now);
-  const blob = await renderStartupProfile(content, { code, generatedAt: now, logo });
+  const blob = await drawn(() => renderStartupProfile(content, { code, generatedAt: now, logo }));
   return store({
     blob,
     code,
@@ -171,7 +182,7 @@ export async function generateCohortReport(startups: StartupResult[], type: Chec
   const [{ renderCohortSummary }, logo] = await Promise.all([import("./pdf"), tenantLogo(first.tenantId)]);
   const now = new Date();
   const code = reportCode(now);
-  const blob = await renderCohortSummary(content, { code, generatedAt: now, logo });
+  const blob = await drawn(() => renderCohortSummary(content, { code, generatedAt: now, logo }));
   return store({
     blob,
     code,
