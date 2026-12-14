@@ -8,7 +8,7 @@ A backup of `main` as it was before the merge is on the branch `backup/main-2026
 
 ## 1. Merge `main` into `launch`
 
-`main` has 5 commits that `launch` does not:
+`main` has these commits that `launch` does not, plus this note and the migration rename:
 
 | Commit | What it is |
 |---|---|
@@ -37,14 +37,13 @@ Most of the conflicts come from one change on `main`: checkpoint names are no lo
 
 The rules for the setup are in `CLAUDE.md` under Checkpoints and in `docs/scoring.md` under "Checkpoint setup per program".
 
-## 3. Rename one migration
+## 3. Migration names (already fixed on `main`)
 
-Both branches have a migration with the timestamp `20261214120000`:
+Both branches used the timestamp `20261214120000`. `main` has renamed its file to `20261217120000_checkpoint_setup.sql`, so it sorts after every migration on `launch` and does not clash. **Keep `20261214120000_startup_import.sql` as it is.**
 
-- `main`: `20261214120000_checkpoint_setup.sql` (already applied to production, so keep this name)
-- `launch`: `20261214120000_startup_import.sql`
+`checkpoint_setup` is not on staging yet. Apply it there after the merge.
 
-Rename `startup_import` to a later timestamp. It has to sort after every migration on `main`. Git does not report this clash; the Supabase migration tool fails on it.
+Production's migration history does not match the repository file names. Every migration on production was applied through the Supabase dashboard tools, which recorded its own timestamp (for example `checkpoint_setup` is recorded as `20261214201105`). Do not run `supabase db push` against production: it would try to run every migration again. Apply new migrations to production one by one, or first line the history up with `supabase migration repair`.
 
 ## 4. Use the checkpoint helpers on your new pages
 
@@ -76,7 +75,7 @@ All of your tests and all of the tests from `main` must pass together.
 
 ## 6. Migrations: staging first, then production
 
-Apply the migrations from `launch` (with the renamed file) to the staging project and test there. Production already has `checkpoint_setup`; apply only the migrations it does not have.
+Apply the migrations from `launch` (with the renamed file) to the staging project and test there. Production already has `checkpoint_setup`; apply only the migrations it does not have (see section 3 on why not to use `supabase db push` there).
 
 Check that both these still work together on staging:
 
@@ -85,7 +84,7 @@ Check that both these still work together on staging:
 
 ## 7. Pull request into `main`
 
-Open a pull request from `launch` into `main` for review. Don't push directly to `main`.
+Keep working on `launch`. When it is ready, open a pull request from `launch` into `main`. Merstra reviews and merges it. Don't push directly to `main`.
 
 ## Before the merged site goes live
 
@@ -96,4 +95,4 @@ Open a pull request from `launch` into `main` for review. Don't push directly to
 
 ## Still open (not part of this merge)
 
-- `docs/unbroken-stage-spec.md` is not built. Merstra still has to decide whether written answers count as proof for Stages 2 and 3.
+- `docs/unbroken-stage-spec.md` is being built on `launch`. Merstra has not yet decided whether written answers count as proof for Stages 2 and 3; build the spec default (they do not) until told otherwise.
