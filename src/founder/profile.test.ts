@@ -9,6 +9,7 @@ const enrollment = (checkpoints: Checkpoint[], open: Checkpoint["type"][]): Enro
   tenant_id: "t",
   program_id: "p",
   startupName: "A",
+  setup: "full",
   checkpoints,
   windows: Object.fromEntries(open.map((t) => [t, { is_open: true, due_date: null }])),
 });

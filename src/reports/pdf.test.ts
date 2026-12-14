@@ -22,7 +22,7 @@ const cp: Checkpoint = { id: "cp-benchmark", type: "benchmark", status: "submitt
 const result = (name: string): StartupResult => ({
   ...computeEnrollment({ checkpoints: [cp], data: { "cp-benchmark": { responses: [], evidence: [] } }, scores: [], overrides: [] }),
   enrollmentId: `e-${name}`, startupId: `s-${name}`, name, sector: null, programId: "p", programName: "Rehearsal cohort (placeholder)",
-  tenantId: "t", tenantName: "Rehearsal incubator (placeholder)", enrollmentStatus: "active",
+  tenantId: "t", tenantName: "Rehearsal incubator (placeholder)", enrollmentStatus: "active", checkpointSetup: "full",
 });
 /** No answers and no evidence: every list in the profile is empty or generated. Plan data missing (null). */
 const bare = (name = "Bare venture"): StartupProfile => startupProfile(result(name), "benchmark", null);
