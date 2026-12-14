@@ -53,33 +53,6 @@ export function ring(r: number, cx: number, cy: number, unit: number): [number, 
   return SPOKES.map((_, i) => along(i, r, cx, cy, unit));
 }
 
-export interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-/** True when the box keeps at least `clearance` away from every point (each drawn as a dot). */
-export function clearOfPoints(box: Box, points: readonly [number, number][], clearance: number): boolean {
-  return points.every(([px, py]) => {
-    const dx = Math.max(box.x - px, 0, px - (box.x + box.w));
-    const dy = Math.max(box.y - py, 0, py - (box.y + box.h));
-    return Math.hypot(dx, dy) >= clearance;
-  });
-}
-
-/**
- * Where to put a stage number beside the Customer spoke: the left side by default, the right side
- * when a point is in the way on the left, or nowhere when both sides are taken. The ring itself
- * still marks the stage.
- */
-export function numberSide(left: Box, right: Box, points: readonly [number, number][], clearance: number): "left" | "right" | null {
-  if (clearOfPoints(left, points, clearance)) return "left";
-  if (clearOfPoints(right, points, clearance)) return "right";
-  return null;
-}
-
 /**
  * The final stages in spoke order, or null when the chart must not be drawn: a dimension is
  * missing, or its stage is not a whole number from 1 to 9.

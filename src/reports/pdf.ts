@@ -3,7 +3,7 @@ import interRegularUrl from "@/assets/pdf-fonts/Inter-Regular.ttf?url";
 import interSemiBoldUrl from "@/assets/pdf-fonts/Inter-SemiBold.ttf?url";
 import interTightUrl from "@/assets/pdf-fonts/InterTight-Medium.ttf?url";
 import type { CohortSummary, StartupProfile } from "./content";
-import { chartStages, numberSide, point, polygon, ring, SPOKES } from "./hexagon";
+import { chartStages, polygon, ring, SPOKES } from "./hexagon";
 
 /**
  * Lays out the Venture Progression Profile and the cohort summary as PDFs, in the browser.
@@ -201,14 +201,15 @@ const HEX = {
   edge: "#9a9a9a",
   spoke: "#cfcfcf",
 };
-/** Gap after the text above, and the eyebrow over the chart. */
+/** Gap after the bottleneck note above the chart. */
 const HEX_GAP = 4;
-const HEX_HEAD = 7;
 /** Room above the top corner for the Customer label. */
 const HEX_TOP = 11;
 /** From the bottom corner to the legend baseline (clears the Moat label), then the footnote. */
 const HEX_LEGEND = 15;
-const HEX_FOOT = 8.5;
+const HEX_FOOT = 7;
+/** The footnote may use this much of the margin above the footer rule (it stays 6 mm clear of it). */
+const HEX_SPILL = 3;
 const HEX_LABEL_GAP = 4;
 
 /**
@@ -262,7 +263,7 @@ function hexMaxRadius(l: Layout, names: string[]): number {
 }
 
 /** Total height the chart block takes at radius r. */
-const hexHeight = (r: number) => HEX_HEAD + HEX_TOP + 2 * r + HEX_LEGEND + HEX_FOOT;
+const hexHeight = (r: number) => HEX_TOP + 2 * r + HEX_LEGEND + HEX_FOOT;
 
 /**
  * Draws the chart at l.y with outer radius r (one ninth of r per stage) and moves l.y below it.
@@ -270,8 +271,6 @@ const hexHeight = (r: number) => HEX_HEAD + HEX_TOP + 2 * r + HEX_LEGEND + HEX_F
  */
 function drawHexagon(l: Layout, r: number, labels: { name: string; stage: number }[], shapes: HexShape[], opacity: (o: number) => void) {
   const doc = l.doc;
-  l.eyebrow("Profile shape");
-  l.y += HEX_HEAD - 5;
   const unit = r / 9;
   const cx = l.left + l.width / 2;
   const top = l.y + HEX_TOP;
@@ -294,18 +293,8 @@ function drawHexagon(l: Layout, r: number, labels: { name: string; stage: number
 
   for (const shape of shapes) drawShape(doc, opacity, shape, cx, cy, unit);
 
-  // Stage numbers along the Customer spoke, to its left; to its right where a point is in the way
-  // on the left; left out where both sides are taken (the ring still marks the stage).
-  const dots = shapes.flatMap((sh) => polygon(sh.stages, cx, cy, unit));
-  l.font("Inter", "normal", 7.5, C.muted);
-  for (let s = 1; s <= 9; s++) {
-    const [x, y] = point(0, s, cx, cy, unit);
-    const w = doc.getTextWidth(String(s));
-    const off = 2.8, h = 2.7, baseline = y + 0.95;
-    const side = numberSide({ x: x - off - w, y: baseline - 1.95, w, h }, { x: x + off, y: baseline - 1.95, w, h }, dots, 1.7 + 0.4);
-    if (side === "left") doc.text(String(s), x - off, baseline, { align: "right" });
-    else if (side === "right") doc.text(String(s), x + off, baseline);
-  }
+  // No stage numbers on the chart: they crowded the centre and collided with points. Each corner
+  // label carries its stage.
 
   // Dimension names with "Stage n", just outside each corner.
   ring(9, cx, cy, unit).forEach(([x, y], i) => {
@@ -316,8 +305,8 @@ function drawHexagon(l: Layout, r: number, labels: { name: string; stage: number
       l.font("Inter", "normal", 8.5, C.muted);
       doc.text(`Stage ${stage}`, lx, stageY, { align });
     };
-    if (i === 0) write(y - 8, y - 4, x, "center");
-    else if (i === 3) write(y + 5.5, y + 9.5, x, "center");
+    if (i === 0) write(y - 9, y - 5, x, "center");
+    else if (i === 3) write(y + 6, y + 10, x, "center");
     else if (x > cx) write(y - 0.6, y + 3.4, x + HEX_LABEL_GAP, "left");
     else write(y - 0.6, y + 3.4, x - HEX_LABEL_GAP, "right");
   });
@@ -337,9 +326,9 @@ function drawHexagon(l: Layout, r: number, labels: { name: string; stage: number
     doc.text(text, x + 5, l.y);
     x += widths[i]! + gap;
   });
-  l.y += 5.5;
+  l.y += 5;
   doc.text("Shape shows balance; area is not a score.", cx, l.y, { align: "center" });
-  l.y += HEX_FOOT - 5.5;
+  l.y += HEX_FOOT - 5;
 }
 
 /**
@@ -353,14 +342,14 @@ function placeHexagon(l: Layout, p: StartupProfile, opacity: (o: number) => void
   const names = SPOKES.map((code) => p.dimensions.find((d) => d.code === code)!.name);
   const labels = names.map((name, i) => ({ name, stage: stages[i]! }));
   const widest = hexMaxRadius(l, names);
-  const MIN = 30, PREFERRED = 42, OWN_PAGE = 52;
+  const MIN = 30, PREFERRED = 46, OWN_PAGE = 56;
   try {
     l.y += HEX_GAP;
-    const room = (l.bottom - l.y - hexHeight(0)) / 2;
+    const room = (l.bottom + HEX_SPILL - l.y - hexHeight(0)) / 2;
     let r = Math.min(PREFERRED, room, widest);
     if (r < MIN) {
       l.page();
-      r = Math.min(OWN_PAGE, (l.bottom - l.y - hexHeight(0)) / 2, widest);
+      r = Math.min(OWN_PAGE, (l.bottom + HEX_SPILL - l.y - hexHeight(0)) / 2, widest);
     }
     drawHexagon(l, r, labels, [{ stages, style: "filled" }], opacity);
   } catch {

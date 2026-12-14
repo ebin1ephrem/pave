@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DIMENSIONS } from "../../framework/schema";
-import { chartStages, numberSide, point, polygon, ring, SPOKES, spokeAngle } from "./hexagon";
+import { chartStages, point, polygon, ring, SPOKES, spokeAngle } from "./hexagon";
 
 const close = (a: [number, number], b: [number, number]) => {
   expect(a[0]).toBeCloseTo(b[0], 9);
@@ -73,22 +73,5 @@ describe("spokeAngle and chartStages", () => {
     expect(chartStages(ok.map((d, i) => (i === 2 ? { ...d, stage: 0 } : d)))).toBeNull();
     expect(chartStages(ok.map((d, i) => (i === 2 ? { ...d, stage: 10 } : d)))).toBeNull();
     expect(chartStages(ok.map((d, i) => (i === 2 ? { ...d, stage: 4.5 } : d)))).toBeNull();
-  });
-});
-
-describe("stage numbers stay clear of points", () => {
-  const box = (x: number) => ({ x, y: -1, w: 1, h: 2 });
-  it("keeps the left side when nothing is in the way", () => {
-    expect(numberSide(box(-3), box(2), [[0, 0]], 2)).toBe("left");
-  });
-  it("moves right when a point sits on the left, and drops the number when both sides are taken", () => {
-    expect(numberSide(box(-3), box(2), [[-3, 0]], 2)).toBe("right");
-    expect(numberSide(box(-3), box(2), [[-3, 0], [2.5, 0]], 2)).toBeNull();
-  });
-  it("Capital at Stage 1 would sit on the left-hand '1', so the '1' moves right", () => {
-    const unit = 3.6;
-    const dots = polygon([1, 3, 3, 3, 3, 1], 0, 0, unit);
-    const [, y] = point(0, 1, 0, 0, unit);
-    expect(numberSide({ x: -2.8 - 1.2, y: y - 1, w: 1.2, h: 2.7 }, { x: 2.8, y: y - 1, w: 1.2, h: 2.7 }, dots, 2.1)).toBe("right");
   });
 });
