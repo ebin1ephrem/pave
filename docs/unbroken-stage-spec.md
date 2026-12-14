@@ -33,9 +33,34 @@ Per `CLAUDE.md`, write the tests in section 6 before changing any code.
    /** Highest stage reached with no gap below it. */
    unbrokenStage: number;
    ```
-3. **Critical: the gap must not trigger the checkpoint hold.** Today, `confidence === "LOW"` at Midline or Endline holds the dimension at the previous checkpoint's stage (`held = "low_confidence"`, about line 283). If the gap sets `confidence` before that check, a startup that really proved a higher stage gets frozen, which contradicts "not capped".
-   - Keep the existing confidence calculation and anchor logic **unchanged**. They decide the stage.
-   - Only **after** the anchor block, if `unprovenBelow.length > 0` and the final stage is above `unbrokenStage`, set `confidence = "LOW"` and append the note.
+3. **Critical: the gap must not trigger the checkpoint hold.** Today, `confidence === "LOW"` at Midline or Endline holds the dimension at the previous checkpoint's stage (`held = "low_confidence"`, about line 283). If the gap feeds into that check, a startup that really proved a higher stage gets frozen, which contradicts "not capped". Fix this with **two separate confidence values**. Don't rely on the order of the lines: a later edit that moves them would bring the freeze back without anyone noticing.
+
+   Today one variable does both jobs:
+   ```ts
+   let confidence: Confidence =
+     mode === "strong" ? "HIGH" : mode === "pending" || mode === "weak" ? "MEDIUM" : "LOW";
+   if (contradictions.length > 0) confidence = "LOW";
+   ...
+   } else if (confidence === "LOW") {        // the hold rule reads it
+     stage = anchor.stage;
+     held = "low_confidence";
+   ```
+
+   Change it to:
+   ```ts
+   // Confidence in the proof behind the awarded stage. Only this drives the checkpoint hold.
+   let proofConfidence: Confidence =
+     mode === "strong" ? "HIGH" : mode === "pending" || mode === "weak" ? "MEDIUM" : "LOW";
+   if (contradictions.length > 0) proofConfidence = "LOW";
+
+   // ... anchor block unchanged, except it reads `proofConfidence === "LOW"` instead of `confidence === "LOW"` ...
+
+   // Gaps below the awarded stage lower the confidence shown to people. They never hold or cap the stage.
+   const confidence: Confidence =
+     unprovenBelow.length > 0 && stage > unbrokenStage ? "LOW" : proofConfidence;
+   ```
+   - Return `confidence` in `DimensionScore` as today. Badges, the PDF and the gap list need no change.
+   - The hold rule (`held = "low_confidence"`) may only ever read `proofConfidence`. Add a code comment saying so.
    - Don't lower the stage. The engine never caps.
 4. Add the note to the end of the rationale, in plain words:
    - One stage: `Stage 3 has no proof of its own.`
@@ -76,7 +101,8 @@ LOW used to mean only "the stage rests on a written answer". It now also means "
 2. Proof for every stage from 2 to 5: the stage is 5, confidence unchanged (HIGH if all accepted), `unprovenBelow = []`, `unbrokenStage = 5`.
 3. Only Stage 3 is missing: `unprovenBelow = [3]`, `unbrokenStage = 2`.
 4. Rejected proof at Stage 4 counts as unproven. Weak or pending proof counts as proven.
-5. **Hold regression:** Benchmark is at Stage 3 with no gaps. Midline proves Stage 5 with Stage 4 unproven. The result must be Stage 5 (not held at 3), confidence LOW, and `held` null.
+5. **Hold regression:** Benchmark is at Stage 3 with no gaps. Midline has accepted proof passing Stage 5 and no proof for Stage 4. The result must be Stage 5 (not held at 3), confidence LOW, `held` null, and the note saying Stage 4 has no proof of its own.
+5b. **The hold still works:** Benchmark is at Stage 3. At Midline, Stage 4 rests on a written answer only, so the proof confidence is LOW. The result must be held at Stage 3 with `held = "low_confidence"`, exactly as today. This shows the fix didn't switch the hold off.
 6. A narrative-only Stage 3 (no proof anywhere) behaves as it does today: Stage 3, LOW, held logic unchanged, and no gap note duplicating the "written answer only" text.
 7. An override to `unbrokenStage` with a 50-character justification applies, and the system score row is unchanged.
 8. `findGaps` / `computeEnrollment` returns one `unproven_below` gap for the dimension in test 1.
