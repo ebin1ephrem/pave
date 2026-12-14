@@ -10,6 +10,7 @@ Code: `src/scoring/engine.ts` (pure TypeScript, no I/O). Tests: `src/scoring/eng
 4. Starting at the highest stage claimed, walk down to the first stage whose test is passed. A stage test is passed when every proof group listed for it in `framework/vpaf.v1.json` has at least one item attached.
 5. If the proof for that stage was reviewed as weak, award one stage lower.
 6. Apply the checkpoint rules: anchor, ratchet, silence, low confidence.
+7. If the awarded stage passed its own proof test, list the stages below it that have no proof of their own (rule 12).
 
 ## Rules
 
@@ -20,12 +21,13 @@ Code: `src/scoring/engine.ts` (pure TypeScript, no I/O). Tests: `src/scoring/eng
 | 3 | A claim with no proof is not counted; a missing upload does not void a written answer for lower stages | With no proof, a real written answer can carry Stage 2 or 3 at LOW confidence. Nothing above Stage 3 counts without proof |
 | 4 | Contradictory answers are not counted | Both answers are dropped and confidence becomes LOW |
 | 5 | Where two stages are arguable, take the lower | A partly proven stage fails its test, so the walk continues down |
-| 6 | Confidence with rationale and evidence lists | HIGH: accepted proof. MEDIUM: proof attached but unreviewed or weak. LOW: written answer only, nothing proven, or a contradiction |
+| 6 | Confidence with rationale and evidence lists | HIGH: accepted proof. MEDIUM: proof attached but unreviewed or weak. LOW: written answer only, nothing proven, a contradiction, or stages below the awarded one with no proof of their own (rule 12). The engine keeps two values: `proofConfidence` (the awarded stage's own proof and contradictions) and the confidence shown, which rule 12 can lower to LOW |
 | 7 | Anchor | The previous checkpoint's stage and proof are loaded first; its proof still counts |
 | 8 | Ratchet | A stage drops below its anchor only with an explicit decline: loss, pivot or disclosed over-scoring, with a written explanation |
 | 9 | Silence | A dimension with no answers holds at its anchor; with no anchor it is Stage 1 |
-| 10 | LOW confidence equals the anchor | Applied whenever an anchor exists |
+| 10 | Low confidence in the proof holds the previous stage | Whenever an anchor exists and `proofConfidence` is LOW (written answer only, nothing proven, or a contradiction), the stage is held at the anchor. Low confidence caused only by gaps below a proven stage (rule 12) never holds or caps the stage |
 | 11 | Reported delta is Benchmark to Endline | `reportedDelta` ignores Midline |
+| 12 | Unproven lower stages (source notes rule 9) | A stage proven on its own is not capped by unproven stages below it. Stages 2 to S - 1 whose own test is not met (accepted, pending or weak proof; rejected proof and written answers do not count) are listed in `unprovenBelow`, `unbrokenStage` is the highest stage with no gap below it, the shown confidence becomes LOW and the rationale names the stages. Checked only when the awarded stage passed its own proof test (not for a written-answer or floor result); with weak proof, against the scored stage. A stage held at its anchor is checked at the held stage, with carried proof, if that stage passes its own test. A manager may lower the stage to the unbroken stage with the usual override |
 
 Placeholder text ("NA", "tbd", "-", repeated characters, bracketed template text) is treated as no narrative.
 
@@ -39,7 +41,8 @@ These are choices the source notes leave open. Each is covered by a test, so cha
 |---|---|
 | Unreviewed proof counts at full stage with MEDIUM confidence | Treat unreviewed proof as weak (one stage lower) until a manager accepts it |
 | "Lower stages" in rule 3 means the Explore band, Stages 1 to 3 | A different cut-off |
-| "Stages cannot be skipped" is enforced on the awarded stage only: its own test must be proven | Require proof for every stage below it as well, which is far stricter |
+| Unproven lower stages lower confidence and are listed, but never cap the stage; the manager's override lowers it if needed (framework v1.1) | Cap the stage at the highest unbroken stage automatically |
+| Only proof covers a lower stage for rule 12; a written answer that carries Stage 2 or 3 under rule 3 does not | Let a real written answer cover Stages 2 and 3 here too |
 | A stage test looks at proof by type anywhere in the dimension, not only on the question that raised the claim | Tie proof to the exact question |
 | Marking earlier proof as lost removes that proof but does not lower the stage by itself; lowering needs an explicit decline | Let lost proof lower the stage directly |
 | The nine contradiction rules in `contradictions.ts` | Add, remove or reword rules |
