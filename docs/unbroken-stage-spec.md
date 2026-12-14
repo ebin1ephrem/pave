@@ -7,17 +7,19 @@
 
 ## Definitions
 
-- **Proven stage:** a stage from 2 to 9 whose stage test is met by proof that is accepted, pending review or weak. Rejected proof doesn't count. A written answer alone doesn't count. Stage 1 needs no proof and is always proven.
+- **Proven stage:** a stage from 2 to 9 whose stage test is met by proof that is accepted, pending review or weak. Rejected proof doesn't count. Stage 1 needs no proof and is always proven.
+  - **Stages 2 and 3 only:** a real written answer that meets the stage test also makes the stage proven. "Real" means the answer already counts under rules 5 and 6 (not blank, placeholder or template text, and not contradicted). From Stage 4 up, a written answer alone never makes a stage proven.
+  - A stage that is proven only by a written answer does not raise confidence. Confidence still comes from the proof for the awarded stage, as today.
 - **Unproven lower stages:** for awarded stage `S`, every stage from 2 to `S − 1` that is not proven.
 - **Unbroken stage:** the highest stage `U` such that every stage from 2 to `U` is proven. If Stage 2 is unproven, `U` is 1.
 
-> Decision to confirm with Merstra before building: should Stages 2 to 3 count as covered by a real written answer, as rule 3 already allows for scoring? This spec says **no**: only proof counts, so the gap list is complete. If Merstra says yes, change the "Proven stage" definition and the tests in section 6.
+> Decided by Merstra on 14 December 2026: a real written answer covers Stages 2 and 3. Reason: with proof-only, 24 of 39 rehearsal startups showed LOW on at least one dimension, mostly Product and Team, which would make LOW too common to mean anything. Early Explore work rarely leaves attachable proof; from Stage 4 up it does, so proof stays required there.
 
 ## 1. Framework text (do this first)
 
 The written rule currently says the opposite of the decision. In `framework/source-notes.md`, replace rule 9 with:
 
-> 9. Proof at a stage is accepted even when lower stages lack their own proof. The gap sets confidence to LOW and the unproven stages are listed. A manager may lower the stage to the highest unbroken stage with a written justification.
+> 9. Proof at a stage is accepted even when lower stages lack their own proof. The gap sets confidence to LOW and the unproven stages are listed. A manager may lower the stage to the highest unbroken stage with a written justification. For Stages 2 and 3, a real written answer that meets the stage test counts as covering the stage; from Stage 4 up, only proof does.
 
 In `docs/scoring.md`, update the row about "Stages cannot be skipped" in the open-choices table to describe the new behaviour. Bump the framework version in `framework/vpaf.v1.json` (minor version) so stored scores record which rule they were made under.
 
@@ -103,13 +105,17 @@ LOW used to mean only "the stage rests on a written answer". It now also means "
 4. Rejected proof at Stage 4 counts as unproven. Weak or pending proof counts as proven.
 5. **Hold regression:** Benchmark is at Stage 3 with no gaps. Midline has accepted proof passing Stage 5 and no proof for Stage 4. The result must be Stage 5 (not held at 3), confidence LOW, `held` null, and the note saying Stage 4 has no proof of its own.
 5b. **The hold still works:** Benchmark is at Stage 3. At Midline, Stage 4 rests on a written answer only, so the proof confidence is LOW. The result must be held at Stage 3 with `held = "low_confidence"`, exactly as today. This shows the fix didn't switch the hold off.
+3b. **Written answers cover Stages 2 and 3:** proof passes Stage 5; Stages 2 and 3 have real written answers only; Stage 4 has nothing. `unprovenBelow = [4]`, `unbrokenStage = 3`, confidence LOW, and the note names Stage 4 only.
+3c. **Not from Stage 4 up:** proof passes Stage 5; Stages 2 and 3 have real written answers; Stage 4 has a written answer only. `unprovenBelow = [4]`, `unbrokenStage = 3`.
+3d. **Placeholder text doesn't cover:** proof passes Stage 5; Stage 2 has placeholder text only; Stages 3 and 4 have proof. `unprovenBelow = [2]`, `unbrokenStage = 1`.
+3e. **No confidence gain:** proof passes Stage 5 and is weak; Stages 2 and 3 have written answers, Stage 4 has proof. Confidence is MEDIUM (from the weak proof), not raised, and `unprovenBelow = []`.
 6. A narrative-only Stage 3 (no proof anywhere) behaves as it does today: Stage 3, LOW, held logic unchanged, and no gap note duplicating the "written answer only" text.
 7. An override to `unbrokenStage` with a 50-character justification applies, and the system score row is unchanged.
 8. `findGaps` / `computeEnrollment` returns one `unproven_below` gap for the dimension in test 1.
 
 ## 7. Data and rollout
 
-- New score rows will be written for dimensions whose confidence changes, because `record_scores` saves a row whenever the result differs. **An override that pointed at the old score row will then show as outdated and stop applying.** There's no real customer data yet, so this costs nothing now. After launch, any rule change like this needs a note to managers.
+- New score rows will be written for dimensions whose confidence changes, because `record_scores` saves a row whenever the result differs. **An override that pointed at the old score row will then show as outdated and stop applying.** Checked on production on 14 December 2026: 1 sample tenant, 18 scores (all framework version 1, sample data) and 0 overrides, so this costs nothing now. After launch, any rule change like this needs a note to managers.
 - No database migration is needed. The new fields live in the computed result and the rationale text.
 
 ## 8. Acceptance checks
