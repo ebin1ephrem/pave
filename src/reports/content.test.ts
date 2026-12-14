@@ -12,7 +12,12 @@ const ev = (checkpoint: string, question_id: string, evidence_type: string, dime
 });
 const bench: CheckpointData = {
   responses: [{ question_id: "prd.testing_done", option_id: "measured", narrative: null, carry_status: null }],
-  evidence: [ev("cp-benchmark", "prd.testing_done", "test_report", "PRD")],
+  // Product Stage 4 on a test report, with Stages 2 and 3 proven too, so no stage below it is unproven.
+  evidence: [
+    ev("cp-benchmark", "prd.build_plan", "design_document", "PRD"),
+    ev("cp-benchmark", "prd.what_exists", "demo_media", "PRD"),
+    ev("cp-benchmark", "prd.testing_done", "test_report", "PRD"),
+  ],
 };
 const wrap = (computed: ReturnType<typeof computeEnrollment>, name = "Alpha"): StartupResult => ({
   ...computed, enrollmentId: `e-${name}`, startupId: `s-${name}`, name, sector: null, programId: "p", programName: "Cohort 1",
