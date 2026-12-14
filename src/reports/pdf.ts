@@ -3,6 +3,7 @@ import interRegularUrl from "@/assets/pdf-fonts/Inter-Regular.ttf?url";
 import interSemiBoldUrl from "@/assets/pdf-fonts/Inter-SemiBold.ttf?url";
 import interTightUrl from "@/assets/pdf-fonts/InterTight-Medium.ttf?url";
 import type { CohortSummary, StartupProfile } from "./content";
+import { chartStages, numberSide, point, polygon, ring, SPOKES } from "./hexagon";
 
 /**
  * Lays out the Venture Progression Profile and the cohort summary as PDFs, in the browser.
@@ -190,6 +191,186 @@ function drawLogo(doc: JsPDF, logo: NonNullable<Meta["logo"]>, x: number, y: num
   }
 }
 
+// Hexagon chart (docs/hexagon-chart-spec.md) ----------------------------------------------------
+
+const HEX = {
+  explore: "#ececec",
+  validate: "#f6f7f4",
+  scale: "#f4fbe8",
+  grid: "#dedede",
+  edge: "#9a9a9a",
+  spoke: "#cfcfcf",
+};
+/** Gap after the text above, and the eyebrow over the chart. */
+const HEX_GAP = 4;
+const HEX_HEAD = 7;
+/** Room above the top corner for the Customer label. */
+const HEX_TOP = 11;
+/** From the bottom corner to the legend baseline (clears the Moat label), then the footnote. */
+const HEX_LEGEND = 15;
+const HEX_FOOT = 8.5;
+const HEX_LABEL_GAP = 4;
+
+/**
+ * A shape on the chart. Phase 1 draws only the filled shape for the report's checkpoint. A later
+ * Benchmark-versus-Endline view adds { style: "dashed" } for the Benchmark: outline only, no fill,
+ * drawn under the filled Endline shape.
+ */
+interface HexShape {
+  stages: number[];
+  style: "filled";
+}
+
+type Pt = [number, number];
+
+/** A closed polygon through the points, as one jsPDF path. */
+function path(doc: JsPDF, pts: Pt[], style: "F" | "S" | "FD") {
+  const [x0, y0] = pts[0]!;
+  const deltas = pts.slice(1).map(([x, y], i) => [x - pts[i]![0], y - pts[i]![1]]);
+  doc.lines(deltas, x0, y0, [1, 1], style, true);
+}
+
+function drawShape(doc: JsPDF, opacity: (o: number) => void, shape: HexShape, cx: number, cy: number, unit: number) {
+  const pts = polygon(shape.stages, cx, cy, unit);
+  switch (shape.style) {
+    case "filled": {
+      doc.setFillColor(C.accent);
+      opacity(0.55);
+      path(doc, pts, "F");
+      opacity(1);
+      doc.setDrawColor(C.ink);
+      doc.setLineWidth(0.5);
+      doc.setLineJoin("round");
+      path(doc, pts, "S");
+      doc.setLineJoin("miter");
+      for (const [x, y] of pts) {
+        doc.setFillColor(C.white);
+        doc.circle(x, y, 1.7, "F");
+        doc.setFillColor(C.ink);
+        doc.circle(x, y, 1.2, "F");
+      }
+      break;
+    }
+  }
+}
+
+/** Largest radius at which the side labels still fit inside the page margins. */
+function hexMaxRadius(l: Layout, names: string[]): number {
+  l.font("Inter", "bold", 9.5);
+  const widest = Math.max(...names.map((n) => l.doc.getTextWidth(safe(n))));
+  return (l.width / 2 - HEX_LABEL_GAP - widest - 1) / (Math.sqrt(3) / 2);
+}
+
+/** Total height the chart block takes at radius r. */
+const hexHeight = (r: number) => HEX_HEAD + HEX_TOP + 2 * r + HEX_LEGEND + HEX_FOOT;
+
+/**
+ * Draws the chart at l.y with outer radius r (one ninth of r per stage) and moves l.y below it.
+ * Labels are the dimension names with their final stage; shapes are drawn in the order given.
+ */
+function drawHexagon(l: Layout, r: number, labels: { name: string; stage: number }[], shapes: HexShape[], opacity: (o: number) => void) {
+  const doc = l.doc;
+  l.eyebrow("Profile shape");
+  l.y += HEX_HEAD - 5;
+  const unit = r / 9;
+  const cx = l.left + l.width / 2;
+  const top = l.y + HEX_TOP;
+  const cy = top + r;
+
+  // Band fills, outermost first, then gridlines and spokes.
+  ([[9, HEX.scale], [6, HEX.validate], [3, HEX.explore]] as const).forEach(([radius, fill]) => {
+    doc.setFillColor(fill);
+    path(doc, ring(radius, cx, cy, unit), "F");
+  });
+  for (let s = 1; s <= 9; s++) {
+    const edge = s % 3 === 0;
+    doc.setDrawColor(edge ? HEX.edge : HEX.grid);
+    doc.setLineWidth(edge ? 0.35 : 0.2);
+    path(doc, ring(s, cx, cy, unit), "S");
+  }
+  doc.setDrawColor(HEX.spoke);
+  doc.setLineWidth(0.25);
+  for (const [x, y] of ring(9, cx, cy, unit)) doc.line(cx, cy, x, y);
+
+  for (const shape of shapes) drawShape(doc, opacity, shape, cx, cy, unit);
+
+  // Stage numbers along the Customer spoke, to its left; to its right where a point is in the way
+  // on the left; left out where both sides are taken (the ring still marks the stage).
+  const dots = shapes.flatMap((sh) => polygon(sh.stages, cx, cy, unit));
+  l.font("Inter", "normal", 7.5, C.muted);
+  for (let s = 1; s <= 9; s++) {
+    const [x, y] = point(0, s, cx, cy, unit);
+    const w = doc.getTextWidth(String(s));
+    const off = 2.8, h = 2.7, baseline = y + 0.95;
+    const side = numberSide({ x: x - off - w, y: baseline - 1.95, w, h }, { x: x + off, y: baseline - 1.95, w, h }, dots, 1.7 + 0.4);
+    if (side === "left") doc.text(String(s), x - off, baseline, { align: "right" });
+    else if (side === "right") doc.text(String(s), x + off, baseline);
+  }
+
+  // Dimension names with "Stage n", just outside each corner.
+  ring(9, cx, cy, unit).forEach(([x, y], i) => {
+    const { name, stage } = labels[i]!;
+    const write = (nameY: number, stageY: number, lx: number, align: "left" | "center" | "right") => {
+      l.font("Inter", "bold", 9.5);
+      doc.text(safe(name), lx, nameY, { align });
+      l.font("Inter", "normal", 8.5, C.muted);
+      doc.text(`Stage ${stage}`, lx, stageY, { align });
+    };
+    if (i === 0) write(y - 8, y - 4, x, "center");
+    else if (i === 3) write(y + 5.5, y + 9.5, x, "center");
+    else if (x > cx) write(y - 0.6, y + 3.4, x + HEX_LABEL_GAP, "left");
+    else write(y - 0.6, y + 3.4, x - HEX_LABEL_GAP, "right");
+  });
+  l.y = cy + r + HEX_LEGEND;
+
+  // Legend and footnote, centred under the chart.
+  const items = [["Explore · Stages 1–3", HEX.explore], ["Validate · Stages 4–6", HEX.validate], ["Scale · Stages 7–9", HEX.scale]] as const;
+  l.font("Inter", "normal", 8, C.muted);
+  const widths = items.map(([t]) => 5 + doc.getTextWidth(t));
+  const gap = 8;
+  let x = cx - (widths.reduce((a, b) => a + b, 0) + gap * (items.length - 1)) / 2;
+  items.forEach(([text, fill], i) => {
+    doc.setFillColor(fill);
+    doc.setDrawColor(HEX.edge);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(x, l.y - 2.6, 3.2, 3.2, 0.6, 0.6, "FD");
+    doc.text(text, x + 5, l.y);
+    x += widths[i]! + gap;
+  });
+  l.y += 5.5;
+  doc.text("Shape shows balance; area is not a score.", cx, l.y, { align: "center" });
+  l.y += HEX_FOOT - 5.5;
+}
+
+/**
+ * Places the hexagon below the bars on page 2, or on its own page straight after when it does
+ * not fit. Skipped, with nothing drawn, when any final stage is missing or outside 1 to 9. A
+ * drawing failure never stops the report.
+ */
+function placeHexagon(l: Layout, p: StartupProfile, opacity: (o: number) => void) {
+  const stages = chartStages(p.dimensions);
+  if (!stages) return;
+  const names = SPOKES.map((code) => p.dimensions.find((d) => d.code === code)!.name);
+  const labels = names.map((name, i) => ({ name, stage: stages[i]! }));
+  const widest = hexMaxRadius(l, names);
+  const MIN = 30, PREFERRED = 42, OWN_PAGE = 52;
+  try {
+    l.y += HEX_GAP;
+    const room = (l.bottom - l.y - hexHeight(0)) / 2;
+    let r = Math.min(PREFERRED, room, widest);
+    if (r < MIN) {
+      l.page();
+      r = Math.min(OWN_PAGE, (l.bottom - l.y - hexHeight(0)) / 2, widest);
+    }
+    drawHexagon(l, r, labels, [{ stages, style: "filled" }], opacity);
+  } catch {
+    // Leave the chart off rather than fail the report.
+  } finally {
+    opacity(1);
+    l.doc.setLineJoin("miter");
+  }
+}
+
 function brand(l: Layout, x: number, y: number) {
   const d = l.doc;
   d.setFillColor(C.ink);
@@ -230,6 +411,8 @@ function stageBar(l: Layout, x: number, y: number, width: number, stage: number,
 
 export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promise<Blob> {
   const doc = await newDoc("portrait");
+  const { GState } = await import("jspdf");
+  const opacity = (o: number) => doc.setGState(new GState({ opacity: o }));
   const l = new Layout(doc);
   doc.setProperties({ title: `Venture Progression Profile: ${safe(p.startup)}`, subject: `${p.checkpoint} · ${safe(p.program)}`, author: "PAVE by Merstra", creator: "PAVE" });
 
@@ -319,6 +502,7 @@ export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promi
   l.rule();
   l.y += 8;
   l.para(`The bottleneck is ${p.bottleneck}: the lowest dimension at this checkpoint. Confidence reflects the proof behind each stage: high when the proof was accepted on review, medium when it is attached but not yet reviewed or reviewed as weak, low when the stage rests on a written answer alone.`, l.left, undefined, 9.5, C.muted);
+  placeHexagon(l, p, opacity);
 
   // Dimensions --------------------------------------------------------------------------------
   l.page();

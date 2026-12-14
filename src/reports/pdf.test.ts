@@ -91,3 +91,40 @@ describe("cohort size", () => {
     expect(profilesMs).toBeLessThan(120_000);
   }, 180_000);
 });
+
+describe("hexagon chart on page 2", () => {
+  const withStages = (stages: number[]): StartupProfile => {
+    const p = bare();
+    return { ...p, dimensions: p.dimensions.map((d, i) => ({ ...d, stage: stages[i]! })) };
+  };
+  const pages = async (blob: Blob) => (Buffer.from(await blob.arrayBuffer()).toString("latin1").match(/\/Type \/Page\b(?!s)/g) ?? []).length;
+  const text = async (blob: Blob) => Buffer.from(await blob.arrayBuffer()).toString("latin1");
+
+  it("fits below the bars, so low, mixed and high profiles keep 5 pages", async () => {
+    const { renderStartupProfile } = await pdf();
+    for (const stages of [[1, 1, 1, 1, 1, 1], [1, 2, 1, 2, 1, 2], [1, 4, 3, 2, 1, 2], [9, 7, 8, 9, 7, 8]]) {
+      const blob = await renderStartupProfile(withStages(stages), meta());
+      await assertPdf(blob);
+      expect(await pages(blob)).toBe(5);
+    }
+  });
+
+  it("is skipped, without failing the report, when a stage is missing or outside 1 to 9", async () => {
+    const { renderStartupProfile } = await pdf();
+    for (const stages of [[0, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 10], [1, 2, 3.5, 4, 5, 6]]) {
+      const blob = await renderStartupProfile(withStages(stages), meta());
+      await assertPdf(blob);
+      expect(await pages(blob)).toBe(5);
+      expect(await text(blob)).not.toMatch(/\/ca 0\.55/); // no chart drawn
+    }
+    const p = bare();
+    await assertPdf(await renderStartupProfile({ ...p, dimensions: p.dimensions.slice(0, 5) }, meta()));
+  });
+
+  it("uses a soft fill: one extra transparency state, reset afterwards", async () => {
+    const { renderStartupProfile } = await pdf();
+    const body = await text(await renderStartupProfile(withStages([1, 4, 3, 2, 1, 2]), meta()));
+    expect(body).toMatch(/\/ca 0\.55/);
+    expect(body).toMatch(/\/ca 1\b/);
+  });
+});
