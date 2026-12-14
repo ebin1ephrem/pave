@@ -6,6 +6,7 @@ import {
   isPlaceholder,
   reportedDelta,
   scoreCheckpoint,
+  strengthenHint,
   type AnswerInput,
   type EvidenceInput,
   type Submission,
@@ -575,5 +576,13 @@ describe("unproven lower stages (docs/unbroken-stage-spec.md)", () => {
     for (const d of score({ answers: [stage5Answer], evidence: stage5Proof() })) {
       expect(d.rationale).not.toMatch(/\blevels?\b/i);
     }
+  });
+});
+
+describe("strengthenHint (founder wording)", () => {
+  it("names the stages to prove, by number only", () => {
+    expect(strengthenHint(5, [2, 3, 4])).toBe("To strengthen Stage 5, attach proof for Stages 2, 3 and 4.");
+    expect(strengthenHint(5, [3])).toBe("To strengthen Stage 5, attach proof for Stage 3.");
+    expect(strengthenHint(5, [])).toBe("");
   });
 });

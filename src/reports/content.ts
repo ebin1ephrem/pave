@@ -90,7 +90,8 @@ export function dimensionSection(d: DimensionResult, plan: Plan | null): Dimensi
     adjusted: !!d.override,
     rationale,
     reliedOn: [...new Set(relied)],
-    missing: d.system.evidenceMissing,
+    // Proof for the stages above, then what each unproven lower stage still needs (rule 12).
+    missing: [...d.system.evidenceMissing, ...d.system.unprovenNeeds.map((u) => `For Stage ${u.stage}: ${u.needs.join("; ")}`)],
     nextActions: nextActions(d, plan),
   };
 }

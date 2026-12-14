@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { listComments, type Comment } from "@/manager/collab";
 import { latestSubmitted, type StoredOverride } from "@/manager/compute";
 import { loadResults } from "@/manager/results";
-import { bottleneck, type DimensionScore } from "@/scoring/engine";
+import { bottleneck, strengthenHint, type DimensionScore } from "@/scoring/engine";
 import { useCheckpoints } from "@/lib/checkpoints";
 
 /** What the founder sees per dimension: the final stage, and the override behind it if there is one. */
@@ -161,6 +161,8 @@ export default function FounderOverview() {
                   <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
                     <span className="text-ink">{CONFIDENCE_TEXT[s.confidence]}.</span> {s.rationale}
                   </p>
+                  {/* Only beside the system score: an override already settles the stage. */}
+                  {!s.override && s.unprovenBelow.length ? <p className="mt-2 text-[13.5px] text-warn">{strengthenHint(s.stage, s.unprovenBelow)}</p> : null}
                   {s.contradictions.map((c) => (
                     <p key={c} className="mt-2 text-[13px] text-warn">{c}</p>
                   ))}

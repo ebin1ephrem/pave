@@ -84,6 +84,21 @@ describe("startupProfile", () => {
   });
 });
 
+describe("unproven lower stages in the profile", () => {
+  it("keeps the note in Why this stage and lists the missing lower-stage proof under Evidence missing", () => {
+    // Product Stage 4 on a test report alone: Stages 2 and 3 have no proof of their own.
+    const only4: CheckpointData = {
+      responses: [{ question_id: "prd.testing_done", option_id: "measured", narrative: null, carry_status: null }],
+      evidence: [ev("cp-benchmark", "prd.testing_done", "test_report", "PRD")],
+    };
+    const s = wrap(computeEnrollment({ checkpoints: [cp("benchmark")], data: { "cp-benchmark": only4 }, scores: [], overrides: [] }));
+    const prd = startupProfile(s, "benchmark", null).dimensions.find((d) => d.code === "PRD")!;
+    expect(prd).toMatchObject({ stage: 4, confidence: "Low" });
+    expect(prd.rationale).toContain("Stages 2 and 3 have no proof of their own.");
+    expect(prd.missing).toEqual(expect.arrayContaining(["For Stage 2: Design document / schematic", "For Stage 3: Demo, photo, video"]));
+  });
+});
+
 describe("cohortSummary", () => {
   it("lists every startup, averages only submitted ones, and counts bands", () => {
     const a = wrap(computeEnrollment({ checkpoints: [cp("benchmark")], data: { "cp-benchmark": bench }, scores: [], overrides: [] }), "Alpha");

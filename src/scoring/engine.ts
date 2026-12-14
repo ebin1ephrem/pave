@@ -158,6 +158,12 @@ export function unprovenSentence(unprovenBelow: number[]): string {
   return `Stages ${listStages(unprovenBelow)} have no proof of their own.`;
 }
 
+/** For founders: "To strengthen Stage 5, attach proof for Stages 2, 3 and 4." Empty when nothing is unproven. */
+export function strengthenHint(stage: number, unprovenBelow: number[]): string {
+  if (unprovenBelow.length === 0) return "";
+  return `To strengthen Stage ${stage}, attach proof for ${unprovenBelow.length === 1 ? "Stage" : "Stages"} ${listStages(unprovenBelow)}.`;
+}
+
 /** The plain note added to the rationale when stages below the awarded one have no proof of their own. */
 export function unprovenNote(unprovenBelow: number[], unbrokenStage: number): string {
   if (unprovenBelow.length <= 1) return unprovenSentence(unprovenBelow);

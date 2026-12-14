@@ -490,7 +490,7 @@ export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promi
   l.y += 12;
   l.rule();
   l.y += 8;
-  l.para(`The bottleneck is ${p.bottleneck}: the lowest dimension at this checkpoint. Confidence reflects the proof behind each stage: high when the proof was accepted on review, medium when it is attached but not yet reviewed or reviewed as weak, low when the stage rests on a written answer alone.`, l.left, undefined, 9.5, C.muted);
+  l.para(`The bottleneck is ${p.bottleneck}: the lowest dimension at this checkpoint. Confidence reflects the proof behind each stage: high when the proof was accepted on review, medium when it is attached but not yet reviewed or reviewed as weak, low when the stage rests on a written answer alone, or when stages below it have no proof of their own.`, l.left, undefined, 9.5, C.muted);
   placeHexagon(l, p, opacity);
 
   // Dimensions --------------------------------------------------------------------------------
