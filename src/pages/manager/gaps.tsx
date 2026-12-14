@@ -16,13 +16,14 @@ import { downloadCsv } from "@/lib/csv";
 import { useCheckpoints } from "@/lib/checkpoints";
 import { useLoad } from "@/lib/use-load";
 import type { Gap, GapIssue } from "@/manager/compute";
+import { gapRequestNote } from "@/manager/gap-note";
 import { loadResults, requestEvidence, type StartupResult } from "@/manager/results";
 import { DIMENSION_NAME, ISSUE_LABEL, useCanManage } from "@/manager/shared";
 import { describeEmails, recordedDownload } from "@/ops/api";
 import { VPAF } from "@/scoring/framework";
 
 const EVIDENCE_LABEL = new Map(VPAF.evidence_types.map((t) => [t.id, t.label]));
-const ISSUES: GapIssue[] = ["missing", "weak", "rejected"];
+const ISSUES: GapIssue[] = ["missing", "weak", "rejected", "unproven_below"];
 type Row = Gap & { startup: StartupResult };
 
 export default function EvidenceGaps() {
@@ -52,7 +53,7 @@ export default function EvidenceGaps() {
   const exportCsv = () => {
     setExportError(null);
     void recordedDownload("gaps_csv", programId!, () => downloadCsv("pave-evidence-gaps.csv", [
-      ["Startup", "Checkpoint", "Checkpoint status", "Dimension", "Question", "Answer", "Stage claimed", "Issue", "Proof that would count"],
+      ["Startup", "Checkpoint", "Checkpoint status", "Dimension", "Question", "Answer", "Stage claimed", "Issue", "Proof that would count", "Unbroken stage"],
       ...rows.map((g) => [
         g.startup.name,
         cpLabel(g.checkpointType),
@@ -63,6 +64,7 @@ export default function EvidenceGaps() {
         g.claimedStage,
         ISSUE_LABEL[g.issue],
         g.evidenceTypes.map((t) => EVIDENCE_LABEL.get(t) ?? t).join("; "),
+        g.unbrokenStage ?? "",
       ]),
     ])).catch((e: Error) => setExportError(e.message));
   };
@@ -72,7 +74,7 @@ export default function EvidenceGaps() {
       <PageHeader
         eyebrow={program ? `${program.name}${program.tenant ? ` · ${program.tenant}` : ""}` : undefined}
         title="Evidence gaps"
-        description="Every answer above Stage 1 whose proof is missing, only weak, or rejected. Unreviewed proof is not listed as a gap."
+        description="Every answer above Stage 1 whose proof is missing, only weak, or rejected, and every awarded stage with stages below it that have no proof of their own. Unreviewed proof is not listed as a gap."
         actions={all.length ? <Button size="sm" variant="secondary" onClick={exportCsv}><Download className="size-3.5" aria-hidden="true" /> Export CSV</Button> : null}
       />
       <PageBody className="grid gap-5">
@@ -147,7 +149,7 @@ function GapRow({ gap, open, onToggle, canManage }: { gap: Row; open: boolean; o
   const { label: cpLabel } = useCheckpoints();
   const locked = gap.checkpointStatus === "submitted" || gap.checkpointStatus === "reviewed";
   const proof = gap.evidenceTypes.map((t) => EVIDENCE_LABEL.get(t) ?? t);
-  const [note, setNote] = useState(`For “${gap.questionText}” you answered “${gap.answer}”. Please attach one of: ${proof.join(", ")}.`);
+  const [note, setNote] = useState(gapRequestNote(gap, DIMENSION_NAME[gap.dimension], proof));
   const [reopen, setReopen] = useState(locked);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -175,10 +177,18 @@ function GapRow({ gap, open, onToggle, canManage }: { gap: Row; open: boolean; o
         </th>
         <td className="px-3 py-3">{DIMENSION_NAME[gap.dimension]}</td>
         <td className="px-3 py-3">
-          {gap.answer} <span className="text-muted">· Stage {gap.claimedStage}</span>
+          {gap.issue === "unproven_below" ? (
+            <>
+              Stage {gap.claimedStage} awarded <span className="text-muted">· unbroken to Stage {gap.unbrokenStage}</span>
+            </>
+          ) : (
+            <>
+              {gap.answer} <span className="text-muted">· Stage {gap.claimedStage}</span>
+            </>
+          )}
           <span className="block text-[12px] text-muted">{gap.questionText}</span>
         </td>
-        <td className="px-3 py-3"><Badge tone={gap.issue === "weak" ? "warn" : "danger"}>{ISSUE_LABEL[gap.issue]}</Badge></td>
+        <td className="px-3 py-3"><Badge tone={gap.issue === "weak" || gap.issue === "unproven_below" ? "warn" : "danger"}>{ISSUE_LABEL[gap.issue]}</Badge></td>
         <td className="px-4 py-3 text-right">
           {canManage ? <Button size="sm" variant={open ? "ghost" : "secondary"} aria-expanded={open} onClick={onToggle}>{open ? "Close" : "Request evidence"}</Button> : null}
         </td>

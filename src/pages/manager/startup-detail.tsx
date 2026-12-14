@@ -261,6 +261,7 @@ function DimensionCard({
             <p className="eyebrow">System score</p>
             <p className="mt-1.5 text-[14px]">
               <span className="font-medium">Stage {system.stage}</span> · {CONFIDENCE[system.confidence]}
+              {system.unprovenBelow.length ? <span className="text-muted"> · unbroken to Stage {system.unbrokenStage}</span> : null}
               {system.anchorStage !== null ? <span className="text-muted"> · previous checkpoint Stage {system.anchorStage}</span> : null}
             </p>
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">{system.rationale}</p>
@@ -329,12 +330,18 @@ function DimensionCard({
 
           <div>
             <p className="eyebrow">Missing evidence</p>
-            {system.evidenceMissing.length || gaps.length ? (
+            {system.evidenceMissing.length || system.unprovenNeeds.length || gaps.some((g) => g.issue !== "unproven_below") ? (
               <ul className="mt-1.5 grid gap-1.5 text-[13.5px]">
                 {system.evidenceMissing.map((m) => (
                   <li key={m} className="flex gap-2"><span className="mt-[9px] size-1 shrink-0 rounded-full bg-danger" />{m}</li>
                 ))}
-                {gaps.map((g) => (
+                {system.unprovenNeeds.map((u) => (
+                  <li key={`below-${u.stage}`} className="flex gap-2">
+                    <span className="mt-[9px] size-1 shrink-0 rounded-full bg-warn" />
+                    <span>Stage {u.stage} has no proof of its own <span className="text-muted">(needs {u.needs.join("; ")})</span></span>
+                  </li>
+                ))}
+                {gaps.filter((g) => g.issue !== "unproven_below").map((g) => (
                   <li key={g.questionId} className="flex gap-2">
                     <span className="mt-[9px] size-1 shrink-0 rounded-full bg-warn" />
                     <span>{ISSUE_LABEL[g.issue]} for “{g.answer}” <span className="text-muted">({g.questionText})</span></span>
@@ -424,6 +431,16 @@ function OverrideForm({ result, checkpointId, onSaved }: { result: DimensionResu
   return (
     <form onSubmit={onSubmit} className="grid gap-3 rounded-[8px] border border-line p-3.5">
       <p className="text-[13px] text-muted">The system score (Stage {result.system.stage}) is kept. Your override is recorded beside it with your name and the date.</p>
+      {result.system.unprovenBelow.length ? (
+        <p className="text-[13px]">
+          To lower this to the unbroken stage, choose Stage {result.system.unbrokenStage}.{" "}
+          {stage !== String(result.system.unbrokenStage) ? (
+            <button type="button" className="underline underline-offset-2" onClick={() => setStage(String(result.system.unbrokenStage))}>
+              Use Stage {result.system.unbrokenStage}
+            </button>
+          ) : null}
+        </p>
+      ) : null}
       <div>
         <Label htmlFor={`${id}-stage`}>Stage</Label>
         <Select id={`${id}-stage`} className="field-sm w-auto" value={stage} onChange={(e) => setStage(e.target.value)}>
