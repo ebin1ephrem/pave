@@ -218,6 +218,12 @@ export const NAV: Record<Role, NavSection[]> = {
             body: "Anonymised results across tenants appear here once checkpoints have been submitted.",
           },
         },
+        {
+          label: "Audit",
+          href: "/admin/audit",
+          icon: ScrollText,
+          empty: { title: "Nothing recorded yet", body: "Changes, invitations, exports and admin access appear here as they happen." },
+        },
       ],
     },
     {

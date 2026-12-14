@@ -1,6 +1,8 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { SessionProvider } from "@/auth/session";
 import Aggregate from "@/pages/admin/aggregate";
+import AdminAudit from "@/pages/admin/audit";
+import { AdminAccessGate } from "@/components/admin/access-gate";
 import AdminPrograms from "@/pages/admin/programs";
 import AdminTenants from "@/pages/admin/tenants";
 import CustomerManagers from "@/pages/customer/managers";
@@ -67,8 +69,8 @@ export default function App() {
             <Route path="/manager" element={<Cohort />} />
             <Route path="/manager/evidence-gaps" element={<EvidenceGaps />} />
             <Route path="/manager/profiles" element={<Profiles />} />
-            <Route path="/manager/startups/:enrollmentId" element={<StartupDetail />} />
-            <Route path="/manager/startups/:enrollmentId/assessment/:type" element={<FounderForm asManager />} />
+            <Route path="/manager/startups/:enrollmentId" element={<AdminAccessGate><StartupDetail /></AdminAccessGate>} />
+            <Route path="/manager/startups/:enrollmentId/assessment/:type" element={<AdminAccessGate><FounderForm asManager /></AdminAccessGate>} />
           </Route>
           <Route element={<RequireRole roles={["manager", "customer_admin"]} />}>
             <Route path="/manager/startups" element={<ManagerStartups />} />
@@ -82,6 +84,7 @@ export default function App() {
             <Route path="/admin" element={<AdminTenants />} />
             <Route path="/admin/programs" element={<AdminPrograms />} />
             <Route path="/admin/aggregate" element={<Aggregate />} />
+            <Route path="/admin/audit" element={<AdminAudit />} />
           </Route>
           {["/manager/*", "/customer/*", "/admin/*"].map((path) => (
             <Route key={path} path={path} element={<SectionPage />} />
