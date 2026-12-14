@@ -236,16 +236,24 @@ function scoreDimension(
     review: e.review,
     carried: e.carried === true,
   });
+  /**
+   * Rule 3: a real written answer (not blank, placeholder or template text, and not contradicted)
+   * that claims this stage or higher covers Stages 2 and 3. From Stage 4 up, only proof does.
+   * Used both to award a stage without proof and to cover a stage below a proven one (rule 12).
+   */
+  const writtenCovers = (stage: number) => stage >= 2 && stage <= 3 && claims.some((c) => c.stage >= stage && c.narrated);
   const nextStageOf = (stage: number) =>
     stage >= 9 ? null : { stage: stage + 1, needs: checkStage(vpaf, labels, dimension, stage + 1, pool).missing };
   /**
-   * Unproven lower stages: every stage from 2 to `stage - 1` whose own test is not met by the pool
-   * (accepted, pending or weak proof; rejected proof is already out of the pool, and a written
-   * answer never counts here).
+   * Unproven lower stages: every stage from 2 to `stage - 1` that is not proven. A stage is proven
+   * when its own test is met by the pool (accepted, pending or weak proof; rejected proof is already
+   * out of the pool) or, for Stages 2 and 3 only, by a real written answer. Coverage by a written
+   * answer never raises confidence: confidence comes from the proof for the awarded stage.
    */
   const gapsBelow = (stage: number) => {
     const unprovenNeeds: { stage: number; needs: string[] }[] = [];
     for (let s = 2; s < stage; s++) {
+      if (writtenCovers(s)) continue;
       const check = checkStage(vpaf, labels, dimension, s, pool);
       if (!check.met) unprovenNeeds.push({ stage: s, needs: check.missing });
     }
@@ -306,7 +314,7 @@ function scoreDimension(
       break;
     }
     // A written answer alone can carry the Explore band (Stages 2-3), at low confidence.
-    if (s <= 3 && claims.some((c) => c.stage >= s && c.narrated)) {
+    if (writtenCovers(s)) {
       passed = s;
       mode = "narrative";
       break;

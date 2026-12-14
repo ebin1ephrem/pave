@@ -187,8 +187,9 @@ const STAGE_PROOF = new Map(
 
 /**
  * One unproven_below gap per dimension whose awarded system stage has unproven stages below it.
- * The engine decides which stages those are (only when the awarded stage passed its own proof
- * test, and at the held stage when it was held). The proof types listed are every type the
+ * The engine decides which stages those are: only when the awarded stage passed its own proof
+ * test, at the held stage when it was held, and never Stages 2 or 3 when a real written answer
+ * covers them. The proof types listed are every type the
  * unproven stages' tests accept, from the framework.
  */
 export function unprovenGaps(checkpoint: Checkpoint, dims: Record<DimensionCode, DimensionResult>): Gap[] {

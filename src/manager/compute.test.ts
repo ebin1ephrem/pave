@@ -152,6 +152,25 @@ describe("unproven lower stages on the gaps list", () => {
     expect(result.gaps.filter((g) => g.dimension === "CUS" && g.issue !== "unproven_below")).toEqual([]);
   });
 
+  it("leaves out Stages 2 and 3 when a real written answer covers them; Stage 4 still needs proof", () => {
+    const data: CheckpointData = {
+      responses: [
+        answer("cus.user_testing", "feedback_changed_something"),
+        answer("cus.segment_clarity", "one_group_named", { narrative: "Smallholder dairy farmers with under ten cattle." }),
+      ],
+      evidence: [
+        evidence("cp-benchmark", "cus.user_testing", "user_test_record", "CUS"),
+        evidence("cp-benchmark", "cus.user_testing", "change_record", "CUS"),
+      ],
+    };
+    const out = computeEnrollment({ checkpoints: [cp("benchmark", "submitted")], data: { "cp-benchmark": data }, scores: [], overrides: [] });
+    const gap = out.checkpoints.benchmark!.gaps.find((g) => g.issue === "unproven_below" && g.dimension === "CUS")!;
+    expect(gap.unprovenStages).toEqual([4]);
+    expect(gap.unbrokenStage).toBe(3);
+    expect(gap.questionText).toBe("Stage 4 has no proof of its own.");
+    expect(gap.evidenceTypes).toEqual(["interview_log", "written_offer"]);
+  });
+
   it("lists no unproven_below gap for checkpoints that are not submitted", () => {
     const out = computeEnrollment({
       checkpoints: [cp("benchmark", "in_progress")],
