@@ -151,11 +151,17 @@ function listStages(stages: number[]): string {
   return stages.length <= 1 ? stages.join("") : `${stages.slice(0, -1).join(", ")} and ${stages[stages.length - 1]}`;
 }
 
-/** The plain note added to the rationale when stages below the awarded one have no proof of their own. */
-export function unprovenNote(unprovenBelow: number[], unbrokenStage: number): string {
+/** "Stage 3 has no proof of its own." or "Stages 2, 3 and 4 have no proof of their own." Empty when none. */
+export function unprovenSentence(unprovenBelow: number[]): string {
   if (unprovenBelow.length === 0) return "";
   if (unprovenBelow.length === 1) return `Stage ${unprovenBelow[0]} has no proof of its own.`;
-  return `Stages ${listStages(unprovenBelow)} have no proof of their own. A manager may lower this to Stage ${unbrokenStage}.`;
+  return `Stages ${listStages(unprovenBelow)} have no proof of their own.`;
+}
+
+/** The plain note added to the rationale when stages below the awarded one have no proof of their own. */
+export function unprovenNote(unprovenBelow: number[], unbrokenStage: number): string {
+  if (unprovenBelow.length <= 1) return unprovenSentence(unprovenBelow);
+  return `${unprovenSentence(unprovenBelow)} A manager may lower this to Stage ${unbrokenStage}.`;
 }
 
 const DECLINE_WORD: Record<DeclineReason, string> = {
