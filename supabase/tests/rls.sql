@@ -9,7 +9,7 @@ declare
   m2 uuid := gen_random_uuid(); fa uuid := gen_random_uuid(); fb uuid := gen_random_uuid();
   fc uuid := gen_random_uuid(); x1 uuid := gen_random_uuid(); x2 uuid := gen_random_uuid();
   x3 uuid := gen_random_uuid(); x4 uuid := gen_random_uuid();
-  t1 uuid; t2 uuid; p1 uuid; p1b uuid; p2 uuid; pnew uuid; se uuid; log_id bigint; i int;
+  t1 uuid; t2 uuid; p1 uuid; p1b uuid; p2 uuid; pnew uuid; se uuid; log_id bigint; loop_n int;
   sa uuid; sb uuid; sc uuid; sd uuid; ea uuid; eb uuid; ed uuid; ca uuid; cb uuid; cd uuid;
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; ok2 boolean; s text;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
@@ -436,8 +436,8 @@ begin
     perform set_config('role', 'authenticated', true);
     names := names || 'the access log cannot be updated or deleted, even with full privileges'::text; oks := oks || (ok and ok2 and n = 2 and n2 = 1); notes := notes || ('blocked as owner: ' || n || ', row intact: ' || n2);
     n := 0;
-    for i in 1..3 loop
-      perform set_config('request.jwt.claims', json_build_object('sub', (array[fa, m1, ta1])[i], 'role', 'authenticated')::text, true);
+    for loop_n in 1..3 loop
+      perform set_config('request.jwt.claims', json_build_object('sub', (array[fa, m1, ta1])[loop_n], 'role', 'authenticated')::text, true);
       select count(*) into n2 from public.admin_access_log;
       begin
         perform public.open_startup_as_admin(sa, 'support_request', null);
