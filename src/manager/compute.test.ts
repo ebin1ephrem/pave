@@ -127,3 +127,38 @@ describe("findGaps", () => {
     expect(findGaps(c, { responses: [answer("prd.testing_done", "measured", { carry_status: "lost" })], evidence: [] }, carried)).toHaveLength(1);
   });
 });
+
+describe("unproven lower stages on the gaps list", () => {
+  it("8. adds one unproven_below gap for a dimension whose awarded stage has unproven stages below it", () => {
+    // Customer Stage 5 proven (user test and change record); Stages 2 to 4 have no proof of their own.
+    const data: CheckpointData = {
+      responses: [answer("cus.user_testing", "feedback_changed_something")],
+      evidence: [
+        evidence("cp-benchmark", "cus.user_testing", "user_test_record", "CUS"),
+        evidence("cp-benchmark", "cus.user_testing", "change_record", "CUS"),
+      ],
+    };
+    const out = computeEnrollment({ checkpoints: [cp("benchmark", "submitted")], data: { "cp-benchmark": data }, scores: [], overrides: [] });
+    const result = out.checkpoints.benchmark!;
+    expect(result.dims!.CUS.system.stage).toBe(5);
+    const gaps = result.gaps.filter((g) => g.issue === "unproven_below");
+    expect(gaps.filter((g) => g.dimension === "CUS")).toHaveLength(1);
+    const gap = gaps.find((g) => g.dimension === "CUS")!;
+    expect(gap.claimedStage).toBe(5);
+    expect(gap.unprovenStages).toEqual([2, 3, 4]);
+    expect(gap.questionText).toBe("Stages 2, 3 and 4 have no proof of their own.");
+    expect(gap.evidenceTypes).toEqual(["conversation_notes", "segment_problem_statement", "interview_log", "written_offer"]);
+    // The answer itself is proven, so it is not also listed as a missing-proof gap.
+    expect(result.gaps.filter((g) => g.dimension === "CUS" && g.issue !== "unproven_below")).toEqual([]);
+  });
+
+  it("lists no unproven_below gap for checkpoints that are not submitted", () => {
+    const out = computeEnrollment({
+      checkpoints: [cp("benchmark", "in_progress")],
+      data: { "cp-benchmark": { responses: [answer("cus.user_testing", "feedback_changed_something")], evidence: [] } },
+      scores: [],
+      overrides: [],
+    });
+    expect(out.checkpoints.benchmark!.gaps.some((g) => g.issue === "unproven_below")).toBe(false);
+  });
+});

@@ -27,6 +27,12 @@ const ans = (questionId: string, optionId: string | null, narrative?: string): A
 const score = (s: Submission) => scoreCheckpoint(VPAF, QUESTIONS, s);
 const dim = (s: Submission, code: string) => score(s).find((d) => d.dimension === code)!;
 
+// Proof for every stage below Stage 4, so a test about Stage 4 is not also a test about gaps below it.
+// Customer: Stage 2 needs conversation notes; Stage 3 adds a written segment and problem statement.
+const CUS_BELOW_4 = [ev("CUS", "conversation_notes"), ev("CUS", "segment_problem_statement")];
+// Product: Stage 2 needs a design document; Stage 3 a demo.
+const PRD_BELOW_4 = [ev("PRD", "design_document"), ev("PRD", "demo_media")];
+
 describe("every score explains itself", () => {
   it("returns six dimensions, each with a rationale and evidence lists", () => {
     const result = score({ answers: [], evidence: [] });
@@ -45,13 +51,14 @@ describe("rule 1: highest stage with supporting evidence", () => {
     const d = dim(
       {
         answers: [ans("cus.pattern", "pattern_logged"), ans("cus.written_offer", "written_and_shared")],
-        evidence: [ev("CUS", "interview_log"), ev("CUS", "written_offer")],
+        evidence: [...CUS_BELOW_4, ev("CUS", "interview_log"), ev("CUS", "written_offer")],
       },
       "CUS",
     );
     expect(d.stage).toBe(4);
     expect(d.confidence).toBe("HIGH");
     expect(d.evidenceUsed.map((e) => e.evidenceType).sort()).toEqual(["interview_log", "written_offer"]);
+    expect(d.unprovenBelow).toEqual([]);
   });
 
   it("steps down to the highest stage that is actually proven", () => {
@@ -88,7 +95,7 @@ describe("rule 2: weak evidence scores one stage lower", () => {
     const d = dim(
       {
         answers: [ans("prd.testing_done", "measured")],
-        evidence: [ev("PRD", "test_report", "weak")],
+        evidence: [...PRD_BELOW_4, ev("PRD", "test_report", "weak")],
       },
       "PRD",
     );
@@ -99,7 +106,7 @@ describe("rule 2: weak evidence scores one stage lower", () => {
 
   it("does not drop when accepted proof exists alongside weak proof", () => {
     const d = dim(
-      { answers: [ans("prd.testing_done", "measured")], evidence: [ev("PRD", "test_report", "weak"), ev("PRD", "test_report", "accepted")] },
+      { answers: [ans("prd.testing_done", "measured")], evidence: [...PRD_BELOW_4, ev("PRD", "test_report", "weak"), ev("PRD", "test_report", "accepted")] },
       "PRD",
     );
     expect(d.stage).toBe(4);
@@ -107,7 +114,7 @@ describe("rule 2: weak evidence scores one stage lower", () => {
   });
 
   it("counts unreviewed proof at full stage with medium confidence", () => {
-    const d = dim({ answers: [ans("prd.testing_done", "measured")], evidence: [ev("PRD", "test_report", "pending")] }, "PRD");
+    const d = dim({ answers: [ans("prd.testing_done", "measured")], evidence: [...PRD_BELOW_4, ev("PRD", "test_report", "pending")] }, "PRD");
     expect(d.stage).toBe(4);
     expect(d.confidence).toBe("MEDIUM");
   });
@@ -352,5 +359,221 @@ describe("manager override", () => {
   it("returns the system stage as final when there is no override", () => {
     const system = dim({ answers: [], evidence: [] }, "PRD");
     expect(applyOverride(system, null).finalStage).toBe(system.stage);
+  });
+});
+
+describe("unproven lower stages (docs/unbroken-stage-spec.md)", () => {
+  // Customer Stage 5: a user test record and a change record. Its answer: feedback changed something.
+  const stage5Answer = ans("cus.user_testing", "feedback_changed_something");
+  const stage5Proof = () => [ev("CUS", "user_test_record"), ev("CUS", "change_record")];
+  const stage4Proof = () => [ev("CUS", "interview_log"), ev("CUS", "written_offer")];
+  const stage2Proof = () => [ev("CUS", "conversation_notes")];
+  const stage3Only = () => [ev("CUS", "segment_problem_statement")];
+
+  it("1. proof passes Stage 5 with none for Stages 2 to 4: Stage 5 stays, LOW, and the gap is listed", () => {
+    const d = dim({ answers: [stage5Answer], evidence: stage5Proof() }, "CUS");
+    expect(d.stage).toBe(5);
+    expect(d.computedStage).toBe(5);
+    expect(d.confidence).toBe("LOW");
+    expect(d.unprovenBelow).toEqual([2, 3, 4]);
+    expect(d.unbrokenStage).toBe(1);
+    expect(d.held).toBeNull();
+    expect(d.rationale).toMatch(/Stages 2, 3 and 4 have no proof of their own\. A manager may lower this to Stage 1\.$/);
+    expect(d.rationale).not.toMatch(/level/i);
+  });
+
+  it("names what each unproven stage still needs", () => {
+    const d = dim({ answers: [stage5Answer], evidence: [...stage2Proof(), ...stage4Proof(), ...stage5Proof()] }, "CUS");
+    expect(d.unprovenNeeds).toEqual([{ stage: 3, needs: ["Written segment and problem statement"] }]);
+  });
+
+  it("2. proof for every stage from 2 to 5: confidence unchanged and nothing listed", () => {
+    const d = dim({ answers: [stage5Answer], evidence: [...CUS_BELOW_4, ...stage4Proof(), ...stage5Proof()] }, "CUS");
+    expect(d.stage).toBe(5);
+    expect(d.confidence).toBe("HIGH");
+    expect(d.unprovenBelow).toEqual([]);
+    expect(d.unprovenNeeds).toEqual([]);
+    expect(d.unbrokenStage).toBe(5);
+    expect(d.rationale).not.toMatch(/no proof of its own|no proof of their own/);
+  });
+
+  it("3. only Stage 3 missing: one stage listed, unbroken at Stage 2, singular wording", () => {
+    // Conversation notes prove Stage 2; Stage 3 also needs the written segment statement.
+    const d = dim({ answers: [stage5Answer], evidence: [...stage2Proof(), ...stage4Proof(), ...stage5Proof()] }, "CUS");
+    expect(d.unprovenBelow).toEqual([3]);
+    expect(d.unbrokenStage).toBe(2);
+    expect(d.confidence).toBe("LOW");
+    expect(d.rationale).toMatch(/Stage 3 has no proof of its own\.$/);
+  });
+
+  it("4. rejected proof at Stage 4 counts as unproven; weak or pending proof counts as proven", () => {
+    const rejected = dim(
+      { answers: [stage5Answer], evidence: [...CUS_BELOW_4, ev("CUS", "interview_log", "rejected"), ev("CUS", "written_offer"), ...stage5Proof()] },
+      "CUS",
+    );
+    expect(rejected.unprovenBelow).toEqual([4]);
+    expect(rejected.unbrokenStage).toBe(3);
+    expect(rejected.confidence).toBe("LOW");
+
+    const weakOrPending = dim(
+      {
+        answers: [stage5Answer],
+        evidence: [ev("CUS", "conversation_notes", "weak"), ev("CUS", "segment_problem_statement", "pending"), ev("CUS", "interview_log", "weak"), ev("CUS", "written_offer", "pending"), ...stage5Proof()],
+      },
+      "CUS",
+    );
+    expect(weakOrPending.unprovenBelow).toEqual([]);
+    expect(weakOrPending.unbrokenStage).toBe(5);
+    // The awarded stage's own proof is accepted, so its confidence is untouched.
+    expect(weakOrPending.confidence).toBe("HIGH");
+  });
+
+  it("checks gaps against the scored stage when weak proof scores one lower", () => {
+    // Stage 5 proof is weak, so Stage 4 is scored; only Stages 2 and 3 are checked, not Stage 4.
+    const d = dim(
+      { answers: [stage5Answer], evidence: [...stage2Proof(), ev("CUS", "user_test_record", "weak"), ev("CUS", "change_record", "weak")] },
+      "CUS",
+    );
+    expect(d.stage).toBe(4);
+    expect(d.unprovenBelow).toEqual([3]);
+    expect(d.unbrokenStage).toBe(2);
+    expect(d.confidence).toBe("LOW");
+  });
+
+  it("5. hold regression: a Midline that proves Stage 5 with Stage 4 unproven is not held at the Benchmark stage", () => {
+    const d = dim(
+      {
+        answers: [stage5Answer],
+        evidence: stage5Proof(),
+        anchors: { CUS: { stage: 3, evidence: CUS_BELOW_4.map((e) => ({ ...e })) } },
+      },
+      "CUS",
+    );
+    expect(d.stage).toBe(5);
+    expect(d.held).toBeNull();
+    expect(d.confidence).toBe("LOW");
+    expect(d.unprovenBelow).toEqual([4]);
+    expect(d.rationale).toMatch(/Stage 4 has no proof of its own\./);
+  });
+
+  it("5b. the hold still works: a narrative-only Stage 3 at Midline has low proof confidence and is held at the Stage 2 anchor", () => {
+    const d = dim(
+      {
+        answers: [ans("cus.segment_clarity", "one_group_named", "Smallholder dairy farmers with under ten cattle.")],
+        evidence: [],
+        anchors: { CUS: { stage: 2, evidence: stage2Proof() } },
+      },
+      "CUS",
+    );
+    expect(d.computedStage).toBe(3);
+    expect(d.stage).toBe(2);
+    expect(d.held).toBe("low_confidence");
+    expect(d.confidence).toBe("LOW");
+    expect(d.unprovenBelow).toEqual([]);
+    expect(d.rationale).toMatch(/^Held at Stage 2 from the previous checkpoint: the new answers have low confidence\./);
+  });
+
+  it("5b. contradictory answers still hold at the anchor, even with full proof for the claimed stage", () => {
+    const d = dim(
+      {
+        // "No conversations" contradicts "pattern logged"; both are set aside and proof confidence is LOW.
+        answers: [ans("cus.segment_clarity", "confirmed_by_interviews"), ans("cus.conversations", "none"), ans("cus.pattern", "pattern_logged")],
+        evidence: [...CUS_BELOW_4, ...stage4Proof()],
+        anchors: { CUS: { stage: 2, evidence: [] } },
+      },
+      "CUS",
+    );
+    expect(d.computedStage).toBe(4);
+    expect(d.contradictions).toHaveLength(1);
+    expect(d.stage).toBe(2);
+    expect(d.held).toBe("low_confidence");
+    expect(d.confidence).toBe("LOW");
+  });
+
+  it("6. a narrative-only Stage 3 skips the gap check: LOW from the written answer, with no second note", () => {
+    const d = dim(
+      { answers: [ans("cus.segment_clarity", "one_group_named", "Smallholder dairy farmers with under ten cattle.")], evidence: [] },
+      "CUS",
+    );
+    expect(d.stage).toBe(3);
+    expect(d.confidence).toBe("LOW");
+    expect(d.held).toBeNull();
+    expect(d.unprovenBelow).toEqual([]);
+    expect(d.unbrokenStage).toBe(3);
+    expect(d.rationale).toMatch(/written answer only/);
+    expect(d.rationale).not.toMatch(/no proof of its own|no proof of their own/);
+  });
+
+  describe("held stages: the gap check uses the final stage, with carried proof in the pool", () => {
+    it("held at the anchor: gaps are checked below the anchor stage, and the stage stays held", () => {
+      // Benchmark reached Stage 5 on its own proof. Midline proves only Stage 2, so the anchor holds.
+      const d = dim(
+        { answers: [ans("cus.conversations", "a_few")], evidence: stage2Proof(), anchors: { CUS: { stage: 5, evidence: stage5Proof() } } },
+        "CUS",
+      );
+      expect(d.computedStage).toBe(2);
+      expect(d.stage).toBe(5);
+      expect(d.held).toBe("anchor");
+      expect(d.unprovenBelow).toEqual([3, 4]);
+      expect(d.unbrokenStage).toBe(2);
+      expect(d.confidence).toBe("LOW");
+      expect(d.rationale).toMatch(/Stages 3 and 4 have no proof of their own\. A manager may lower this to Stage 2\.$/);
+    });
+
+    it("silence: a dimension held at its anchor lists the gaps below it", () => {
+      const d = dim({ answers: [], evidence: [], anchors: { CUS: { stage: 5, evidence: stage5Proof() } } }, "CUS");
+      expect(d.held).toBe("silence");
+      expect(d.stage).toBe(5);
+      expect(d.unprovenBelow).toEqual([2, 3, 4]);
+      expect(d.unbrokenStage).toBe(1);
+      expect(d.confidence).toBe("LOW");
+    });
+
+    it("held for low proof confidence: still held, and the gaps below the anchor are listed", () => {
+      const d = dim(
+        {
+          answers: [ans("cus.segment_clarity", "one_group_named", "Smallholder dairy farmers with under ten cattle.")],
+          evidence: [],
+          anchors: { CUS: { stage: 5, evidence: [...stage4Proof(), ...stage5Proof()] } },
+        },
+        "CUS",
+      );
+      expect(d.held).toBe("low_confidence");
+      expect(d.stage).toBe(5);
+      expect(d.unprovenBelow).toEqual([2, 3]);
+      expect(d.unbrokenStage).toBe(1);
+    });
+
+    it("lists nothing when the held stage has no proof of its own in the pool", () => {
+      // The anchor's proof was not carried (for example, marked lost), so Stage 5 itself is unproven:
+      // listing only the stages below it would wrongly suggest Stage 5 is proven.
+      const d = dim({ answers: [ans("cus.conversations", "a_few")], evidence: stage2Proof(), anchors: { CUS: { stage: 5, evidence: [] } } }, "CUS");
+      expect(d.stage).toBe(5);
+      expect(d.held).toBe("anchor");
+      expect(d.unprovenBelow).toEqual([]);
+      expect(d.unbrokenStage).toBe(5);
+      expect(d.confidence).toBe("HIGH");
+    });
+  });
+
+  it("7. an override to the unbroken stage applies and leaves the system score alone", () => {
+    const system = dim({ answers: [stage5Answer], evidence: stage5Proof() }, "CUS");
+    const result = applyOverride(system, {
+      managerStage: system.unbrokenStage,
+      justification: "Stages 2 to 4 have no proof of their own, so we hold this at the highest unbroken stage.",
+      author: "manager-1",
+    });
+    expect(result.finalStage).toBe(1);
+    expect(result.managerStage).toBe(1);
+    expect(result.systemStage).toBe(5);
+    expect(result.system).toBe(system);
+    expect(system.stage).toBe(5);
+    expect(system.unprovenBelow).toEqual([2, 3, 4]);
+  });
+
+  it("never names stages or uses the word level in the note", () => {
+    for (const d of score({ answers: [stage5Answer], evidence: stage5Proof() })) {
+      expect(d.rationale).not.toMatch(/\blevels?\b/i);
+    }
   });
 });
