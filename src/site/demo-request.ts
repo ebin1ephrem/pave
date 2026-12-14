@@ -12,6 +12,7 @@ export {
   VOLUMES,
 } from "../../supabase/functions/_shared/demo-validation";
 import { type DemoErrors, type DemoRequest, HONEYPOT_FIELD } from "../../supabase/functions/_shared/demo-validation";
+import { TOKEN_FIELD } from "../../supabase/functions/_shared/turnstile";
 
 const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"] as const;
 
@@ -41,6 +42,8 @@ export interface SubmitExtras {
   honeypot: string;
   language: string | null;
   utm: Record<string, string>;
+  /** Token from the Turnstile check; empty when no site key is set (the server then refuses). */
+  turnstileToken: string;
 }
 
 export type SubmitResult = { ok: true } | { ok: false; errors?: DemoErrors };
@@ -56,7 +59,14 @@ export async function submitDemoRequest(r: DemoRequest, extras: SubmitExtras, fe
     const res = await fetchFn(leadEndpoint(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "demo", ...r, [HONEYPOT_FIELD]: extras.honeypot, language: extras.language, utm: extras.utm }),
+      body: JSON.stringify({
+        kind: "demo",
+        ...r,
+        [HONEYPOT_FIELD]: extras.honeypot,
+        language: extras.language,
+        utm: extras.utm,
+        [TOKEN_FIELD]: extras.turnstileToken,
+      }),
     });
     if (res.ok) return { ok: true };
     if (res.status === 400) {

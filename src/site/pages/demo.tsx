@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { SITE, contactFor } from "@/site/config";
 import { PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
+import { TurnstileWidget } from "@/site/components/turnstile-widget";
+import { turnstileSiteKey } from "@/site/turnstile";
 import {
   failureMessage,
   HONEYPOT_FIELD,
@@ -62,6 +64,11 @@ export default function Demo() {
   const [errors, setErrors] = useState<DemoErrors>({});
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "failed">("idle");
   const [honeypot, setHoneypot] = useState("");
+  const siteKey = turnstileSiteKey();
+  const [token, setToken] = useState<string | null>(null);
+  // Each check's token works once: a new attempt number remounts the widget for a fresh check.
+  const [attempt, setAttempt] = useState(0);
+  const [checkPending, setCheckPending] = useState(false);
   const failure = failureMessage();
 
   const focusFirst = (found: DemoErrors) => {
@@ -80,13 +87,18 @@ export default function Demo() {
     const found = validateDemoRequest(form);
     setErrors(found);
     if (focusFirst(found)) return;
+    if (siteKey && !token) return setCheckPending(true);
+    setCheckPending(false);
     setStatus("sending");
     const result = await submitDemoRequest(form, {
       honeypot,
       language: navigator.language || null,
       utm: utmFrom(window.location.search),
+      turnstileToken: token ?? "",
     });
     if (result.ok) return setStatus("sent");
+    setToken(null);
+    setAttempt((n) => n + 1);
     // The server checks again (for example, email typos); show its field errors like the browser's own.
     if (result.errors) {
       setErrors(result.errors);
@@ -119,6 +131,7 @@ export default function Demo() {
         {import.meta.env.DEV ? (
           <p role="note" className="mb-8 rounded-[10px] border border-dashed border-warn/60 bg-subtle px-4 py-3 text-[13.5px] leading-relaxed">
             Development build: this form sends to the test project at {leadHost()}. Nothing is sent to the real team.
+            {siteKey ? null : " VITE_TURNSTILE_SITE_KEY is not set, so the spam check is skipped here and the server will refuse the form."}
           </p>
         ) : null}
         <div className="grid gap-12 lg:grid-cols-[1.6fr_1fr] lg:gap-16">
@@ -220,6 +233,25 @@ export default function Demo() {
                 </label>
                 <FieldError id="demo-consent-error" message={errors.consent} />
               </div>
+
+              {siteKey ? (
+                <div className="sm:col-span-2">
+                  <TurnstileWidget
+                    key={attempt}
+                    siteKey={siteKey}
+                    action="demo"
+                    onToken={(t) => {
+                      setToken(t);
+                      if (t) setCheckPending(false);
+                    }}
+                  />
+                  {checkPending ? (
+                    <p role="alert" className="mt-2 text-[13.5px] text-danger">
+                      Please wait for the spam check above to finish, then send the form again.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
 
               <div className="sm:col-span-2">
                 <Button type="submit" size="lg" disabled={status === "sending"}>

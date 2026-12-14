@@ -13,7 +13,7 @@ const valid: DemoRequest = {
   consent: true,
 };
 
-const extras = { honeypot: "", language: "en-GB", utm: { utm_source: "newsletter" } };
+const extras = { honeypot: "", language: "en-GB", utm: { utm_source: "newsletter" }, turnstileToken: "token-from-widget" };
 
 function fakeFetch(status: number, body = "{}") {
   const calls: { url: string; init: RequestInit }[] = [];
@@ -58,7 +58,7 @@ describe("leadEndpoint", () => {
 });
 
 describe("submitDemoRequest", () => {
-  it("posts the request, the honeypot value, language and UTM data to the lead function", async () => {
+  it("posts the request, the honeypot value, language, UTM data and the Turnstile token to the lead function", async () => {
     const f = fakeFetch(200, '{"ok":true}');
     expect(await submitDemoRequest(valid, extras, f)).toEqual({ ok: true });
     expect(f.calls[0]!.url).toBe("https://test-project.supabase.co/functions/v1/lead");
@@ -68,7 +68,12 @@ describe("submitDemoRequest", () => {
       website: "",
       language: "en-GB",
       utm: { utm_source: "newsletter" },
+      turnstileToken: "token-from-widget",
     });
+  });
+
+  it("reports a refused spam check (403) as a plain failure, so the form offers to try again", async () => {
+    expect(await submitDemoRequest(valid, { ...extras, turnstileToken: "" }, fakeFetch(403))).toEqual({ ok: false });
   });
   it("passes the server's field errors back to the form", async () => {
     const f = fakeFetch(400, '{"errors":{"workEmail":"Check the address: did you mean a@gmail.com?"}}');
