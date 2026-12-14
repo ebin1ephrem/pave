@@ -1,4 +1,4 @@
-import { Download, FileText, Loader2, Trash2 } from "lucide-react";
+import { ChevronRight, Download, FileText, Loader2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "@/auth/session";
@@ -15,7 +15,8 @@ import { useLoad } from "@/lib/use-load";
 import { averageStage } from "@/manager/compute";
 import { loadResults, type StartupResult } from "@/manager/results";
 import { CHECKPOINT_OPTIONS, defaultCheckpoint, useCanManage } from "@/manager/shared";
-import { deleteReport, downloadReport, generateCohortReport, generateStartupReport, listReports, type StoredReport } from "@/reports/api";
+import { deleteReport, deleteReports, downloadReport, generateCohortReport, generateStartupReport, listReports, type StoredReport } from "@/reports/api";
+import { groupReports, type ReportGroup } from "@/reports/versions";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -35,6 +36,7 @@ export default function Profiles() {
   const reports = (stored.data ?? []).filter((r) => r.checkpoint_type === type);
   const latestFor = (enrollmentId: string | null) => reports.find((r) => r.enrollment_id === enrollmentId && (enrollmentId ? r.kind === "startup" : r.kind === "cohort"));
   const ready = startups.filter((s) => s.checkpoints[type]?.dims);
+  const groups = groupReports(reports);
   const existing = new Set(reports.filter((r) => r.kind === "startup" && r.enrollment_id).map((r) => r.enrollment_id!));
 
   const run = async (id: string, work: () => Promise<string>) => {
@@ -72,6 +74,35 @@ export default function Profiles() {
       return `Report ${r.code} deleted.`;
     });
   };
+
+  const removeEarlier = (g: ReportGroup<StoredReport>, label: string) => {
+    const n = g.earlier.length;
+    const codes = g.earlier.map((r) => r.code).join(", ");
+    if (!window.confirm(`Delete ${n} earlier version${n === 1 ? "" : "s"} of ${label}?\n\n${codes}\n\nAnyone holding one of these IDs will no longer be able to download it. The latest, ${g.latest.code}, is kept.`)) return;
+    void run(`earlier:${g.key}`, async () => {
+      const { deleted, failed } = await deleteReports(g.earlier);
+      if (failed.length) throw new Error(`${deleted.length} of ${n} deleted. Not deleted: ${failed.map((f) => `${f.code} (${f.reason})`).join("; ")}`);
+      return `${n} earlier version${n === 1 ? "" : "s"} of ${label} deleted. ${g.latest.code} is kept.`;
+    });
+  };
+
+  const reportRow = (r: StoredReport, badge: React.ReactNode) => (
+    <div className="flex flex-wrap items-center gap-3 text-[13.5px]">
+      <span className="font-mono text-[12.5px]">{r.code}</span>
+      {badge}
+      <span className="text-muted">{when(r.generated_at)}</span>
+      <span className="ml-auto flex gap-2">
+        <Button size="sm" variant="secondary" disabled={busy === r.id} onClick={() => void downloadReport(r).catch((e) => setMessage({ tone: "error", text: e.message }))}>
+          <Download className="size-3.5" aria-hidden="true" /> Download
+        </Button>
+        {canManage ? (
+          <Button size="sm" variant="ghost" aria-label={`Delete report ${r.code}`} disabled={!!busy} onClick={() => remove(r)}>
+            <Trash2 className="size-3.5" aria-hidden="true" />
+          </Button>
+        ) : null}
+      </span>
+    </div>
+  );
 
   return (
     <AppShell>
@@ -166,31 +197,48 @@ export default function Profiles() {
                   <div>
                     <h2 className="text-[17px] font-medium tracking-[-0.02em]">Stored reports</h2>
                     <p className="mt-1 text-[13.5px] text-muted">
-                      Every report generated for the {CHECKPOINT_LABEL[type]}, newest first. A regenerated profile gets a new ID; earlier ones stay until deleted.
+                      The latest report per startup for the {CHECKPOINT_LABEL[type]}, newest first. A regenerated profile gets a new ID; earlier versions stay listed and downloadable until deleted.
                     </p>
                   </div>
-                  {reports.length === 0 ? (
+                  {groups.length === 0 ? (
                     <p className="text-[13.5px] text-muted">No reports for this checkpoint yet.</p>
                   ) : (
                     <Card>
                       <ul className="divide-y divide-line">
-                        {reports.map((r) => {
-                          const s = startups.find((x) => x.enrollmentId === r.enrollment_id);
+                        {groups.map((g) => {
+                          const s = startups.find((x) => x.enrollmentId === g.latest.enrollment_id);
+                          const label = g.key === "cohort" ? "the cohort summary" : s?.name ?? "this startup";
+                          const n = g.earlier.length;
                           return (
-                            <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13.5px]">
-                              <span className="font-mono text-[12.5px]">{r.code}</span>
-                              <Badge tone={r.kind === "cohort" ? "accent" : "neutral"}>{r.kind === "cohort" ? "Cohort summary" : s?.name ?? "Startup"}</Badge>
-                              <span className="text-muted">{when(r.generated_at)}</span>
-                              <span className="ml-auto flex gap-2">
-                                <Button size="sm" variant="secondary" disabled={busy === r.id} onClick={() => void downloadReport(r).catch((e) => setMessage({ tone: "error", text: e.message }))}>
-                                  <Download className="size-3.5" aria-hidden="true" /> Download
-                                </Button>
-                                {canManage ? (
-                                  <Button size="sm" variant="ghost" aria-label={`Delete report ${r.code}`} disabled={!!busy} onClick={() => remove(r)}>
-                                    <Trash2 className="size-3.5" aria-hidden="true" />
-                                  </Button>
-                                ) : null}
-                              </span>
+                            <li key={g.key} className="grid gap-2 px-4 py-3">
+                              {reportRow(
+                                g.latest,
+                                <>
+                                  <Badge tone={g.key === "cohort" ? "accent" : "neutral"}>{g.key === "cohort" ? "Cohort summary" : s?.name ?? "Startup"}</Badge>
+                                  {n ? <Badge tone="dark">Latest</Badge> : null}
+                                </>,
+                              )}
+                              {n ? (
+                                <details className="group rounded-lg border border-line bg-subtle/40">
+                                  <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-[13px] text-muted select-none [&::-webkit-details-marker]:hidden">
+                                    <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden="true" />
+                                    Earlier versions ({n})
+                                  </summary>
+                                  <div className="grid gap-2 border-t border-line px-3 py-2.5">
+                                    {g.earlier.map((r) => (
+                                      <div key={r.id}>{reportRow(r, null)}</div>
+                                    ))}
+                                    {canManage ? (
+                                      <div className="pt-1">
+                                        <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => removeEarlier(g, label)}>
+                                          {busy === `earlier:${g.key}` ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Trash2 className="size-3.5" aria-hidden="true" />}
+                                          Delete earlier versions
+                                        </Button>
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                </details>
+                              ) : null}
                             </li>
                           );
                         })}

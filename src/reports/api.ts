@@ -227,3 +227,21 @@ export async function deleteReport(r: StoredReport): Promise<void> {
   fail(error);
   await db().storage.from("reports").remove([r.storage_path]);
 }
+
+/**
+ * Deletes the given reports one at a time through deleteReport. A failure on one is recorded and
+ * the rest are still tried. Only the reports passed in are touched.
+ */
+export async function deleteReports(reports: StoredReport[]): Promise<{ deleted: string[]; failed: { code: string; reason: string }[] }> {
+  const deleted: string[] = [];
+  const failed: { code: string; reason: string }[] = [];
+  for (const r of reports) {
+    try {
+      await deleteReport(r);
+      deleted.push(r.code);
+    } catch (e) {
+      failed.push({ code: r.code, reason: e instanceof Error && e.message ? e.message : "Could not be deleted." });
+    }
+  }
+  return { deleted, failed };
+}
