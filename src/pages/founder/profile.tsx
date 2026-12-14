@@ -9,10 +9,11 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
-import { CHECKPOINT_LABEL, CHECKPOINT_ORDER, type Enrollment } from "@/founder/api";
+import { type Enrollment } from "@/founder/api";
 import {
   addCofounder,
   checkCofounder,
+  checkpointCards,
   checkpointStatusLabel,
   displayWebsite,
   listFounders,
@@ -55,7 +56,7 @@ function NextStepCard({ enrollment }: { enrollment: Enrollment | null }) {
     return (
       <div className={`${box} border-ink bg-canvas`}>
         <p className="eyebrow">Next step</p>
-        <p className="mt-1.5 text-[15px]">The {CHECKPOINT_LABEL[step.type]} assessment is open. It has six steps and saves as you go.</p>
+        <p className="mt-1.5 text-[15px]">The {step.name} assessment is open. It has six steps and saves as you go.</p>
         <Button asChild className="mt-4" variant="accent">
           <Link to={`/founder/assessment/${step.type}`}>{step.label}</Link>
         </Button>
@@ -66,7 +67,7 @@ function NextStepCard({ enrollment }: { enrollment: Enrollment | null }) {
     step.kind === "no_enrollment"
       ? "Your startup is not enrolled in a program yet, so there is no assessment to fill in."
       : step.kind === "not_open"
-        ? `The ${CHECKPOINT_LABEL[step.type]} assessment is not open yet. Your program manager opens it, and you will get an email when it is ready.`
+        ? `The ${step.name} assessment is not open yet. Your program manager opens it, and you will get an email when it is ready.`
         : "You have submitted every checkpoint. Your program manager has your answers.";
   return (
     <div className={`${box} border-line bg-subtle`}>
@@ -116,13 +117,13 @@ function Checkpoints({ enrollment }: { enrollment: Enrollment | null }) {
   if (!enrollment) return <p className="text-[14px] text-muted">Checkpoints appear here once your startup is enrolled in a program.</p>;
   return (
     <ul className="grid gap-2 sm:grid-cols-3">
-      {enrollment.checkpoints.map((c) => {
+      {checkpointCards(enrollment).map(({ checkpoint: c, name, position }) => {
         const open = enrollment.windows[c.type]?.is_open === true;
         const label = checkpointStatusLabel(c, open);
         return (
           <li key={c.id} className="rounded-[12px] border border-line bg-canvas p-4">
-            <p className="text-[12px] text-muted">Checkpoint {CHECKPOINT_ORDER.indexOf(c.type) + 1} of 3</p>
-            <p className="mt-0.5 text-[16px] font-medium tracking-[-0.02em]">{CHECKPOINT_LABEL[c.type]}</p>
+            {position ? <p className="text-[12px] text-muted">{position}</p> : null}
+            <p className="mt-0.5 text-[16px] font-medium tracking-[-0.02em]">{name}</p>
             <Badge className="mt-2" tone={c.status === "reviewed" ? "ok" : c.status === "submitted" ? "dark" : open ? "accent" : "faint"}>
               {label}
             </Badge>

@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Checkpoint, Enrollment } from "./api";
 import { SITE } from "@/site/config";
-import { checkCofounder, checkpointStatusLabel, displayWebsite, nextStep, noAccessMessage, pickStartup, type FounderStartup } from "./profile";
+import { checkCofounder, checkpointCards, checkpointStatusLabel, displayWebsite, nextStep, noAccessMessage, pickStartup, type FounderStartup } from "./profile";
 
 const cp = (type: Checkpoint["type"], status: Checkpoint["status"]): Checkpoint => ({ id: type, type, status, submitted_at: null });
-const enrollment = (checkpoints: Checkpoint[], open: Checkpoint["type"][]): Enrollment => ({
+const enrollment = (checkpoints: Checkpoint[], open: Checkpoint["type"][], setup: Enrollment["setup"] = "full"): Enrollment => ({
   id: "e",
   tenant_id: "t",
   program_id: "p",
   startupName: "A",
-  setup: "full",
+  setup,
   checkpoints,
   windows: Object.fromEntries(open.map((t) => [t, { is_open: true, due_date: null }])),
 });
@@ -20,20 +20,49 @@ describe("nextStep", () => {
     expect(nextStep(null)).toEqual({ kind: "no_enrollment" });
   });
   it("offers to start the Benchmark when its window is open", () => {
-    expect(nextStep(enrollment(all("not_started"), ["benchmark"]))).toEqual({ kind: "go", type: "benchmark", label: "Start Benchmark" });
+    expect(nextStep(enrollment(all("not_started"), ["benchmark"]))).toEqual({ kind: "go", type: "benchmark", name: "Benchmark", label: "Start Benchmark" });
   });
   it("offers to continue a Benchmark in progress", () => {
-    expect(nextStep(enrollment(all("in_progress"), ["benchmark"]))).toEqual({ kind: "go", type: "benchmark", label: "Continue Benchmark" });
+    expect(nextStep(enrollment(all("in_progress"), ["benchmark"]))).toEqual({ kind: "go", type: "benchmark", name: "Benchmark", label: "Continue Benchmark" });
   });
   it("says the Benchmark is not open when no window is", () => {
-    expect(nextStep(enrollment(all("not_started"), []))).toEqual({ kind: "not_open", type: "benchmark" });
+    expect(nextStep(enrollment(all("not_started"), []))).toEqual({ kind: "not_open", type: "benchmark", name: "Benchmark" });
   });
   it("does not skip ahead to a later checkpoint while the Benchmark is unfinished", () => {
-    expect(nextStep(enrollment(all("not_started"), ["midline"]))).toEqual({ kind: "not_open", type: "benchmark" });
+    expect(nextStep(enrollment(all("not_started"), ["midline"]))).toEqual({ kind: "not_open", type: "benchmark", name: "Benchmark" });
   });
   it("moves on once the Benchmark is submitted", () => {
-    expect(nextStep(enrollment(all("submitted"), ["midline"]))).toEqual({ kind: "go", type: "midline", label: "Start Midline" });
+    expect(nextStep(enrollment(all("submitted"), ["midline"]))).toEqual({ kind: "go", type: "midline", name: "Midline", label: "Start Midline" });
     expect(nextStep(enrollment(all("reviewed", "submitted", "submitted"), []))).toEqual({ kind: "done" });
+  });
+});
+
+describe("an Evaluation-only program", () => {
+  // The program has only its Benchmark switched on; loadEnrollment already leaves the others out.
+  const evaluation = (status: Checkpoint["status"], open: Checkpoint["type"][]) => enrollment([cp("benchmark", status)], open, "evaluation");
+  const noCheckpointNames = (text: string) => expect(text).not.toMatch(/Benchmark|Midline|Endline/);
+
+  it("names the next step Evaluation, open or not", () => {
+    const go = nextStep(evaluation("not_started", ["benchmark"]));
+    expect(go).toEqual({ kind: "go", type: "benchmark", name: "Evaluation", label: "Start Evaluation" });
+    const closed = nextStep(evaluation("in_progress", []));
+    expect(closed).toEqual({ kind: "not_open", type: "benchmark", name: "Evaluation" });
+    noCheckpointNames(JSON.stringify([go, closed]));
+  });
+
+  it("shows one card called Evaluation, without a 1 of 3 counter", () => {
+    const cards = checkpointCards(evaluation("submitted", []));
+    expect(cards.map((c) => [c.name, c.position])).toEqual([["Evaluation", null]]);
+    noCheckpointNames(JSON.stringify(cards.map((c) => [c.name, c.position])));
+  });
+
+  it("counts only the switched-on checkpoints in other programs", () => {
+    const twoStep = enrollment([cp("benchmark", "submitted"), cp("endline", "not_started")], [], "benchmark_endline");
+    expect(checkpointCards(twoStep).map((c) => [c.name, c.position])).toEqual([
+      ["Benchmark", "Checkpoint 1 of 2"],
+      ["Endline", "Checkpoint 2 of 2"],
+    ]);
+    expect(checkpointCards(enrollment(all("submitted"), [])).map((c) => c.position)).toEqual(["Checkpoint 1 of 3", "Checkpoint 2 of 3", "Checkpoint 3 of 3"]);
   });
 });
 

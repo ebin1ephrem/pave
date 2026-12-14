@@ -3,7 +3,7 @@
 import { checkEmail } from "../../supabase/functions/_shared/email-check";
 import { founderLimitError, isSharedMailbox, SHARED_MAILBOX_WARNING } from "../../supabase/functions/_shared/founders";
 import { supabase } from "@/lib/supabase";
-import { CHECKPOINT_LABEL, type Checkpoint, type CheckpointType, type Enrollment } from "./api";
+import { checkpointLabel, type Checkpoint, type CheckpointType, type Enrollment } from "./api";
 import { paveCall, type EmailResult } from "@/ops/api";
 
 export interface FounderStartup {
@@ -31,22 +31,37 @@ export function pickStartup(startups: FounderStartup[], programId: string | null
 
 export type NextStep =
   | { kind: "no_enrollment" }
-  | { kind: "go"; type: CheckpointType; label: string }
-  | { kind: "not_open"; type: CheckpointType }
+  | { kind: "go"; type: CheckpointType; name: string; label: string }
+  | { kind: "not_open"; type: CheckpointType; name: string }
   | { kind: "done" };
 
 const finished = (c: Checkpoint) => c.status === "submitted" || c.status === "reviewed";
 
 /**
  * The one thing to do next. Checkpoints are taken in order (Benchmark first): the first one not
- * yet submitted is the one to start or continue, if its window is open.
+ * yet submitted is the one to start or continue, if its window is open. `name` is what the
+ * program calls it ("Evaluation" in a single-checkpoint program).
  */
 export function nextStep(enrollment: Enrollment | null): NextStep {
   if (!enrollment) return { kind: "no_enrollment" };
   const next = enrollment.checkpoints.find((c) => !finished(c));
   if (!next) return { kind: "done" };
-  if (enrollment.windows[next.type]?.is_open !== true) return { kind: "not_open", type: next.type };
-  return { kind: "go", type: next.type, label: `${next.status === "in_progress" ? "Continue" : "Start"} ${CHECKPOINT_LABEL[next.type]}` };
+  const name = checkpointLabel(next.type, enrollment.setup);
+  if (enrollment.windows[next.type]?.is_open !== true) return { kind: "not_open", type: next.type, name };
+  return { kind: "go", type: next.type, name, label: `${next.status === "in_progress" ? "Continue" : "Start"} ${name}` };
+}
+
+/**
+ * The checkpoint cards: the program's switched-on checkpoints, named as the program names them,
+ * with "Checkpoint n of m" only when there is more than one.
+ */
+export function checkpointCards(enrollment: Enrollment): { checkpoint: Checkpoint; name: string; position: string | null }[] {
+  const shown = enrollment.checkpoints;
+  return shown.map((c, i) => ({
+    checkpoint: c,
+    name: checkpointLabel(c.type, enrollment.setup),
+    position: shown.length > 1 ? `Checkpoint ${i + 1} of ${shown.length}` : null,
+  }));
 }
 
 /** What each checkpoint card says about itself. */
