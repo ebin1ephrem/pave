@@ -97,7 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => void signOut()}
-            className="mt-2.5 cursor-pointer text-[12.5px] text-muted underline-offset-2 hover:text-ink hover:underline"
+            className="mt-2.5 cursor-pointer text-[12.5px] text-muted underline-offset-2 hover:text-ink hover:underline max-sm:min-h-11"
           >
             Sign out
           </button>

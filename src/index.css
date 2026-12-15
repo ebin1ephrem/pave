@@ -323,6 +323,14 @@
   .on-dark {
     --color-line: rgba(255, 255, 255, 0.08);
   }
+
+  /* Scrolls (swipe, trackpad, keyboard) without showing a scrollbar. */
+  .scrollbar-hidden {
+    scrollbar-width: none;
+  }
+  .scrollbar-hidden::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

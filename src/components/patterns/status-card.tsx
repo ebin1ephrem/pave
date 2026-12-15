@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -83,9 +83,9 @@ export function StatusCard({
       ) : null}
 
       {cta ? (
-        <span className="mt-4 inline-flex items-center gap-1 text-[13.5px] font-medium text-ink">
+        <span className="mt-4 inline-flex items-center gap-1 text-[13.5px] font-medium text-ink max-sm:min-h-11">
           {cta}
-          <ArrowUpRight
+          <ArrowRight
             className="size-3.5 transition-transform duration-[230ms] group-hover:translate-x-[5px]"
             strokeWidth={1.8}
             aria-hidden="true"

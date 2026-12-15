@@ -261,7 +261,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
       />
 
       <PageBody className="mx-auto max-w-[900px]">
-        <nav aria-label="Dimensions" className="-mx-5 mb-6 overflow-x-auto px-5 lg:mx-0 lg:px-0">
+        <nav aria-label="Dimensions" className="scrollbar-hidden -mx-5 mb-6 overflow-x-auto px-5 lg:mx-0 lg:px-0">
           <ol className="flex min-w-max gap-2 lg:grid lg:min-w-0 lg:grid-cols-6">
             {progress.map((p, i) => {
               const done = p.answered === p.total;
@@ -511,7 +511,7 @@ function QuestionCard({
         {selected && !locked ? (
           <button
             type="button"
-            className="mt-2 cursor-pointer text-[12.5px] text-muted underline-offset-2 hover:text-ink hover:underline"
+            className="mt-2 cursor-pointer text-[12.5px] text-muted underline-offset-2 hover:text-ink hover:underline max-sm:min-h-11"
             onClick={() => onChange(question.id, { option_id: null })}
           >
             Clear answer
@@ -525,7 +525,7 @@ function QuestionCard({
         </Label>
         <Textarea
           id={`${name}-note`}
-          className="min-h-[76px]"
+          className="min-h-[76px] max-sm:resize-none"
           placeholder="Names, dates and numbers make an answer easier to verify."
           value={response?.narrative ?? ""}
           disabled={locked || mustConfirm}
@@ -709,7 +709,7 @@ function EvidenceSlot({
           </div>
           <div className="flex items-center justify-between gap-2">
             <span role="status" className="text-[12.5px] text-muted">{busy ? "Adding…" : ""}</span>
-            <Button size="sm" variant="ghost" onClick={() => { setOpen(false); setError(null); }}>Close</Button>
+            <Button size="sm" variant="ghost" className="max-sm:min-h-11" onClick={() => { setOpen(false); setError(null); }}>Close</Button>
           </div>
         </div>
       ) : null}
