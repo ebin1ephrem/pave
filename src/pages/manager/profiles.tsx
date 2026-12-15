@@ -19,7 +19,7 @@ import { averageStage } from "@/manager/compute";
 import { loadResults, type StartupResult } from "@/manager/results";
 import { defaultCheckpoint, useCanManage } from "@/manager/shared";
 import { deleteReport, deleteReports, downloadReport, generateCohortReport, generateStartupReport, listReports, type StoredReport } from "@/reports/api";
-import { canDeleteProfiles } from "@/reports/retention";
+import { canDeleteProfiles, versionLabel } from "@/reports/retention";
 import { filterStartups, matches, paginate, type PageSize, type ReportFilter, type SubmissionFilter } from "@/reports/listing";
 import { groupReports, type ReportGroup } from "@/reports/versions";
 
@@ -241,7 +241,7 @@ export default function Profiles() {
                                   {latest ? (
                                     <button type="button" className="text-left underline-offset-2 hover:underline" aria-label={`Download report ${latest.code} for ${s.name}`} onClick={() => download(latest)}>
                                       <span className="font-mono text-[12.5px] whitespace-nowrap">{latest.code}</span>
-                                      <span className="block text-[12px] text-muted">{when(latest.generated_at)}</span>
+                                      <span className="block text-[12px] text-muted">{when(latest.generated_at)} · {versionLabel(latest.framework_version)}</span>
                                     </button>
                                   ) : (
                                     <span className="text-muted">No profile yet</span>
