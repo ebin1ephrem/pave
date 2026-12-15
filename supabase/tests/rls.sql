@@ -697,6 +697,69 @@ begin
     oks := oks || (ok and ok2 and n = 1); notes := notes || (coalesce(s, 'set_checkpoint_setup allowed') || '; admin_update_program refused: ' || ok2 || '; unchanged: ' || n);
     s := null;
 
+    -- Score checks (migration 20261219120000_score_checks) ------------------------------------
+    -- Startup A's Benchmark (ca) is submitted; startup B's (cb) is not. Both are in P1, managed by m1.
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    ok := true; s := null; begin
+      select count(*) into n from public.record_scores(jsonb_build_array(jsonb_build_object(
+        'checkpoint_id', ca, 'dimension', 'PRD', 'system_stage', 2, 'confidence', 'LOW', 'rationale', 'Score checks: a good row.',
+        'anchor_stage', null, 'evidence_used', '[]'::jsonb, 'evidence_missing', '["Design document"]'::jsonb, 'framework_version', '1.1')));
+    exception when others then ok := false; s := sqlerrm; end;
+    names := names || 'record_scores stores a good row for a submitted checkpoint'::text; oks := oks || (ok and n = 1); notes := notes || coalesce(s, 'rows returned: ' || n);
+
+    ok := false; s := null; begin
+      perform public.record_scores(jsonb_build_array(jsonb_build_object(
+        'checkpoint_id', cb, 'dimension', 'PRD', 'system_stage', 2, 'confidence', 'LOW', 'rationale', 'Score checks: not submitted.',
+        'anchor_stage', null, 'evidence_used', '[]'::jsonb, 'evidence_missing', '[]'::jsonb, 'framework_version', '1.1')));
+      raise exception 'NOT_REFUSED';
+    exception when others then ok := (sqlerrm <> 'NOT_REFUSED'); s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.scores where checkpoint_id = cb and dimension = 'PRD';
+    perform set_config('role', 'authenticated', true);
+    names := names || 'record_scores refuses a checkpoint that is not submitted'::text; oks := oks || (ok and n = 0); notes := notes || (coalesce(s, 'no message') || '; stored: ' || n);
+
+    -- Each bad row differs from the latest PRD row, so without the checks it would be stored.
+    n := 0; counts := '';
+    foreach s in array array['rationale', 'version', 'used', 'missing'] loop
+      begin
+        perform public.record_scores(jsonb_build_array(jsonb_build_object(
+          'checkpoint_id', ca, 'dimension', 'PRD', 'system_stage', 3, 'confidence', 'LOW',
+          'rationale', case when s = 'rationale' then '   ' else 'Score checks: bad ' || s || '.' end,
+          'anchor_stage', null,
+          'evidence_used', case when s = 'used' then '{"id":"e1"}'::jsonb else '[]'::jsonb end,
+          'evidence_missing', case when s = 'missing' then '"Design document"'::jsonb else '[]'::jsonb end,
+          'framework_version', case when s = 'version' then 'v1.1' else '1.1' end)));
+        counts := counts || s || ' stored; ';
+      exception when check_violation then n := n + 1; end;
+    end loop;
+    perform set_config('role', 'none', true);
+    select count(*) into n2 from public.scores where checkpoint_id = ca and dimension = 'PRD' and system_stage = 3;
+    perform set_config('role', 'authenticated', true);
+    names := names || 'record_scores refuses an empty rationale, a bad version and evidence lists that are not arrays'::text;
+    oks := oks || (n = 4 and n2 = 0); notes := notes || ('refused: ' || n || ' of 4; ' || counts || 'stored: ' || n2);
+
+    -- The same rules hold for a direct insert with full privileges.
+    perform set_config('role', 'none', true);
+    n := 0;
+    begin
+      insert into public.scores (checkpoint_id, dimension, system_stage, confidence, rationale, framework_version) values (ca, 'BIZ', 2, 'LOW', '', '1');
+    exception when check_violation then n := n + 1; end;
+    begin
+      insert into public.scores (checkpoint_id, dimension, system_stage, confidence, rationale, framework_version) values (ca, 'BIZ', 2, 'LOW', 'test', '');
+    exception when check_violation then n := n + 1; end;
+    begin
+      insert into public.scores (checkpoint_id, dimension, system_stage, confidence, rationale, framework_version, evidence_used) values (ca, 'BIZ', 2, 'LOW', 'test', '1', '{}');
+    exception when check_violation then n := n + 1; end;
+    begin
+      insert into public.scores (checkpoint_id, dimension, system_stage, confidence, rationale, framework_version, evidence_missing) values (ca, 'BIZ', 2, 'LOW', 'test', '1', 'null');
+    exception when check_violation then n := n + 1; end;
+    select count(*) into n2 from public.scores where checkpoint_id = ca and dimension = 'BIZ';
+    perform set_config('role', 'authenticated', true);
+    names := names || 'a direct insert of a bad score row is refused even with full privileges'::text;
+    oks := oks || (n = 4 and n2 = 0); notes := notes || ('refused: ' || n || ' of 4; stored: ' || n2);
+    s := null;
+
     -- Integrity rules, checked with full privileges -----------------------
     perform set_config('role', 'none', true);
     ok := false; s := null; begin

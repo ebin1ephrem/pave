@@ -181,3 +181,25 @@ describe("unproven lower stages on the gaps list", () => {
     expect(out.checkpoints.benchmark!.gaps.some((g) => g.issue === "unproven_below")).toBe(false);
   });
 });
+
+describe("rows sent to record_scores pass the database score checks (migration 20261219120000)", () => {
+  it("only for submitted checkpoints, with a non-empty rationale, a well-formed version and array evidence lists", () => {
+    const out = computeEnrollment({
+      checkpoints: [cp("benchmark", "submitted"), cp("midline", "in_progress"), cp("endline", "not_started")],
+      data: {
+        "cp-benchmark": benchmark,
+        "cp-midline": { responses: [answer("cus.user_testing", "feedback_changed_something")], evidence: [] },
+      },
+      scores: [],
+      overrides: [],
+    });
+    expect(out.toInsert).toHaveLength(6);
+    for (const row of out.toInsert) {
+      expect(row.checkpoint_id).toBe("cp-benchmark"); // record_scores refuses any other (G4)
+      expect(row.rationale.trim().length).toBeGreaterThan(0); // G1
+      expect(row.framework_version).toMatch(/^[0-9]+(\.[0-9]+)*$/); // G2
+      expect(Array.isArray(row.evidence_used)).toBe(true); // G3
+      expect(Array.isArray(row.evidence_missing)).toBe(true);
+    }
+  });
+});
