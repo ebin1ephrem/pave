@@ -1,5 +1,6 @@
 import { SUPABASE_URL, supabase } from "@/lib/supabase";
 import type { CheckpointSetup, CheckpointStatus, CheckpointType, Window } from "@/founder/api";
+import { profilesBlock } from "@/reports/retention";
 
 function db() {
   if (!supabase) throw new Error("PAVE is not connected to its database.");
@@ -297,8 +298,21 @@ export async function exportStartup(startupId: string, name: string): Promise<vo
   URL.revokeObjectURL(a.href);
 }
 
-/** Removes a startup's stored files, then every record of it. Cannot be undone. */
+/**
+ * Removes a startup's stored files, then every record of it. Cannot be undone. A startup with stored
+ * profiles cannot be deleted (the database refuses); that is checked first, so no evidence file is
+ * removed from a startup whose records must stay.
+ */
 export async function deleteStartup(startupId: string): Promise<void> {
+  const enrollments = await db().from("enrollments").select("id").eq("startup_id", startupId);
+  fail(enrollments.error);
+  const ids = (enrollments.data ?? []).map((e) => e.id as string);
+  if (ids.length) {
+    const reports = await db().from("reports").select("id", { count: "exact", head: true }).in("enrollment_id", ids);
+    fail(reports.error);
+    const block = profilesBlock(reports.count ?? 0);
+    if (block) throw new Error(block);
+  }
   const paths = await db().rpc("startup_file_paths", { _startup: startupId });
   fail(paths.error);
   const list = (paths.data ?? []) as string[];

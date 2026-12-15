@@ -4,6 +4,7 @@ import interSemiBoldUrl from "@/assets/pdf-fonts/Inter-SemiBold.ttf?url";
 import interTightUrl from "@/assets/pdf-fonts/InterTight-Medium.ttf?url";
 import type { CohortSummary, StartupProfile } from "./content";
 import { chartStages, polygon, ring, SPOKES } from "./hexagon";
+import { versionLabel } from "./retention";
 
 /**
  * Lays out the Venture Progression Profile and the cohort summary as PDFs, in the browser.
@@ -29,6 +30,8 @@ const FOOTER = "Merstra 2026";
 export interface Meta {
   code: string;
   generatedAt: Date;
+  /** The framework version the profile was made under, printed in the footer: "VPAF 1.1". */
+  frameworkVersion: string;
   /** Tenant logo as a data URL, for co-branding the cover. */
   logo?: { dataUrl: string; format: "PNG" | "JPEG"; width: number; height: number } | null;
 }
@@ -371,6 +374,11 @@ function brand(l: Layout, x: number, y: number) {
   d.text("PAVE", x + 10.5, y + 6);
 }
 
+/** The right-hand footer on page `page` of `pages`. Exported so tests can read it: the PDF bytes are compressed. */
+export function footerText(meta: Meta, page: number, pages: number): string {
+  return `${versionLabel(meta.frameworkVersion)} · Report ${meta.code} · Generated ${fmtDate(meta.generatedAt)} · Page ${page} of ${pages}`;
+}
+
 function footers(doc: JsPDF, meta: Meta) {
   const n = doc.getNumberOfPages();
   const w = doc.internal.pageSize.getWidth();
@@ -384,7 +392,7 @@ function footers(doc: JsPDF, meta: Meta) {
     doc.setFontSize(7.5);
     doc.setTextColor(C.muted);
     doc.text(FOOTER, 18, h - 8.5);
-    doc.text(`Report ${meta.code} · Generated ${fmtDate(meta.generatedAt)} · Page ${i} of ${n}`, w - 18, h - 8.5, { align: "right" });
+    doc.text(footerText(meta, i, n), w - 18, h - 8.5, { align: "right" });
   }
 }
 
