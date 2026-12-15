@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "@/auth/session";
 import { BulkRun } from "@/components/reports/bulk-run";
+import { StoredReportLine } from "@/components/reports/stored-report-line";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterChips } from "@/components/patterns/filter-chips";
 import { LoadState, Notice } from "@/components/patterns/notice";
@@ -18,6 +19,7 @@ import { averageStage } from "@/manager/compute";
 import { loadResults, type StartupResult } from "@/manager/results";
 import { defaultCheckpoint, useCanManage } from "@/manager/shared";
 import { deleteReport, deleteReports, downloadReport, generateCohortReport, generateStartupReport, listReports, type StoredReport } from "@/reports/api";
+import { canDeleteProfiles } from "@/reports/retention";
 import { filterStartups, matches, paginate, type PageSize, type ReportFilter, type SubmissionFilter } from "@/reports/listing";
 import { groupReports, type ReportGroup } from "@/reports/versions";
 
@@ -28,6 +30,8 @@ export default function Profiles() {
   const { label: cpLabel, options: cpOptions } = useCheckpoints();
   const { user, programId } = useSession();
   const canManage = useCanManage();
+  // Stored profiles are never lost: only a Merstra admin may delete one (docs/version-retention-spec.md).
+  const canDelete = canDeleteProfiles(user?.role);
   const key = user?.preview || !programId ? null : programId;
   const { data, loading, error } = useLoad(key, async () => ({ startups: (await loadResults({ programId: programId! }, canManage)).startups }));
   const stored = useLoad(key, () => listReports({ programId: programId! }));
@@ -117,21 +121,7 @@ export default function Profiles() {
   const download = (r: StoredReport) => void downloadReport(r).catch((e) => setMessage({ tone: "error", text: e.message }));
 
   const reportRow = (r: StoredReport, title: React.ReactNode) => (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13.5px]">
-      {title}
-      <span className="font-mono text-[12.5px]">{r.code}</span>
-      <span className="text-muted">{when(r.generated_at)}</span>
-      <span className="ml-auto flex gap-2">
-        <Button size="sm" variant="secondary" aria-label={`Download report ${r.code}`} disabled={busy === r.id} onClick={() => download(r)}>
-          <Download className="size-3.5" aria-hidden="true" /> Download
-        </Button>
-        {canManage ? (
-          <Button size="sm" variant="ghost" aria-label={`Delete report ${r.code}`} disabled={!!busy} onClick={() => remove(r)}>
-            <Trash2 className="size-3.5" aria-hidden="true" />
-          </Button>
-        ) : null}
-      </span>
-    </div>
+    <StoredReportLine report={r} title={title} busy={busy} canDelete={canDelete} onDownload={download} onDelete={remove} />
   );
 
   return (
@@ -279,7 +269,7 @@ export default function Profiles() {
                   <div>
                     <h2 id="stored-heading" className="text-[17px] font-medium tracking-[-0.02em]">Stored reports</h2>
                     <p className="mt-1 text-[13.5px] text-muted">
-                      The latest report per startup for the {cpLabel(type)}, newest first. A regenerated profile gets a new ID; earlier versions stay listed and downloadable until deleted.
+                      The latest report per startup for the {cpLabel(type)}, newest first. A regenerated profile gets a new ID; earlier versions stay listed and downloadable. Each shows the framework version it was made under. Only a Merstra admin can delete a stored profile.
                     </p>
                   </div>
                   {groups.length === 0 ? (
@@ -333,7 +323,7 @@ export default function Profiles() {
                                         {g.earlier.map((r) => (
                                           <div key={r.id}>{reportRow(r, null)}</div>
                                         ))}
-                                        {canManage ? (
+                                        {canDelete ? (
                                           <div className="pt-1">
                                             <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => removeEarlier(g, label)}>
                                               {busy === `earlier:${g.key}` ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Trash2 className="size-3.5" aria-hidden="true" />}
