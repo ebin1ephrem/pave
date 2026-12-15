@@ -9,11 +9,12 @@
 
 - **Proven stage:** a stage from 2 to 9 whose stage test is met by proof that is accepted, pending review or weak. Rejected proof doesn't count. Stage 1 needs no proof and is always proven.
   - **Stages 2 and 3 only:** a real written answer that meets the stage test also makes the stage proven. "Real" means the answer already counts under rules 5 and 6 (not blank, placeholder or template text, and not contradicted). From Stage 4 up, a written answer alone never makes a stage proven.
+  - A chosen option with no typed text is not a written answer and does not cover a stage (rule 5). Decided 15 December 2026.
   - A stage that is proven only by a written answer does not raise confidence. Confidence still comes from the proof for the awarded stage, as today.
 - **Unproven lower stages:** for awarded stage `S`, every stage from 2 to `S − 1` that is not proven.
 - **Unbroken stage:** the highest stage `U` such that every stage from 2 to `U` is proven. If Stage 2 is unproven, `U` is 1.
 
-> Decided by Merstra on 14 December 2026: a real written answer covers Stages 2 and 3. Reason: with proof-only, 24 of 39 rehearsal startups showed LOW on at least one dimension, mostly Product and Team, which would make LOW too common to mean anything. Early Explore work rarely leaves attachable proof; from Stage 4 up it does, so proof stays required there.
+> Decided by Merstra on 14 December 2026: a real written answer covers Stages 2 and 3. Reason: with proof-only, 24 of 39 rehearsal startups showed LOW because of unproven lower stages, mostly on Product and Team, which would make LOW too common to mean anything. Early Explore work rarely leaves attachable proof; from Stage 4 up it does, so proof stays required there.
 
 ## 1. Framework text (do this first)
 
