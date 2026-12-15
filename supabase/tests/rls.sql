@@ -10,7 +10,7 @@ declare
   fc uuid := gen_random_uuid(); x1 uuid := gen_random_uuid(); x2 uuid := gen_random_uuid();
   x3 uuid := gen_random_uuid(); x4 uuid := gen_random_uuid();
   t1 uuid; t2 uuid; p1 uuid; p1b uuid; p2 uuid; pnew uuid; se uuid; log_id bigint; loop_n int;
-  rep_id uuid; rep_path text;
+  rep_id uuid; rep_path text; cm uuid; counts text; counts2 text;
   sa uuid; sb uuid; sc uuid; sd uuid; ea uuid; eb uuid; ed uuid; ca uuid; cb uuid; cd uuid;
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; ok2 boolean; s text;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
@@ -545,6 +545,157 @@ begin
     names := names || 'a Merstra admin can delete a stored profile row and its file'::text;
     oks := oks || (s is null and n = 1 and n2 = 1); notes := notes || coalesce(s, 'rows deleted: ' || n || ', files deleted: ' || n2);
     perform set_config('storage.allow_delete_query', '', true);
+
+    -- Checkpoint setup (CLAUDE.md "Checkpoints"; migration 20261217120000_checkpoint_setup) -------
+    -- Startup A's Midline gets an answer, evidence and a score, and P1's Midline window is open, so
+    -- switching Midline off can be shown to delete nothing and to close the window.
+    perform set_config('role', 'none', true);
+    select id into cm from public.checkpoints where enrollment_id = ea and type = 'midline';
+    insert into public.responses (checkpoint_id, question_id, option_id, entered_by) values (cm, 'cus.segment_clarity', 'own_belief', fa);
+    insert into public.evidence (checkpoint_id, kind, url, evidence_type, dimension, uploaded_by)
+    values (cm, 'link', 'https://example.org/midline', 'conversation_notes', 'CUS', fa);
+    insert into public.scores (checkpoint_id, dimension, system_stage, confidence, rationale, framework_version)
+    values (cm, 'CUS', 2, 'MEDIUM', 'test', '1');
+    insert into public.checkpoint_windows (program_id, type, is_open) values (p1, 'midline', true)
+    on conflict (program_id, type) do update set is_open = true;
+    select (select count(*) from public.responses where checkpoint_id = cm) || '/' || (select count(*) from public.evidence where checkpoint_id = cm)
+           || '/' || (select count(*) from public.scores where checkpoint_id = cm) into counts;
+    perform set_config('role', 'authenticated', true);
+
+    -- 1 and 7. The program's manager switches Midline and Endline off, then on again.
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    ok := true; s := null; begin
+      perform public.set_checkpoint_setup(p1, 'evaluation');
+    exception when others then ok := false; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.programs where id = p1 and checkpoint_setup = 'evaluation';
+    select (select count(*) from public.responses where checkpoint_id = cm) || '/' || (select count(*) from public.evidence where checkpoint_id = cm)
+           || '/' || (select count(*) from public.scores where checkpoint_id = cm) into counts2;
+    select count(*) into n2 from public.checkpoint_windows where program_id = p1 and type = 'midline' and is_open;
+    ok2 := not public.checkpoint_enabled(cm);
+    perform set_config('role', 'authenticated', true);
+    names := names || 'switching Midline off keeps its answers, evidence and scores, and closes its window'::text;
+    oks := oks || (ok and n = 1 and counts2 = counts and n2 = 0 and ok2);
+    notes := notes || coalesce(s, 'answers/evidence/scores before ' || counts || ', after ' || counts2 || '; open windows: ' || n2 || '; switched off: ' || ok2);
+    ok2 := true; s := null; begin
+      perform public.set_checkpoint_setup(p1, 'full');
+    exception when others then ok2 := false; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n2 from public.programs where id = p1 and checkpoint_setup = 'full';
+    select (select count(*) from public.responses where checkpoint_id = cm) || '/' || (select count(*) from public.evidence where checkpoint_id = cm)
+           || '/' || (select count(*) from public.scores where checkpoint_id = cm) into counts2;
+    perform set_config('role', 'authenticated', true);
+    names := names || 'a program''s manager switches Midline and Endline off and on through set_checkpoint_setup'::text;
+    oks := oks || (ok and n = 1 and ok2 and n2 = 1); notes := notes || coalesce(s, 'evaluation set: ' || n || ', full set: ' || n2);
+    names := names || 'switching Midline back on shows the same answers, evidence and scores again'::text;
+    oks := oks || (counts2 = counts and public.checkpoint_enabled(cm)); notes := notes || ('before ' || counts || ', after ' || counts2 || ', switched on: ' || public.checkpoint_enabled(cm));
+
+    -- The change is recorded by the programs audit trigger: the caller and the column name, not the values.
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.audit_log
+    where table_name = 'programs' and action = 'UPDATE' and actor = m1 and row_id = p1::text and new_row -> 'columns' ? 'checkpoint_setup';
+    perform set_config('role', 'authenticated', true);
+    names := names || 'each setup change is in the audit log with the caller'::text; oks := oks || (n = 2); notes := notes || ('rows: ' || n);
+
+    -- 2. The tenant's customer admin.
+    perform set_config('request.jwt.claims', json_build_object('sub', ta1, 'role', 'authenticated')::text, true);
+    ok := true; s := null; begin
+      perform public.set_checkpoint_setup(p1, 'benchmark_endline');
+      select count(*) into n from public.programs where id = p1 and checkpoint_setup = 'benchmark_endline';
+      perform public.set_checkpoint_setup(p1, 'full');
+      select count(*) into n2 from public.programs where id = p1 and checkpoint_setup = 'full';
+    exception when others then ok := false; s := sqlerrm; end;
+    names := names || 'the tenant''s customer admin can switch Midline off and on'::text; oks := oks || (ok and n = 1 and n2 = 1); notes := notes || coalesce(s, 'benchmark_endline set: ' || n || ', full set: ' || n2);
+
+    -- 3. Managers of other programs, in the same tenant and in another.
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    ok := false; s := null; begin
+      perform public.set_checkpoint_setup(p1b, 'evaluation');
+    exception when others then ok := true; s := sqlerrm; end;
+    perform set_config('request.jwt.claims', json_build_object('sub', m2, 'role', 'authenticated')::text, true);
+    ok2 := false; begin
+      perform public.set_checkpoint_setup(p1, 'evaluation');
+    exception when others then ok2 := true; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.programs where id in (p1, p1b) and checkpoint_setup = 'full';
+    perform set_config('role', 'authenticated', true);
+    names := names || 'a manager of another program, same tenant or another, cannot change the setup'::text;
+    oks := oks || (ok and ok2 and n = 2); notes := notes || (coalesce(s, 'same-tenant change allowed') || '; other tenant refused: ' || ok2 || '; unchanged: ' || n);
+
+    -- 4. A founder and a signed-out visitor.
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
+    ok := false; s := null; begin
+      perform public.set_checkpoint_setup(p1, 'evaluation');
+    exception when others then ok := true; s := sqlerrm; end;
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    perform set_config('role', 'anon', true);
+    ok2 := false; begin
+      perform public.set_checkpoint_setup(p1, 'evaluation');
+    exception when insufficient_privilege then ok2 := true; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.programs where id = p1 and checkpoint_setup = 'full';
+    perform set_config('role', 'authenticated', true);
+    names := names || 'a founder and a signed-out visitor cannot change the setup'::text;
+    oks := oks || (ok and ok2 and n = 1); notes := notes || (coalesce(s, 'founder change allowed') || '; signed out refused: ' || ok2 || '; unchanged: ' || n);
+
+    -- 5. A direct update is refused by the column grant, even with the function's switch set by hand.
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    ok := false; s := null; begin
+      perform set_config('pave.setup_change', 'on', true);
+      update public.programs set checkpoint_setup = 'evaluation' where id = p1;
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    perform set_config('pave.setup_change', 'off', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', ta1, 'role', 'authenticated')::text, true);
+    ok2 := false; begin
+      update public.programs set checkpoint_setup = 'evaluation' where id = p1;
+    exception when insufficient_privilege then ok2 := true; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.programs where id = p1 and checkpoint_setup = 'full';
+    perform set_config('role', 'authenticated', true);
+    names := names || 'a manager or customer admin cannot update checkpoint_setup directly'::text;
+    oks := oks || (ok and ok2 and n = 1); notes := notes || (coalesce(s, 'manager update allowed') || '; customer admin refused: ' || ok2 || '; unchanged: ' || n);
+
+    -- 6. Unknown values are refused; no allowed value switches the Benchmark off.
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    n2 := 0;
+    foreach s in array array['none', 'midline_endline', 'endline', 'Full', ''] loop
+      begin
+        perform public.set_checkpoint_setup(p1, s);
+      exception when others then n2 := n2 + 1; end;
+    end loop;
+    begin
+      perform public.set_checkpoint_setup(p1, null);
+    exception when others then n2 := n2 + 1; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.programs where id = p1 and checkpoint_setup = 'full';
+    -- With full privileges and past the guard trigger, the column's own check still refuses it.
+    ok := false; begin
+      perform set_config('pave.setup_change', 'on', true);
+      update public.programs set checkpoint_setup = 'endline_only' where id = p1;
+    exception when check_violation then ok := true; end;
+    perform set_config('pave.setup_change', 'off', true);
+    ok2 := public.checkpoint_type_enabled('evaluation', 'benchmark') and public.checkpoint_type_enabled('benchmark_endline', 'benchmark')
+           and public.checkpoint_type_enabled('full', 'benchmark') and not public.checkpoint_type_enabled('evaluation', 'midline')
+           and not public.checkpoint_type_enabled('evaluation', 'endline') and not public.checkpoint_type_enabled('benchmark_endline', 'midline');
+    perform set_config('role', 'authenticated', true);
+    names := names || 'unknown setups are refused and every setup keeps the Benchmark on'::text;
+    oks := oks || (n2 = 6 and n = 1 and ok and ok2); notes := notes || ('refused: ' || n2 || ' of 6; unchanged: ' || n || '; column check: ' || ok || '; benchmark always on: ' || ok2);
+
+    -- 8. The Merstra admin: set_checkpoint_setup allows only the program's managers and the tenant's
+    -- customer admins (manages_program), and admin_update_program does not take checkpoint_setup.
+    perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true);
+    ok := false; s := null; begin
+      perform public.set_checkpoint_setup(p1, 'evaluation');
+    exception when others then ok := true; s := sqlerrm; end;
+    ok2 := false; begin
+      perform public.admin_update_program(p1, '{"checkpoint_setup":"evaluation"}'::jsonb);
+    exception when invalid_parameter_value then ok2 := true; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.programs where id = p1 and checkpoint_setup = 'full';
+    perform set_config('role', 'authenticated', true);
+    names := names || 'the Merstra admin cannot change the setup (only managers and customer admins can)'::text;
+    oks := oks || (ok and ok2 and n = 1); notes := notes || (coalesce(s, 'set_checkpoint_setup allowed') || '; admin_update_program refused: ' || ok2 || '; unchanged: ' || n);
+    s := null;
 
     -- Integrity rules, checked with full privileges -----------------------
     perform set_config('role', 'none', true);
