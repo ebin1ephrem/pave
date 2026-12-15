@@ -210,6 +210,12 @@ export const NAV: Record<Role, NavSection[]> = {
           empty: { title: "No gaps to show", body: "Choose a program in the bar above." },
         },
         {
+          label: "Profiles",
+          href: "/manager/profiles",
+          icon: FileText,
+          empty: { title: "No profiles generated", body: "Choose a program in the bar above." },
+        },
+        {
           label: "Aggregate",
           href: "/admin/aggregate",
           icon: Sigma,
