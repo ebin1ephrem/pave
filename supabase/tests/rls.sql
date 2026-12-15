@@ -10,6 +10,7 @@ declare
   fc uuid := gen_random_uuid(); x1 uuid := gen_random_uuid(); x2 uuid := gen_random_uuid();
   x3 uuid := gen_random_uuid(); x4 uuid := gen_random_uuid();
   t1 uuid; t2 uuid; p1 uuid; p1b uuid; p2 uuid; pnew uuid; se uuid; log_id bigint; loop_n int;
+  rep_id uuid; rep_path text;
   sa uuid; sb uuid; sc uuid; sd uuid; ea uuid; eb uuid; ed uuid; ca uuid; cb uuid; cd uuid;
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; ok2 boolean; s text;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
@@ -451,6 +452,99 @@ begin
       perform public.open_startup_as_admin(sa, 'support_request', null);
     exception when insufficient_privilege then ok := true; end;
     names := names || 'signed-out visitors cannot call open_startup_as_admin'::text; oks := oks || ok; notes := notes || 'anon'::text;
+
+    -- Stored profiles are never lost (docs/version-retention-spec.md section 3) ---------
+    -- Manager m1 generates startup A's profile as the app does: the file, then the row with its version.
+    rep_path := p1 || '/' || ea || '/VPP-2026-RLSA01.pdf';
+    perform set_config('role', 'none', true);
+    insert into storage.objects (bucket_id, name) values ('reports', rep_path);
+    -- Supabase's storage API sets this before it deletes; set here so a refusal below comes from the
+    -- delete policy, not from the guard against direct deletes.
+    perform set_config('storage.allow_delete_query', 'true', true);
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    ok := true; s := null; begin
+      insert into public.reports (code, kind, program_id, enrollment_id, checkpoint_type, storage_path, file_name, framework_version)
+      values ('VPP-2026-RLSA01', 'startup', p1, ea, 'benchmark', rep_path, 'VPP A Benchmark VPP-2026-RLSA01.pdf', '1.1')
+      returning id into rep_id;
+    exception when others then ok := false; s := sqlerrm; end;
+    select count(*) into n from public.reports where id = rep_id and framework_version = '1.1';
+    ok2 := false; begin
+      insert into public.reports (code, kind, program_id, enrollment_id, checkpoint_type, storage_path, file_name)
+      values ('VPP-2026-RLSA02', 'startup', p1, ea, 'benchmark', p1 || '/' || ea || '/VPP-2026-RLSA02.pdf', 'no version.pdf');
+    exception when not_null_violation then ok2 := true; end;
+    n2 := 0; begin
+      insert into public.reports (code, kind, program_id, enrollment_id, checkpoint_type, storage_path, file_name, framework_version)
+      values ('VPP-2026-RLSA03', 'startup', p1, ea, 'benchmark', p1 || '/' || ea || '/VPP-2026-RLSA03.pdf', 'bad version.pdf', 'v1.1');
+    exception when check_violation then n2 := 1; end;
+    names := names || 'a generated profile stores its framework version; a row without one is refused'::text;
+    oks := oks || (ok and n = 1 and ok2 and n2 = 1); notes := notes || coalesce(s, 'stored with 1.1: ' || n || ', no version refused: ' || ok2 || ', bad version refused: ' || n2);
+
+    -- The program's manager and the tenant's customer admin try to delete the row, then the file.
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    s := null; n := null; n2 := null; begin
+      delete from public.reports where id = rep_id;
+      get diagnostics n = row_count;
+      delete from storage.objects where bucket_id = 'reports' and name = rep_path;
+      get diagnostics n2 = row_count;
+    exception when others then s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select (select count(*) from public.reports where id = rep_id) + (select count(*) from storage.objects where bucket_id = 'reports' and name = rep_path) into loop_n;
+    perform set_config('role', 'authenticated', true);
+    names := names || 'a manager cannot delete a stored profile row or its file'::text;
+    oks := oks || (s is null and n = 0 and n2 = 0 and loop_n = 2); notes := notes || coalesce(s, 'rows deleted: ' || n || ', files deleted: ' || n2 || ', still stored: ' || loop_n);
+
+    perform set_config('request.jwt.claims', json_build_object('sub', ta1, 'role', 'authenticated')::text, true);
+    s := null; n := null; n2 := null; begin
+      delete from public.reports where id = rep_id;
+      get diagnostics n = row_count;
+      delete from storage.objects where bucket_id = 'reports' and name = rep_path;
+      get diagnostics n2 = row_count;
+    exception when others then s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select (select count(*) from public.reports where id = rep_id) + (select count(*) from storage.objects where bucket_id = 'reports' and name = rep_path) into loop_n;
+    perform set_config('role', 'authenticated', true);
+    names := names || 'a customer admin cannot delete a stored profile row or its file'::text;
+    oks := oks || (s is null and n = 0 and n2 = 0 and loop_n = 2); notes := notes || coalesce(s, 'rows deleted: ' || n || ', files deleted: ' || n2 || ', still stored: ' || loop_n);
+
+    -- Nobody can delete a program, an enrollment or a startup that has stored profiles. A delete that
+    -- is not refused raises NOT_REFUSED, which rolls it back so the fixtures below stay intact.
+    perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true);
+    ok := false; s := null; begin
+      delete from public.programs where id = p1;
+      raise exception 'NOT_REFUSED';
+    exception when restrict_violation then ok := true; s := sqlerrm;
+              when others then s := sqlerrm; end;
+    select count(*) into n from public.programs where id = p1;
+    names := names || 'deleting a program with stored profiles is refused, even for the Merstra admin'::text;
+    oks := oks || (ok and n = 1 and s like '%stored profile%'); notes := notes || coalesce(s, 'no message');
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    ok := false; s := null; begin
+      delete from public.enrollments where id = ea;
+      raise exception 'NOT_REFUSED';
+    exception when restrict_violation then ok := true; s := sqlerrm;
+              when others then s := sqlerrm; end;
+    perform set_config('request.jwt.claims', json_build_object('sub', ta1, 'role', 'authenticated')::text, true);
+    ok2 := false; begin
+      perform public.delete_startup(sa);
+      raise exception 'NOT_REFUSED';
+    exception when restrict_violation then ok2 := true;
+              when others then null; end;
+    select count(*) into n from public.enrollments where id = ea;
+    names := names || 'deleting an enrollment, or its startup, with stored profiles is refused'::text;
+    oks := oks || (ok and ok2 and n = 1 and s like '%stored profile%'); notes := notes || (coalesce(s, 'no message') || '; startup delete refused: ' || ok2);
+
+    -- The Merstra admin deletes the file and the row.
+    perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true);
+    s := null; n := null; n2 := null; begin
+      delete from storage.objects where bucket_id = 'reports' and name = rep_path;
+      get diagnostics n2 = row_count;
+      delete from public.reports where id = rep_id;
+      get diagnostics n = row_count;
+    exception when others then s := sqlerrm; end;
+    names := names || 'a Merstra admin can delete a stored profile row and its file'::text;
+    oks := oks || (s is null and n = 1 and n2 = 1); notes := notes || coalesce(s, 'rows deleted: ' || n || ', files deleted: ' || n2);
+    perform set_config('storage.allow_delete_query', '', true);
 
     -- Integrity rules, checked with full privileges -----------------------
     perform set_config('role', 'none', true);

@@ -16,7 +16,7 @@ const pdf = () => import("./pdf");
 
 const LONG_NAME =
   "Rehearsal venture 05 Integrated Smallholder Cold-Chain, Traceability and Post-Harvest Loss Reduction Cooperative Services Private Limited (Pilot Phase Two)";
-const meta = (logo: Meta["logo"] = null): Meta => ({ code: "VPP-2026-AAAAAA", generatedAt: new Date("2026-12-14T00:00:00Z"), logo });
+const meta = (logo: Meta["logo"] = null): Meta => ({ code: "VPP-2026-AAAAAA", generatedAt: new Date("2026-12-14T00:00:00Z"), frameworkVersion: "1.1", logo });
 
 const cp: Checkpoint = { id: "cp-benchmark", type: "benchmark", status: "submitted", submitted_at: "2026-11-01T09:00:00Z" };
 const result = (name: string): StartupResult => ({
@@ -126,5 +126,14 @@ describe("hexagon chart on page 2", () => {
     const body = await text(await renderStartupProfile(withStages([1, 4, 3, 2, 1, 2]), meta()));
     expect(body).toMatch(/\/ca 0\.55/);
     expect(body).toMatch(/\/ca 1\b/);
+  });
+});
+
+describe("the footer names the framework version (docs/version-retention-spec.md section 3)", () => {
+  // The PDF bytes are compressed, so the footer is checked through the text the renderer draws.
+  it("prints VPAF and the version on every page, beside the report ID", async () => {
+    const { footerText } = await pdf();
+    expect(footerText(meta(), 1, 3)).toBe("VPAF 1.1 · Report VPP-2026-AAAAAA · Generated 14 December 2026 · Page 1 of 3");
+    expect(footerText({ ...meta(), frameworkVersion: "1" }, 2, 2)).toMatch(/^VPAF 1 · Report /);
   });
 });
