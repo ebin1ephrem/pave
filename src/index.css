@@ -319,6 +319,15 @@
   }
 }
 
+@layer components {
+  /* While the cookie notice is open (cookie-notice.tsx sets this on <html>), the back-to-top button
+     steps aside so the notice never covers it. Hidden, not just transparent, so it leaves the tab order.
+     The button is on the ui branch (.site-to-top); until then this rule matches nothing. */
+  html[data-cookie-notice="open"] .site-to-top {
+    visibility: hidden;
+  }
+}
+
 @layer utilities {
   .on-dark {
     --color-line: rgba(255, 255, 255, 0.08);

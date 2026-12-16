@@ -6,7 +6,7 @@ import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SITE, contactFor } from "@/site/config";
-import { CookieNotice } from "./cookie-notice";
+import { CookieNotice, openCookieSettings } from "./cookie-notice";
 import { Pending } from "./primitives";
 
 const NAV = [
@@ -219,7 +219,16 @@ function SiteFooter() {
           </div>
         </div>
         <div className="mt-14 flex flex-col gap-2 border-t border-line pt-6 text-[12.5px] text-on-dark-faint sm:flex-row sm:justify-between">
-          <p>© 2026 Merstra. All rights reserved.</p>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>© 2026 Merstra. All rights reserved.</span>
+            <button
+              type="button"
+              onClick={openCookieSettings}
+              className="cursor-pointer text-on-dark-muted underline underline-offset-2 transition-colors hover:text-on-dark max-sm:min-h-11"
+            >
+              Cookie settings
+            </button>
+          </p>
           <Pending note="Office addresses to show">
             <p>{SITE.offices}</p>
           </Pending>
