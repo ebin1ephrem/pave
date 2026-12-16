@@ -118,8 +118,12 @@ async function deliver(row: { id: string; to_email: string; template: string; pa
 
 async function dispatch(limit = 50) {
   const { data } = await admin.from("email_outbox").select("id, to_email, template, payload").eq("status", "queued").order("created_at").limit(limit);
-  for (const row of data ?? []) await deliver(row);
-  return (data ?? []).length;
+  // Reminders are queued by the database (queue_due_reminders), which does not know the site
+  // address, so their links are completed here. Rows queued by this function already carry it.
+  const rows = data ?? [];
+  const site = rows.some((r) => !r.payload?.site) ? siteOf() : null;
+  for (const row of rows) await deliver(row.payload?.site || !site ? row : { ...row, payload: { ...row.payload, site } });
+  return rows.length;
 }
 
 async function queue(rows: { tenant_id: string | null; to_email: string; template: string; payload: Record<string, unknown> }[]) {

@@ -46,13 +46,37 @@ const TEMPLATES: Record<TemplateName, (p: Payload) => Rendered> = {
       `Start here: ${p.site}/founder/assessment` +
       footer,
   }),
-  reminder: (p) => ({
-    subject: `${cp(p)} for ${p.startup} is due on ${p.due_date}`,
-    text:
-      `The ${cp(p)} assessment for ${p.startup} in ${p.program} has not been submitted yet.${due(p)}\n\n` +
-      `Continue here: ${p.site}/founder/assessment` +
-      footer,
-  }),
+  // `kind` is set by queue_due_reminders: due_in_7, due_in_3 or overdue. Without it (rows queued
+  // before 20261220120000) the 3-day wording is used, as before.
+  reminder: (p) => {
+    if (p.kind === "overdue") {
+      return {
+        subject: `${cp(p)} for ${p.startup} was due on ${p.due_date}`,
+        text:
+          `The ${cp(p)} assessment for ${p.startup} in ${p.program} was due on ${p.due_date} and has not been submitted yet.\n\n` +
+          `It is still open, and your answers so far are saved. If you need more time, let your program manager know.\n\n` +
+          `Continue here: ${p.site}/founder/assessment` +
+          footer,
+      };
+    }
+    if (p.kind === "due_in_7") {
+      return {
+        subject: `Reminder: ${cp(p)} for ${p.startup} is due on ${p.due_date}`,
+        text:
+          `The ${cp(p)} assessment for ${p.startup} in ${p.program} is due on ${p.due_date}.\n\n` +
+          `It saves as you go, so you can finish it over a few sittings.\n\n` +
+          `Continue here: ${p.site}/founder/assessment` +
+          footer,
+      };
+    }
+    return {
+      subject: `${cp(p)} for ${p.startup} is due on ${p.due_date}`,
+      text:
+        `The ${cp(p)} assessment for ${p.startup} in ${p.program} has not been submitted yet.${due(p)}\n\n` +
+        `Continue here: ${p.site}/founder/assessment` +
+        footer,
+    };
+  },
   evidence_requested: (p) => ({
     subject: `Evidence requested for ${p.startup}`,
     text:
