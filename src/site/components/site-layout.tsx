@@ -1,5 +1,5 @@
 import { ArrowRight, Menu, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { ROLE_HOME, useSession } from "@/auth/session";
 import { Brand } from "@/components/shell/brand";
@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { SITE, contactFor } from "@/site/config";
 import { CookieNotice } from "./cookie-notice";
 import { Pending } from "./primitives";
+import { BackToTop, ScrollProgress, useInert, useScrollChrome } from "./scroll-chrome";
 
 const NAV = [
   { to: "/product", label: "Product" },
@@ -75,107 +76,139 @@ function ScrollManager() {
   return null;
 }
 
-function SiteHeader() {
+const HOME_LINK_ID = "site-home";
+
+/**
+ * Full-width bar at the top of the page; past 40px of scroll it becomes a centred, translucent
+ * pill detached from the top. On small screens the pill holds the logo and a menu button that
+ * opens a drawer. Only transform and opacity animate (index.css, "Public site").
+ */
+function SiteHeader({ floating }: { floating: boolean }) {
   const { user } = useSession();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const drawer = useInert<HTMLElement>(!open);
+  const home = user ? (user.role ? ROLE_HOME[user.role] : "/founder") : "/sign-in";
 
   useEffect(() => setOpen(false), [pathname]);
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
 
-  const account = user ? (
-    <Button asChild variant="ghost" size="sm">
-      <Link to={(user.role ? ROLE_HOME[user.role] : "/founder")}>Open PAVE</Link>
-    </Button>
-  ) : (
-    <Button asChild variant="ghost" size="sm">
-      <Link to="/sign-in">Sign in</Link>
-    </Button>
-  );
+  const close = (refocus: boolean) => {
+    setOpen(false);
+    if (refocus) toggle.current?.focus();
+  };
 
   return (
     <header
-      className={cn(
-        "sticky top-0 z-40 border-b bg-canvas/90 backdrop-blur transition-colors duration-200",
-        scrolled || open ? "border-line" : "border-transparent",
-      )}
+      data-floating={floating || open}
+      className="site-header sticky top-0 z-40 h-16"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) close(true);
+      }}
     >
-      <div className="page-shell flex h-16 items-center justify-between gap-6">
-        <Link to="/" className="inline-flex items-baseline gap-1.5" aria-label="PAVE, home">
-          <Brand />
-        </Link>
+      <div aria-hidden="true" className="site-header-bar site-glass absolute inset-0 border-b border-line" />
+      <div className="site-header-row page-shell relative h-16">
+        <div
+          aria-hidden="true"
+          className="site-header-pill site-glass absolute inset-x-2 inset-y-1.5 rounded-full border border-line shadow-[var(--shadow-float)] md:inset-x-2.5 lg:inset-x-5"
+        />
+        <div className="relative flex h-full items-center justify-between gap-6">
+          <Link id={HOME_LINK_ID} to="/" className="inline-flex items-center rounded-full" aria-label="PAVE, home">
+            <Brand />
+          </Link>
 
-        <nav aria-label="Main" className="hidden lg:block">
-          <ul className="flex items-center gap-1">
-            {NAV.map((item) => (
-              <li key={item.to}>
-                <NavLink
-                  to={item.to}
-                  className={({ isActive }) =>
-                    cn(
-                      "rounded-[6px] px-3 py-2 text-[13.5px] transition-colors hover:bg-subtle hover:text-ink",
-                      isActive ? "font-medium text-ink" : "text-muted",
-                    )
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
+          <nav aria-label="Main" className="hidden lg:block">
+            <ul className="flex items-center gap-1">
+              {NAV.map((item) => (
+                <li key={item.to}>
+                  <NavLink
+                    to={item.to}
+                    className={({ isActive }) =>
+                      cn(
+                        "relative inline-flex h-9 items-center rounded-full px-3.5 text-[13.5px] hover:text-ink",
+                        isActive ? "font-medium text-ink" : "text-muted-strong",
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {item.label}
+                        {isActive ? (
+                          <span aria-hidden="true" className="absolute inset-x-3.5 bottom-1 h-[2px] rounded-full bg-accent" />
+                        ) : null}
+                      </>
+                    )}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
 
-        <div className="hidden items-center gap-2 lg:flex">
-          {account}
-          <Button asChild size="sm">
-            <Link to="/demo">Book a demo</Link>
-          </Button>
+          <div className="hidden items-center gap-2 lg:flex">
+            <Button asChild variant="ghost" size="sm" className="rounded-full text-muted-strong">
+              <Link to={home}>{user ? "Open PAVE" : "Sign in"}</Link>
+            </Button>
+            <Button asChild size="sm" className="rounded-full">
+              <Link to="/demo">Book a demo</Link>
+            </Button>
+          </div>
+
+          {/* The pill is 52px tall and this button 44px, so 4px all round when the button is concentric with the
+              pill's rounded end. The pill edge is 8px (10px from 768px) from the screen edge and the content edge
+              20px (24px), so the button moves out by 8px (10px). */}
+          <button
+            ref={toggle}
+            type="button"
+            className="-mr-2 grid size-11 cursor-pointer place-items-center rounded-full hover:bg-subtle md:-mr-2.5 lg:hidden"
+            aria-expanded={open}
+            aria-controls="mobile-nav"
+            onClick={() => setOpen((o) => !o)}
+          >
+            {open ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
+            <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
+          </button>
         </div>
-
-        <button
-          type="button"
-          className="grid size-10 place-items-center rounded-[8px] hover:bg-subtle lg:hidden"
-          aria-expanded={open}
-          aria-controls="mobile-nav"
-          onClick={() => setOpen((o) => !o)}
-        >
-          {open ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
-          <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
-        </button>
       </div>
 
-      {open ? (
-        <nav id="mobile-nav" aria-label="Main" className="border-t border-line bg-canvas lg:hidden">
-          <ul className="page-shell grid gap-1 py-4">
-            {NAV.map((item) => (
-              <li key={item.to}>
-                <NavLink
-                  to={item.to}
-                  className={({ isActive }) =>
-                    cn("block rounded-[8px] px-3 py-3 text-[15px]", isActive ? "bg-subtle font-medium" : "text-ink")
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              </li>
-            ))}
-            <li className="mt-3 grid grid-cols-2 gap-2">
-              <Button asChild variant="secondary">
-                <Link to={user ? (user.role ? ROLE_HOME[user.role] : "/founder") : "/sign-in"}>{user ? "Open PAVE" : "Sign in"}</Link>
-              </Button>
-              <Button asChild>
-                <Link to="/demo">Book a demo</Link>
-              </Button>
+      <nav
+        ref={drawer}
+        id="mobile-nav"
+        aria-label="Main"
+        data-open={open}
+        className="site-drawer absolute inset-x-3 top-[calc(100%+var(--site-float-offset)+6px)] rounded-[22px] border border-line bg-canvas p-3 shadow-[var(--shadow-lifted)] md:inset-x-auto md:right-6 md:w-[340px] lg:hidden"
+      >
+        <ul className="grid gap-1">
+          {NAV.map((item) => (
+            <li key={item.to}>
+              <NavLink
+                to={item.to}
+                onClick={() => close(false)}
+                className={({ isActive }) =>
+                  cn(
+                    "flex min-h-11 items-center gap-2.5 rounded-[14px] px-3.5 text-[15px]",
+                    isActive ? "bg-subtle font-medium text-ink" : "text-ink hover:bg-subtle",
+                  )
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive ? <span aria-hidden="true" className="size-1.5 rounded-full bg-accent ring-1 ring-ink" /> : null}
+                    {item.label}
+                  </>
+                )}
+              </NavLink>
             </li>
-          </ul>
-        </nav>
-      ) : null}
+          ))}
+          <li className="mt-2 grid grid-cols-2 gap-2 border-t border-line pt-3">
+            <Button asChild variant="secondary" className="rounded-full">
+              <Link to={home} onClick={() => close(false)}>{user ? "Open PAVE" : "Sign in"}</Link>
+            </Button>
+            <Button asChild className="rounded-full">
+              <Link to="/demo" onClick={() => close(false)}>Book a demo</Link>
+            </Button>
+          </li>
+        </ul>
+      </nav>
     </header>
   );
 }
@@ -260,8 +293,10 @@ export function CtaBand() {
 }
 
 export function SiteLayout() {
+  const { progressRef, floating, pastScreen } = useScrollChrome();
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="site flex min-h-dvh flex-col">
+      <ScrollProgress barRef={progressRef} />
       <a
         href="#main"
         className="sr-only z-50 rounded-[8px] bg-ink px-4 py-2 text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
@@ -269,12 +304,13 @@ export function SiteLayout() {
         Skip to content
       </a>
       <ScrollManager />
-      <SiteHeader />
+      <SiteHeader floating={floating} />
       <main id="main" className="flex-1">
         <Outlet />
         <CtaBand />
       </main>
       <SiteFooter />
+      <BackToTop shown={pastScreen} focusId={HOME_LINK_ID} />
       <CookieNotice />
     </div>
   );

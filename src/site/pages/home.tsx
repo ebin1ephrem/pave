@@ -61,7 +61,7 @@ export default function Home() {
       <header className="relative overflow-hidden">
         <div aria-hidden="true" className="dot-grid absolute inset-x-0 top-0 h-[520px] [mask-image:linear-gradient(to_bottom,black,transparent)] opacity-70" />
         <div className="page-shell relative pt-14 pb-16 md:pt-24 md:pb-24">
-          <div className="max-w-[920px]">
+          <div className="max-w-[1040px]">
             <Eyebrow>Venture progression assessment</Eyebrow>
             <h1 className="display-xl mt-4">
               Know where every startup in your program stands.{" "}

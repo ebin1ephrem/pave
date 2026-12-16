@@ -133,3 +133,79 @@ These are built only from the tokens above.
 | Confidence dot | 6px dot inside the stage badge: `ok` for high, `warn` for medium, `danger` for low. Always paired with a text label for screen readers. |
 | Step states | Done: "Done" in `ok`. Current: ink border and accent bar. Upcoming: `subtle` fill. |
 | Danger button | See button variants. |
+
+## Public site
+
+Applies only inside the public site's layout (`.site` on `SiteLayout`, routes `/`, `/product`, `/framework`, `/who-its-for`, `/pricing`, `/about`, `/demo`, `/contact`, `/faq`, `/privacy`, `/terms`). Every value is in `src/index.css`: the `@theme` block for tokens, the "Public site" part of `@layer components` for the scoped rules. The signed-in app, sign-in and the styleguide are not inside `.site` and do not change.
+
+### Theme
+
+Light by default: white and off-white surfaces, ink for text, dark panels and primary buttons. The accent `#b9ff5a` is for highlights, active states and small details only (the active nav underline, the hero underline, 3px emphasis bars, icon tiles, the Scale band chip, the accent button): never a section, panel or page background. Accent on white is 1.2:1, so it is never the only sign of a state and never carries text on white.
+
+| Token | Value | Use |
+|---|---|---|
+| `muted-strong` | `#555555` | Inactive nav and header links (readable over the translucent pill on dark sections) |
+| `faint` (site only) | `#707070` | Raised from `#9a9a9a` inside `.site`, for AA |
+| `on-dark-faint` (site only) | `#8f8f8f` | Raised from `#707070` inside `.site`, for AA |
+
+### Type scale
+
+Inside `.site`, the display classes and `.lede` use the larger scale below. Defined as Tailwind `--text-*` tokens, so `text-hero`, `text-display-1`, `text-display-2` and `text-lead` also exist as utilities.
+
+| Token | Size | Line height | Tracking | Replaces on the site |
+|---|---|---|---|---|
+| `hero` | `clamp(44px, 7vw, 88px)` | 1.0 | -0.03em | `display-xl` |
+| `display-1` | `clamp(38px, 5.4vw, 72px)` | 1.03 | -0.028em | `display-lg` |
+| `display-2` | `clamp(30px, 4vw, 54px)` | 1.06 | -0.024em | `display-md` |
+| `lead` | `clamp(17px, 1.55vw, 21px)` | 1.6 | -0.01em | `lede` |
+
+The three display sizes also get `word-spacing: 0.06em` (`--site-heading-word-spacing`) so words stay clearly apart at large sizes.
+
+### Numbered section labels
+
+Each section eyebrow under an `h2` (`SectionTitle`) is numbered per page, `01`, `02`, ..., by a CSS counter on `main`: ink, tabular numerals, then a 1px `line-strong` rule and the eyebrow text. Screen readers skip the number where the browser supports alternative text for generated content. Page heroes and `h1` titles are not numbered.
+
+### Header
+
+| State | Look |
+|---|---|
+| Top of page (scroll up to 40px) | Full-width bar in header glass, 1px bottom line, 64px tall |
+| Scrolled past 40px | The bar fades out; a pill fades in, inset in the page container, radius full, header glass, 1px line, `float` shadow, moved 10px down from the top (`--site-float-offset`) |
+| Header glass (`.site-glass`) | White at 96% (`--site-glass`), 24px blur and 1.4 saturation (`--site-glass-blur`). Ink text behind it shows at 1.08:1 against the glass, so it cannot be read through. |
+| Below 1024px | The pill (52px tall) holds the logo and a 44px menu button, concentric with the pill's rounded end: 4px clear on every side. The menu opens a drawer card (radius 22px, `lifted` shadow) below the pill; Escape closes it and returns focus to the button. While closed it is `inert`. |
+
+Nav links: 13.5px, `muted-strong`; the active link is ink, weight 500, with a 2px accent underline.
+
+### Scroll progress and back to top
+
+| Part | Spec |
+|---|---|
+| Progress bar | 2px ink bar with a 1px accent edge below it, fixed at the very top, scaled with `scaleX` once per frame. Ink shows on light sections (18.26:1 on white), accent on dark ones (15.23:1 on ink). Decorative (`aria-hidden`); never transitioned. |
+| Back to top | 44px circle, bottom right (16px, 24px from 640px), white fill, 1px ink border, ink arrow, `float` shadow. Shown after one screen of scroll. Scrolls smoothly to the top (instantly with reduced motion) and moves focus to the header logo link. Hidden state is `inert`. |
+
+### Motion
+
+| Rule | Value |
+|---|---|
+| Durations | 180ms (`--motion-fast`: drawer) to 320ms (`--motion-base`: header, back to top) |
+| Curve | One: `--ease-site` = `cubic-bezier(0.22, 1, 0.36, 1)` |
+| Properties | `transform` and `opacity` only |
+| Reduced motion | Transitions are removed and nothing scales or slides; states still change, instantly. Smooth scroll becomes an instant jump. |
+
+Existing shared transitions (button and link colour, card border and shadow) predate this and are not yet changed.
+
+### Contrast (WCAG 2.1 AA)
+
+The header glass is white at 96% opacity. Over the darkest section (ink) that is `#f6f6f6`.
+
+| Pair | Ratio |
+|---|---|
+| Inactive nav `#555555` on the pill over a dark section | 6.90 |
+| Inactive nav `#555555` on white | 7.46 |
+| Active nav ink on the pill over a dark section | 16.90 |
+| Muted `#707070` on white / on `subtle` | 4.95 / 4.61 |
+| Site `on-dark-faint` `#8f8f8f` on ink | 5.65 |
+| `on-dark-muted` `#a6a6a6` on ink | 7.50 |
+| Back to top: white fill against a dark section / ink border against white | 18.26 / 18.26 |
+| Ink on accent | 15.23 |
+

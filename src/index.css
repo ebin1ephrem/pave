@@ -64,6 +64,20 @@
 
   --container-page: 1200px;
   --container-wide: 1320px;
+
+  /* Public site (design/tokens.md, "Public site"). Used only inside .site. */
+  --color-muted-strong: #555555;
+  --text-hero: clamp(44px, 7vw, 88px);
+  --text-hero--line-height: 1;
+  --text-hero--letter-spacing: -0.03em;
+  --text-display-1: clamp(38px, 5.4vw, 72px);
+  --text-display-1--line-height: 1.03;
+  --text-display-1--letter-spacing: -0.028em;
+  --text-display-2: clamp(30px, 4vw, 54px);
+  --text-display-2--line-height: 1.06;
+  --text-display-2--letter-spacing: -0.024em;
+  --text-lead: clamp(17px, 1.55vw, 21px);
+  --text-lead--line-height: 1.6;
 }
 
 @layer base {
@@ -73,6 +87,14 @@
     --ease-standard: cubic-bezier(0.22, 0.61, 0.36, 1);
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+    /* The public site's one curve. Site motion: 180ms to 320ms, transform and opacity only. */
+    --ease-site: var(--ease-out-soft);
+    --site-float-offset: 10px;
+    /* Header glass: opaque enough that large text behind it cannot be read, still translucent. */
+    --site-glass: rgb(255 255 255 / 0.96);
+    --site-glass-blur: 24px;
+    /* Public headings: slightly looser than the app's display tracking, with a little extra word space. */
+    --site-heading-word-spacing: 0.06em;
   }
 
   * {
@@ -319,6 +341,145 @@
   }
 }
 
+@layer components {
+  /* Public site ------------------------------------------------------------
+     Everything below applies only inside .site (SiteLayout), so the signed-in app is unchanged. */
+
+  /* Contrast: faint text is raised to AA on the site (#9a9a9a is 2.8:1 on white). */
+  .site {
+    --color-faint: #707070;
+    --color-on-dark-faint: #8f8f8f;
+  }
+
+  .site .display-xl,
+  .site .display-lg,
+  .site .display-md {
+    word-spacing: var(--site-heading-word-spacing);
+  }
+
+  .site .display-xl {
+    font-size: var(--text-hero);
+    line-height: var(--text-hero--line-height);
+    letter-spacing: var(--text-hero--letter-spacing);
+  }
+
+  .site .display-lg {
+    font-size: var(--text-display-1);
+    line-height: var(--text-display-1--line-height);
+    letter-spacing: var(--text-display-1--letter-spacing);
+  }
+
+  .site .display-md {
+    font-size: var(--text-display-2);
+    line-height: var(--text-display-2--line-height);
+    letter-spacing: var(--text-display-2--letter-spacing);
+  }
+
+  .site .lede {
+    font-size: var(--text-lead);
+    line-height: var(--text-lead--line-height);
+  }
+
+  /* Numbered section labels: 01, 02, ... per page, before each section eyebrow. */
+  .site main {
+    counter-reset: site-section;
+  }
+
+  .section-label::before {
+    counter-increment: site-section;
+    content: counter(site-section, decimal-leading-zero);
+    content: counter(site-section, decimal-leading-zero) / "";
+    display: inline-block;
+    margin-right: 10px;
+    padding-right: 10px;
+    border-right: 1px solid var(--color-line-strong);
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Header: a full-width bar at the top; past 40px it becomes a floating pill. */
+  .site-glass {
+    background: var(--site-glass);
+    -webkit-backdrop-filter: blur(var(--site-glass-blur)) saturate(1.4);
+    backdrop-filter: blur(var(--site-glass-blur)) saturate(1.4);
+  }
+
+  .site-header-bar {
+    transition: opacity var(--motion-base) var(--ease-site);
+  }
+
+  .site-header-row {
+    transition: transform var(--motion-base) var(--ease-site);
+  }
+
+  .site-header-pill {
+    opacity: 0;
+    transform: scale(1.03, 1.2);
+    transition:
+      opacity var(--motion-base) var(--ease-site),
+      transform var(--motion-base) var(--ease-site);
+  }
+
+  .site-header[data-floating="true"] .site-header-bar {
+    opacity: 0;
+  }
+
+  .site-header[data-floating="true"] .site-header-row {
+    transform: translateY(var(--site-float-offset));
+  }
+
+  .site-header[data-floating="true"] .site-header-pill {
+    opacity: 1;
+    transform: none;
+  }
+
+  .site-drawer {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+    transform-origin: top center;
+    pointer-events: none;
+    transition:
+      opacity var(--motion-fast) var(--ease-site),
+      transform var(--motion-fast) var(--ease-site);
+  }
+
+  .site-drawer[data-open="true"] {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+
+  /* Scroll progress: scaled by script, never transitioned, so it tracks the scroll exactly.
+     A 2px ink bar with a 1px accent edge below it: the ink shows on light sections, the accent on dark. */
+  .site-progress {
+    position: fixed;
+    inset-inline: 0;
+    top: 0;
+    z-index: 50;
+    height: 2px;
+    background: var(--color-ink);
+    box-shadow: 0 1px 0 0 var(--color-accent);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    pointer-events: none;
+  }
+
+  .site-to-top {
+    opacity: 0;
+    transform: translateY(12px);
+    pointer-events: none;
+    transition:
+      opacity var(--motion-base) var(--ease-site),
+      transform var(--motion-base) var(--ease-site);
+  }
+
+  .site-to-top[data-shown="true"] {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+
 @layer utilities {
   .on-dark {
     --color-line: rgba(255, 255, 255, 0.08);
@@ -345,6 +506,13 @@
 
   .card-interactive:hover,
   .how-step:hover {
+    transform: none;
+  }
+
+  /* Still changes state, instantly (transitions are off above), without scaling. */
+  .site-header-pill,
+  .site-drawer,
+  .site-to-top {
     transform: none;
   }
 }

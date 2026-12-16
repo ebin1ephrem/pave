@@ -33,12 +33,16 @@ describe("no pointer, mouse or scroll tracking", () => {
     expect(hits(/\b(client|page|screen|movement|offset|layer)[XY]\b/)).toEqual([]);
   });
 
-  it("has exactly one scroll listener: the site header's border, which only keeps a true/false in state", () => {
-    expect(hits(/["'](scroll|wheel)["']|\bon(Scroll|Wheel)\b/)).toEqual(["src/site/components/site-layout.tsx"]);
-    const layout = files.find((f) => f.path === "src/site/components/site-layout.tsx")!.text;
-    expect(layout.match(/addEventListener\(\s*["'](scroll|wheel)["']/g)).toHaveLength(1);
-    expect(layout).toContain('const onScroll = () => setScrolled(window.scrollY > 8);');
-    expect(layout).toContain('window.addEventListener("scroll", onScroll, { passive: true });');
+  it("has exactly one scroll listener: the site's scroll chrome, which keeps two true/false values and a bar width", () => {
+    expect(hits(/["'](scroll|wheel)["']|\bon(Scroll|Wheel)\b/)).toEqual(["src/site/components/scroll-chrome.tsx"]);
+    const chrome = files.find((f) => f.path === "src/site/components/scroll-chrome.tsx")!.text;
+    expect(chrome.match(/addEventListener\(\s*["'](scroll|wheel)["']/g)).toHaveLength(1);
+    expect(chrome).toContain('window.addEventListener("scroll", schedule, { passive: true });');
+    expect(chrome).toContain("setFloating(y > FLOAT_AFTER_PX);");
+    expect(chrome).toContain("setPastScreen(y > window.innerHeight);");
+    expect(chrome).toContain("progressRef.current.style.transform = `scaleX(${fraction})`;");
+    // What it reads stays on the page: nothing stored, sent or logged.
+    expect(chrome).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|document\.cookie|console\./);
   });
 
   it("sends no beacons and loads no analytics script", () => {
