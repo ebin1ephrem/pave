@@ -16,7 +16,7 @@ const BAND_FILL = {
 export default function Framework() {
   usePageMeta(
     "The Venture Progression Assessment Framework — six dimensions, nine stages",
-    "The framework behind PAVE: six dimensions of venture progress, nine stages each, with evidence-based scoring rules developed by Merstra.",
+    "The framework behind PAVE: six dimensions of venture progress, nine stages each, with evidence-based scoring rules.",
   );
 
   return (

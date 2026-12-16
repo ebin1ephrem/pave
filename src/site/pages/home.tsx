@@ -84,7 +84,6 @@ export default function Home() {
                 <Link to="/framework">Explore the framework</Link>
               </Button>
             </div>
-            <p className="mt-5 text-[13px] text-muted">Built by Merstra from assessment work with live incubation cohorts.</p>
           </div>
 
           <div className="mt-14 md:mt-20">

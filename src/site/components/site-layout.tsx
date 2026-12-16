@@ -107,9 +107,8 @@ function SiteHeader() {
       )}
     >
       <div className="page-shell flex h-16 items-center justify-between gap-6">
-        <Link to="/" className="inline-flex items-baseline gap-1.5" aria-label="PAVE by Merstra, home">
+        <Link to="/" className="inline-flex items-baseline gap-1.5" aria-label="PAVE, home">
           <Brand />
-          <span className="hidden text-[12px] text-muted sm:inline">by Merstra</span>
         </Link>
 
         <nav aria-label="Main" className="hidden lg:block">
