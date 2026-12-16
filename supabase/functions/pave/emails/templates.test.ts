@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render } from "./templates";
+import { CONTACT_FALLBACK, contactAddress, render } from "./templates";
 
 const base = {
   startup: "Sample Venture",
@@ -8,7 +8,7 @@ const base = {
   due_date: "2026-12-31",
   site: "https://app.example.org",
 };
-const reminder = (extra: Record<string, string | null> = {}) => render("reminder", { ...base, ...extra })!;
+const reminder = (extra: Record<string, string | null> = {}) => render("reminder", { ...base, ...extra }, undefined)!;
 const LINK = "https://app.example.org/founder/assessment";
 
 describe("reminder email", () => {
@@ -56,6 +56,81 @@ describe("reminder email", () => {
       const r = reminder({ kind });
       expect(r.text.length).toBeLessThan(500);
       expect(r.text.trimEnd().endsWith("PAVE, the Venture Progression Assessment tool by Merstra.")).toBe(true);
+    }
+  });
+});
+
+const FOOTER = "PAVE, the Venture Progression Assessment tool by Merstra.";
+const ALL = ["invitation", "checkpoint_opened", "reminder", "evidence_requested", "checkpoint_reopened"];
+const invitation = (extra: Record<string, string | null> = {}) =>
+  render(
+    "invitation",
+    { name: "Asha Rao", role: "founder", context: "Sample Venture", inviter: "Ravi Menon", link: "https://auth.example.org/once", site: base.site, ...extra },
+    undefined,
+  )!;
+
+describe("contact line", () => {
+  it("every email says where to write, just above the unchanged footer", () => {
+    for (const t of ALL) {
+      const r = render(t, { ...base, name: "Asha Rao" }, "PAVE <team@example.org>")!;
+      expect(r.text.endsWith(`\n\nQuestions? Write to team@example.org.\n\n${FOOTER}`), t).toBe(true);
+      expect(r.text.match(/Questions\? Write to/g), t).toHaveLength(1);
+    }
+  });
+
+  it("uses the sending address from EMAIL_FROM, with or without a display name", () => {
+    expect(contactAddress("PAVE <team@example.org>")).toBe("team@example.org");
+    expect(contactAddress('"PAVE by Merstra" <hello@example.org>')).toBe("hello@example.org");
+    expect(contactAddress("  hello@example.org ")).toBe("hello@example.org");
+  });
+
+  it("falls back to the one constant when EMAIL_FROM is missing, malformed or a no-reply address", () => {
+    for (const v of [undefined, null, "", "   ", "PAVE", "noreply@example.org", "no-reply@example.org", "PAVE <do-not-reply@example.org>", "donotreply@example.org"]) {
+      expect(contactAddress(v), String(v)).toBe(CONTACT_FALLBACK);
+    }
+    expect(render("reminder", base, undefined)!.text).toContain(`Questions? Write to ${CONTACT_FALLBACK}.`);
+  });
+
+  it("does not change subjects or links", () => {
+    const withSender = render("checkpoint_opened", base, "team@example.org")!;
+    const without = render("checkpoint_opened", base, undefined)!;
+    expect(withSender.subject).toBe(without.subject);
+    expect(withSender.subject).toBe("Benchmark is open for Sample Venture");
+    expect(withSender.text).toContain(`Start here: ${LINK}`);
+  });
+});
+
+describe("invitation email", () => {
+  it("greets the person by first name", () => {
+    expect(invitation().text.startsWith("Hello Asha,\n\n")).toBe(true);
+    expect(invitation({ name: "  Asha  " }).text.startsWith("Hello Asha,\n\n")).toBe(true);
+  });
+
+  it("still says just Hello when there is no name", () => {
+    for (const name of [null, "", "   "]) expect(invitation({ name }).text.startsWith("Hello,\n\n")).toBe(true);
+  });
+
+  it("says what to do if the link has expired or does not work", () => {
+    expect(invitation().text).toContain("If the link has expired or does not work, ask Ravi Menon to send you a new invitation.");
+    expect(invitation({ inviter: null }).text).toContain("ask the person who invited you to send you a new invitation.");
+    expect(invitation({ inviter: " " }).text).toContain("ask the person who invited you to send you a new invitation.");
+  });
+
+  it("is the same for founders and managers, and keeps its subject and links", () => {
+    for (const role of ["founder", "manager"]) {
+      const r = invitation({ role });
+      expect(r.subject).toBe("You have been invited to PAVE: Sample Venture");
+      expect(r.text).toContain("https://auth.example.org/once");
+      expect(r.text).toContain("sign in any time at https://app.example.org/sign-in");
+      expect(r.text).toContain("send you a new invitation.");
+    }
+  });
+});
+
+describe("greeting", () => {
+  it("is added only where the payload has the person's name: the other emails start as before", () => {
+    for (const t of ["checkpoint_opened", "reminder", "evidence_requested", "checkpoint_reopened"]) {
+      expect(render(t, base, undefined)!.text.startsWith("Hello"), t).toBe(false);
     }
   });
 });
