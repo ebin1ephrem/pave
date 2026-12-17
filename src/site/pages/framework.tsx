@@ -3,8 +3,9 @@ import { Link } from "react-router-dom";
 import { BandBadge, StageBadge } from "@/components/patterns/stage-badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { SITE } from "@/site/config";
-import { BANDS, CHECKPOINT_RULES, DIMENSION_DETAILS, SCORING_RULES } from "@/site/content";
+import { PROOF_ONLY_LINE, SHOW_STAGE_DETAIL, SITE } from "@/site/config";
+import { BANDS, DIMENSION_DETAILS } from "@/site/content";
+import { CHECKPOINT_RULES, SCORING_RULES, STAGE_EXAMPLES, TYPICAL_EVIDENCE } from "@/site/stage-detail-content";
 import { Eyebrow, PageHero, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 
 const BAND_FILL = {
@@ -109,7 +110,11 @@ export default function Framework() {
         <SectionTitle
           eyebrow="The six dimensions"
           title="What each dimension tracks."
-          lede="Stage 1, Stage 5 and Stage 9 are shown as examples. The full stage tests appear in the product."
+          lede={
+            SHOW_STAGE_DETAIL
+              ? "Stage 1, Stage 5 and Stage 9 are shown as examples. The full stage tests appear in the product."
+              : "Full stage detail published after independent review."
+          }
         />
         <div className="mt-12 grid gap-4 md:grid-cols-2">
           {DIMENSION_DETAILS.map((d) => (
@@ -119,59 +124,82 @@ export default function Framework() {
                 <span className="font-display text-[12px] tracking-[0.08em] text-faint">{d.code}</span>
               </div>
               <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{d.summary}</p>
-              <ol className="mt-6 grid gap-3 border-t border-line pt-5">
-                {d.examples.map((ex) => (
-                  <li key={ex.stage} className="grid grid-cols-[76px_1fr] items-start gap-3">
-                    <StageBadge stage={ex.stage} className="justify-self-start" />
-                    <span className="text-[14.5px] leading-relaxed">{ex.text}</span>
-                  </li>
-                ))}
-              </ol>
-              <p className="mt-6 rounded-[8px] bg-subtle px-4 py-3 text-[13px] leading-relaxed">
-                <span className="font-medium">Typical evidence: </span>
-                <span className="text-muted">{d.evidence}</span>
-              </p>
+              {SHOW_STAGE_DETAIL ? (
+                <>
+                  <ol className="mt-6 grid gap-3 border-t border-line pt-5">
+                    {STAGE_EXAMPLES[d.code].map((ex) => (
+                      <li key={ex.stage} className="grid grid-cols-[76px_1fr] items-start gap-3">
+                        <StageBadge stage={ex.stage} className="justify-self-start" />
+                        <span className="text-[14.5px] leading-relaxed">{ex.text}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="mt-6 rounded-[8px] bg-subtle px-4 py-3 text-[13px] leading-relaxed">
+                    <span className="font-medium">Typical evidence: </span>
+                    <span className="text-muted">{TYPICAL_EVIDENCE[d.code]}</span>
+                  </p>
+                </>
+              ) : null}
             </article>
           ))}
         </div>
       </Section>
 
-      {/* Scoring */}
-      <Section id="scoring" tone="subtle">
-        <div className="grid gap-12 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
-          <SectionTitle eyebrow="Scoring rules" title="How a stage is awarded." />
-          <ol className="grid gap-px overflow-hidden rounded-[12px] border border-line bg-line">
-            {SCORING_RULES.map((rule, i) => (
-              <li key={rule} className="flex items-baseline gap-5 bg-canvas px-6 py-5">
-                <span className="font-display text-[13px] text-muted tabular-nums">{String(i + 1).padStart(2, "0")}</span>
-                <span className="text-[16px] leading-relaxed">{rule}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </Section>
-
-      {/* Across checkpoints */}
-      <Section>
-        <SectionTitle eyebrow="Across checkpoints" title="Measuring change fairly." />
-        <div className="mt-12 grid gap-3 md:grid-cols-4">
-          {CHECKPOINT_RULES.map((r) => (
-            <div key={r.name} className="rounded-[12px] border border-line p-6">
-              <span className="block h-[3px] w-9 rounded-full bg-accent" />
-              <p className="mt-5 font-display text-[20px] tracking-[-0.03em]">{r.name}</p>
-              <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{r.text}</p>
+      {SHOW_STAGE_DETAIL ? (
+        <>
+          {/* Scoring */}
+          <Section id="scoring" tone="subtle">
+            <div className="grid gap-12 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
+              <SectionTitle eyebrow="Scoring rules" title="How a stage is awarded." />
+              <ol className="grid gap-px overflow-hidden rounded-[12px] border border-line bg-line">
+                {SCORING_RULES.map((rule, i) => (
+                  <li key={rule} className="flex items-baseline gap-5 bg-canvas px-6 py-5">
+                    <span className="font-display text-[13px] text-muted tabular-nums">{String(i + 1).padStart(2, "0")}</span>
+                    <span className="text-[16px] leading-relaxed">{rule}</span>
+                  </li>
+                ))}
+              </ol>
             </div>
-          ))}
-          <div className="on-dark rounded-[12px] bg-ink p-6 text-on-dark">
-            <span className="block h-[3px] w-9 rounded-full bg-accent" />
-            <p className="mt-5 font-display text-[20px] tracking-[-0.03em]">Reported change</p>
-            <p className="mt-2 text-[14.5px] leading-relaxed text-on-dark-muted">Always Benchmark to Endline.</p>
-          </div>
-        </div>
-      </Section>
+          </Section>
 
-      {/* What it is not */}
-      <Section tone="subtle">
+          {/* Across checkpoints */}
+          <Section>
+            <SectionTitle eyebrow="Across checkpoints" title="Measuring change fairly." />
+            <div className="mt-12 grid gap-3 md:grid-cols-4">
+              {CHECKPOINT_RULES.map((r) => (
+                <div key={r.name} className="rounded-[12px] border border-line p-6">
+                  <span className="block h-[3px] w-9 rounded-full bg-accent" />
+                  <p className="mt-5 font-display text-[20px] tracking-[-0.03em]">{r.name}</p>
+                  <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{r.text}</p>
+                </div>
+              ))}
+              <div className="on-dark rounded-[12px] bg-ink p-6 text-on-dark">
+                <span className="block h-[3px] w-9 rounded-full bg-accent" />
+                <p className="mt-5 font-display text-[20px] tracking-[-0.03em]">Reported change</p>
+                <p className="mt-2 text-[14.5px] leading-relaxed text-on-dark-muted">Always Benchmark to Endline.</p>
+              </div>
+            </div>
+          </Section>
+        </>
+      ) : (
+        /* Held back until the independent review: one sentence in place of the scoring and checkpoint rules. */
+        <Section id="scoring" tone="subtle">
+          <div className="grid gap-12 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
+            <SectionTitle eyebrow="Scoring" title="How a stage is awarded." />
+            <div className="grid gap-3">
+              <p className="lede">{PROOF_ONLY_LINE} The full scoring rules will be published after independent review.</p>
+              <div className="on-dark rounded-[12px] bg-ink p-6 text-on-dark">
+                <span className="block h-[3px] w-9 rounded-full bg-accent" />
+                <p className="mt-5 font-display text-[20px] tracking-[-0.03em]">Reported change</p>
+                <p className="mt-2 text-[14.5px] leading-relaxed text-on-dark-muted">Always Benchmark to Endline.</p>
+              </div>
+            </div>
+          </div>
+        </Section>
+      )}
+
+      {/* What it is not. Without the held-back sections it follows a subtle one, so it stays white. */}
+      <Section tone={SHOW_STAGE_DETAIL ? "subtle" : "default"}>
         <div className="grid gap-10 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
           <div>
             <Eyebrow>Limits</Eyebrow>

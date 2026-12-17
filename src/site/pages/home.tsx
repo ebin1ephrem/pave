@@ -2,8 +2,9 @@ import { ArrowRight, ArrowUpRight, Building2, Calculator, FileStack, GraduationC
 import { Link } from "react-router-dom";
 import { DIMENSIONS } from "../../../framework/schema";
 import { Button } from "@/components/ui/button";
-import { SITE } from "@/site/config";
-import { CHECKPOINT_RULES, DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
+import { PROOF_ONLY_LINE, SHOW_STAGE_DETAIL, SITE } from "@/site/config";
+import { DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
+import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content";
 import { CheckList, Eyebrow, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 import { CohortGridPreview, EvidenceGapPreview, ProfilePreview } from "@/site/components/visuals";
 import { FaqList } from "./faq";
@@ -23,7 +24,7 @@ const PROBLEMS = [
 
 const DOES = [
   { title: "Founders complete a structured assessment.", body: "Six short sections. Plain-language answer choices. An evidence slot on every question." },
-  { title: "PAVE places each venture on a stage.", body: "The highest stage with proof is awarded. Weak proof scores one stage lower. Claims with no proof are not counted." },
+  { title: "PAVE places each venture on a stage.", body: SHOW_STAGE_DETAIL ? HOME_SCORING_LINE : PROOF_ONLY_LINE },
   { title: "Managers see the whole cohort.", body: "Stage by dimension for every startup, the evidence behind it, and a list of what is still missing." },
 ];
 
@@ -239,28 +240,30 @@ export default function Home() {
         </div>
       </Section>
 
-      {/* Method */}
-      <Section>
-        <div className="on-dark relative overflow-hidden rounded-[22px] bg-ink px-6 py-14 text-on-dark md:px-14 md:py-16">
-          <div aria-hidden="true" className="dot-grid-dark absolute inset-0 opacity-40" />
-          <div className="relative">
-            <p className="text-[11px] font-semibold tracking-[0.09em] text-on-dark-faint uppercase">The method</p>
-            <h2 className="display-md mt-3 max-w-[20ch]">A founder who says less has not gone backwards.</h2>
-            <p className="mt-5 max-w-[60ch] text-[16px] leading-relaxed text-on-dark-muted">
-              Re-scoring from scratch at every review makes steady ventures look as if they regressed. PAVE avoids that with three rules.
-            </p>
-            <div className="mt-10 grid gap-3 md:grid-cols-3">
-              {CHECKPOINT_RULES.map((r) => (
-                <div key={r.name} className="rounded-[12px] border border-white/10 bg-white/[0.03] p-6">
-                  <span className="block h-[3px] w-9 rounded-full bg-accent" />
-                  <p className="mt-5 font-display text-[22px] tracking-[-0.03em]">{r.name}</p>
-                  <p className="mt-2 text-[14.5px] leading-relaxed text-on-dark-muted">{r.text}</p>
-                </div>
-              ))}
+      {/* Method: the three checkpoint rules, held back until the independent review. */}
+      {SHOW_STAGE_DETAIL ? (
+        <Section>
+          <div className="on-dark relative overflow-hidden rounded-[22px] bg-ink px-6 py-14 text-on-dark md:px-14 md:py-16">
+            <div aria-hidden="true" className="dot-grid-dark absolute inset-0 opacity-40" />
+            <div className="relative">
+              <p className="text-[11px] font-semibold tracking-[0.09em] text-on-dark-faint uppercase">The method</p>
+              <h2 className="display-md mt-3 max-w-[20ch]">A founder who says less has not gone backwards.</h2>
+              <p className="mt-5 max-w-[60ch] text-[16px] leading-relaxed text-on-dark-muted">
+                Re-scoring from scratch at every review makes steady ventures look as if they regressed. PAVE avoids that with three rules.
+              </p>
+              <div className="mt-10 grid gap-3 md:grid-cols-3">
+                {CHECKPOINT_RULES.map((r) => (
+                  <div key={r.name} className="rounded-[12px] border border-white/10 bg-white/[0.03] p-6">
+                    <span className="block h-[3px] w-9 rounded-full bg-accent" />
+                    <p className="mt-5 font-display text-[22px] tracking-[-0.03em]">{r.name}</p>
+                    <p className="mt-2 text-[14.5px] leading-relaxed text-on-dark-muted">{r.text}</p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      </Section>
+        </Section>
+      ) : null}
 
       {/* Proof from the field */}
       <Section tone="subtle">
