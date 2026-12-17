@@ -11,8 +11,12 @@ const TIMEOUT_MS = 8000;
  * not_configured: TURNSTILE_SECRET_KEY is missing (fail closed).
  * unavailable: Cloudflare could not be reached or answered badly (fail closed).
  */
-export type TurnstileReason = "missing" | "invalid" | "expired" | "not_configured" | "unavailable";
-export type TurnstileVerdict = { ok: true } | { ok: false; reason: TurnstileReason; codes?: string[] };
+export type TurnstileReason = "missing" | "invalid" | "expired" | "not_configured" | "unavailable" | "wrong_action";
+/**
+ * `action` is the action name the widget was rendered with, as Cloudflare reports it, so the caller
+ * can check that a token from one form is not used for another. Absent when Cloudflare sends none.
+ */
+export type TurnstileVerdict = { ok: true; action?: string } | { ok: false; reason: TurnstileReason; codes?: string[] };
 
 export type Verify = (token: string, ip: string | null) => Promise<TurnstileVerdict>;
 
@@ -33,7 +37,7 @@ export function turnstileVerifier(secret: string | null | undefined, fetchFn: Fe
     const form = new URLSearchParams({ secret: key, response: t });
     if (ip && ip !== "unknown") form.set("remoteip", ip);
 
-    let data: { success?: unknown; "error-codes"?: unknown };
+    let data: { success?: unknown; "error-codes"?: unknown; action?: unknown };
     try {
       const res = await fetchFn(SITEVERIFY_URL, { method: "POST", body: form, signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (!res.ok) return { ok: false, reason: "unavailable", codes: [`http-${res.status}`] };
@@ -42,7 +46,7 @@ export function turnstileVerifier(secret: string | null | undefined, fetchFn: Fe
       return { ok: false, reason: "unavailable" };
     }
 
-    if (data.success === true) return { ok: true };
+    if (data.success === true) return typeof data.action === "string" ? { ok: true, action: data.action } : { ok: true };
     const codes = Array.isArray(data["error-codes"]) ? data["error-codes"].filter((c): c is string => typeof c === "string") : [];
     if (codes.includes("timeout-or-duplicate")) return { ok: false, reason: "expired", codes };
     if (codes.includes("missing-input-secret") || codes.includes("invalid-input-secret")) {

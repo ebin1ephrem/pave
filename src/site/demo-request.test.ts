@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { failureMessage, leadEndpoint, leadHost, submitDemoRequest, utmFrom, validateDemoRequest, type DemoRequest } from "./demo-request";
+import {
+  failureMessage,
+  FOOTER_MESSAGE_MAX,
+  leadEndpoint,
+  leadHost,
+  submitDemoRequest,
+  submitFooterQuestion,
+  utmFrom,
+  validateDemoRequest,
+  validateFooterQuestion,
+  type DemoRequest,
+} from "./demo-request";
 
 const valid: DemoRequest = {
   fullName: "Sample Person",
@@ -113,6 +124,60 @@ describe("utmFrom", () => {
     expect(utmFrom("?utm_source=newsletter&utm_campaign=launch&ref=x&utm_medium=")).toEqual({
       utm_source: "newsletter",
       utm_campaign: "launch",
+    });
+  });
+});
+
+describe("submitDemoRequest after the sender was shared with the footer form", () => {
+  it("sends exactly the same body as before, field for field and in the same order", async () => {
+    const f = fakeFetch(200, '{"ok":true}');
+    await submitDemoRequest(valid, extras, f);
+    expect(f.calls[0]!.init.body).toBe(
+      JSON.stringify({ kind: "demo", ...valid, website: "", language: "en-GB", utm: { utm_source: "newsletter" }, turnstileToken: "token-from-widget" }),
+    );
+  });
+});
+
+describe("footer question", () => {
+  const question = { fullName: "", workEmail: "person@example.org", message: "Does PAVE work for university programs?", consent: true };
+
+  it("needs an email, a question and consent; the name is optional", () => {
+    expect(validateFooterQuestion(question)).toEqual({});
+    expect(validateFooterQuestion({ fullName: "", workEmail: "nope", message: " ", consent: false })).toEqual({
+      workEmail: "Please enter your email.",
+      message: "This field is required.",
+      consent: "This field is required.",
+    });
+  });
+
+  it("refuses an overlong question or name", () => {
+    expect(validateFooterQuestion({ ...question, message: "x".repeat(FOOTER_MESSAGE_MAX + 1) })).toEqual({ message: "Please shorten this." });
+    expect(validateFooterQuestion({ ...question, fullName: "x".repeat(201) })).toEqual({ fullName: "Please shorten this." });
+    expect(FOOTER_MESSAGE_MAX).toBeLessThanOrEqual(5000);
+  });
+
+  it("posts a footer lead with only its own fields, the honeypot, language, UTM data and the token", async () => {
+    const f = fakeFetch(200, '{"ok":true}');
+    expect(await submitFooterQuestion(question, extras, f)).toEqual({ ok: true });
+    expect(f.calls[0]!.url).toBe("https://test-project.supabase.co/functions/v1/lead");
+    expect(JSON.parse(f.calls[0]!.init.body as string)).toEqual({
+      kind: "footer",
+      fullName: "",
+      workEmail: "person@example.org",
+      message: "Does PAVE work for university programs?",
+      consent: true,
+      website: "",
+      language: "en-GB",
+      utm: { utm_source: "newsletter" },
+      turnstileToken: "token-from-widget",
+    });
+  });
+
+  it("reports refusals and failures like the demo form", async () => {
+    expect(await submitFooterQuestion(question, extras, fakeFetch(403))).toEqual({ ok: false });
+    expect(await submitFooterQuestion(question, extras, fakeFetch(400, '{"errors":{"workEmail":"Check the address."}}'))).toEqual({
+      ok: false,
+      errors: { workEmail: "Check the address." },
     });
   });
 });

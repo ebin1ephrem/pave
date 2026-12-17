@@ -51,17 +51,28 @@ export type SubmitResult = { ok: true } | { ok: false; errors?: DemoErrors };
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
 /**
- * Posts the request to the lead function. ok is true on a 2xx answer. A 400 carries the server's
+ * The lead function's request kinds that the site sends. Each form renders Turnstile with its kind
+ * as the action, and the server refuses a token whose action does not match the kind.
+ */
+export type SiteLeadKind = "demo" | "footer" | "sample";
+
+/**
+ * Posts one form to the lead function. ok is true on a 2xx answer. A 400 carries the server's
  * field errors so the form can show them; anything else is a plain failure.
  */
-export async function submitDemoRequest(r: DemoRequest, extras: SubmitExtras, fetchFn: Fetch = fetch): Promise<SubmitResult> {
+export async function submitLead(
+  kind: SiteLeadKind,
+  fields: Partial<DemoRequest>,
+  extras: SubmitExtras,
+  fetchFn: Fetch = fetch,
+): Promise<SubmitResult> {
   try {
     const res = await fetchFn(leadEndpoint(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        kind: "demo",
-        ...r,
+        kind,
+        ...fields,
         [HONEYPOT_FIELD]: extras.honeypot,
         language: extras.language,
         utm: extras.utm,
@@ -77,6 +88,43 @@ export async function submitDemoRequest(r: DemoRequest, extras: SubmitExtras, fe
   } catch {
     return { ok: false };
   }
+}
+
+/** The demo form: a "demo" lead with every field of the request. */
+export function submitDemoRequest(r: DemoRequest, extras: SubmitExtras, fetchFn: Fetch = fetch): Promise<SubmitResult> {
+  return submitLead("demo", r, extras, fetchFn);
+}
+
+// The footer's "Ask a question" form ---------------------------------------------------------------
+
+export interface FooterQuestion {
+  fullName: string;
+  workEmail: string;
+  message: string;
+  consent: boolean;
+}
+
+export type FooterQuestionErrors = Partial<Record<keyof FooterQuestion, string>>;
+
+/** Longest question accepted in the footer form. The server allows up to 5000; a footer question is short. */
+export const FOOTER_MESSAGE_MAX = 2000;
+
+const FOOTER_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Field errors for the footer form, in form order, with the demo form's wording. */
+export function validateFooterQuestion(q: FooterQuestion): FooterQuestionErrors {
+  const e: FooterQuestionErrors = {};
+  if (!FOOTER_EMAIL.test(q.workEmail.trim()) || q.workEmail.length > 254) e.workEmail = "Please enter your email.";
+  if (q.fullName.length > 200) e.fullName = "Please shorten this.";
+  if (!q.message.trim()) e.message = "This field is required.";
+  else if (q.message.length > FOOTER_MESSAGE_MAX) e.message = "Please shorten this.";
+  if (q.consent !== true) e.consent = "This field is required.";
+  return e;
+}
+
+/** The footer form: a "footer" lead with email, optional name, the question and consent. */
+export function submitFooterQuestion(q: FooterQuestion, extras: SubmitExtras, fetchFn: Fetch = fetch): Promise<SubmitResult> {
+  return submitLead("footer", { fullName: q.fullName, workEmail: q.workEmail, message: q.message, consent: q.consent }, extras, fetchFn);
 }
 
 /**

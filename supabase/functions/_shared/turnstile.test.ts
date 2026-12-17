@@ -19,6 +19,11 @@ describe("turnstileVerifier", () => {
     expect(form.get("remoteip")).toBe("203.0.113.7");
   });
 
+  it("passes on the action Cloudflare reports for the token, so the caller can match it to the form", async () => {
+    expect(await turnstileVerifier(SECRET, reply({ success: true, action: "footer" }))("good-token", null)).toEqual({ ok: true, action: "footer" });
+    expect(await turnstileVerifier(SECRET, reply({ success: true, action: 42 }))("good-token", null)).toEqual({ ok: true });
+  });
+
   it("leaves remoteip out when the IP is not known", async () => {
     const fetchFn = reply({ success: true });
     await turnstileVerifier(SECRET, fetchFn)("good-token", "unknown");

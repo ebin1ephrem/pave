@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SITE, contactFor } from "@/site/config";
 import { CookieNotice, openCookieSettings } from "./cookie-notice";
+import { FooterQuestionForm } from "./footer-question";
 import { Pending } from "./primitives";
 
 const NAV = [
@@ -200,6 +201,7 @@ function SiteFooter() {
                 </a>
               </p>
             ) : null}
+            <FooterQuestionForm />
           </div>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
             {FOOTER.map((col) => (
