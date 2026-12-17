@@ -90,6 +90,13 @@
     /* The public site's one curve. Site motion: 180ms to 320ms, transform and opacity only. */
     --ease-site: var(--ease-out-soft);
     --site-float-offset: 10px;
+    /* Scroll reveals (src/site/reveal.ts): fade up once as a block comes into view. The stagger
+       between items in a row (70ms, at most 5 steps) lives in reveal.ts as STAGGER_MS. */
+    --reveal-duration: 600ms;
+    --reveal-distance: 24px;
+    /* The hero's on-load entrance: shorter and closer. */
+    --reveal-enter-duration: 500ms;
+    --reveal-enter-distance: 12px;
     /* Header glass: opaque enough that large text behind it cannot be read, still translucent. */
     --site-glass: rgb(255 255 255 / 0.96);
     --site-glass-blur: 24px;
@@ -488,6 +495,78 @@
 }
 
 @layer utilities {
+  /* Reveal ------------------------------------------------------------------
+     Content is visible unless script has marked <html> (:root) with .reveal-ready (src/site/reveal.ts), and
+     only on screen for people with no reduced-motion preference: no JS, reduced motion and print
+     all show everything as it is. Only opacity and transform change, so nothing shifts. In the
+     utilities layer so an element's own transition or opacity utility cannot cut the reveal short. */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    :root.reveal-ready .reveal {
+      transition:
+        opacity var(--reveal-duration) var(--ease-out) var(--reveal-delay, 0ms),
+        transform var(--reveal-duration) var(--ease-out) var(--reveal-delay, 0ms);
+    }
+
+    :root.reveal-ready .reveal:not(.is-revealed) {
+      opacity: 0;
+      transform: translateY(var(--reveal-distance));
+    }
+
+    :root.reveal-ready .reveal-enter {
+      animation: site-reveal-enter var(--reveal-enter-duration) var(--ease-out) var(--reveal-delay, 0ms) both;
+    }
+  }
+
+  /* Hover and press, public site only ------------------------------------------
+     Buttons lift 2px and press down; linked cards lift with a soft shadow; footer links get an
+     underline that slides in. Lifts only where there is a real hover (mouse or trackpad); touch
+     gets the press alone. Focus outlines are unchanged. */
+  .site [data-slot="button"] {
+    transition-property: background-color, color, border-color, translate, scale;
+  }
+
+  .site [data-slot="button"]:active {
+    translate: 0 0;
+    scale: 0.98;
+  }
+
+  .site .card-interactive:active,
+  .site .how-step:active {
+    transform: translateY(0) scale(0.995);
+  }
+
+  .site .site-link {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-position: 0 100%;
+    background-repeat: no-repeat;
+    background-size: 0% 1px;
+    transition:
+      color 180ms var(--ease-site),
+      background-size var(--motion-base) var(--ease-site);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .site [data-slot="button"]:hover:not(:active) {
+      translate: 0 -2px;
+    }
+
+    .site .site-link:hover {
+      background-size: 100% 1px;
+    }
+  }
+
+  @media not ((hover: hover) and (pointer: fine)) {
+    .site [data-slot="button"]:hover:not(:active) {
+      translate: none;
+    }
+
+    .site .card-interactive:hover:not(:active),
+    .site .how-step:hover:not(:active) {
+      transform: none;
+      box-shadow: none;
+    }
+  }
+
   .on-dark {
     --color-line: rgba(255, 255, 255, 0.08);
   }
@@ -498,6 +577,13 @@
   }
   .scrollbar-hidden::-webkit-scrollbar {
     display: none;
+  }
+}
+
+@keyframes site-reveal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--reveal-enter-distance));
   }
 }
 
@@ -513,6 +599,15 @@
 
   .card-interactive:hover,
   .how-step:hover {
+    transform: none;
+  }
+
+  /* Site buttons and cards keep their colour changes but do not lift or press. */
+  .site [data-slot="button"]:is(:hover, :active),
+  .site .card-interactive:active,
+  .site .how-step:active {
+    translate: none;
+    scale: none;
     transform: none;
   }
 

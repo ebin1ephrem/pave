@@ -192,6 +192,39 @@ Nav links: 13.5px, `muted-strong`; the active link is ink, weight 500, with a 2p
 | Properties | `transform` and `opacity` only |
 | Reduced motion | Transitions are removed and nothing scales or slides; states still change, instantly. Smooth scroll becomes an instant jump. |
 
+### Scroll reveals
+
+Headings, text blocks and cards fade up once as they come into view; the page hero plays a short entrance on load instead. Script: `src/site/reveal.ts` (one `IntersectionObserver`, no scroll listener); styles: "Reveal" in `src/index.css`.
+
+| Token | Value | Use |
+|---|---|---|
+| `--reveal-duration` | 600ms | Scroll reveal |
+| `--reveal-distance` | 24px | Scroll reveal: starts this far below, `translateY` |
+| `--reveal-enter-duration` | 500ms | Hero entrance on load |
+| `--reveal-enter-distance` | 12px | Hero entrance |
+| Stagger | 70ms per item, at most 5 steps (350ms) | Items in the same row or grid, left to right; hero parts in order. `STAGGER_MS` in `reveal.ts`. |
+| Curve | `--ease-out` | Both |
+
+| Rule | Behaviour |
+|---|---|
+| Properties | `opacity` and `transform` only, so nothing shifts |
+| Once | An item reveals once and is then handed back to its own styles; scrolling up never hides it again |
+| Already in view | Never hidden: only what is below the fold when the page is set up starts hidden |
+| No script | Fully visible: the hidden state exists only under `html.reveal-ready`, which script sets |
+| Reduced motion | Nothing hidden, nothing moves; script does not run the reveal |
+| Print | Fully visible: the rules apply on `screen` only |
+| Not revealed | Forms, decorative layers, positioned overlays, anything with its own transform; the signed-in app |
+
+### Hover and press (public site)
+
+| Element | Pointer with hover | Touch |
+|---|---|---|
+| Buttons | Lift 2px (`translate`); press returns to 0 and scales to 0.98 | Press only |
+| Linked cards (`card-interactive`), how-it-works steps | Lift with a soft shadow (existing card motion); press settles to 0 and 0.995 | Press only |
+| Footer links (`site-link`) | 1px underline slides in from the left (`--motion-base`) | None |
+
+Lifts apply only under `(hover: hover) and (pointer: fine)`. With reduced motion, colours still change but nothing lifts or presses. Focus outlines are unchanged.
+
 Existing shared transitions (button and link colour, card border and shadow) predate this and are not yet changed.
 
 ### Contrast (WCAG 2.1 AA)

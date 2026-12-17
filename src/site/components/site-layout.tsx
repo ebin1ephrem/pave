@@ -1,11 +1,12 @@
 import { ArrowRight, Menu, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { ROLE_HOME, useSession } from "@/auth/session";
 import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SITE, contactFor } from "@/site/config";
+import { useReveal } from "@/site/reveal";
 import { CookieNotice, openCookieSettings } from "./cookie-notice";
 import { Pending } from "./primitives";
 import { BackToTop, ScrollProgress, useInert, useScrollChrome } from "./scroll-chrome";
@@ -60,10 +61,13 @@ const FOOTER: { title: string; links: { to: string; label: string }[] }[] = [
   },
 ];
 
-/** Scrolls to the top on navigation, or to the #hash target when there is one. */
+/**
+ * Scrolls to the top on navigation, or to the #hash target when there is one. Before paint, so the
+ * reveals (useReveal, which runs after it) measure the page where it will be shown.
+ */
 function ScrollManager() {
   const { pathname, hash } = useLocation();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (hash) {
       const el = document.getElementById(decodeURIComponent(hash.slice(1)));
       if (el) {
@@ -241,7 +245,7 @@ function SiteFooter() {
                 <ul className="mt-4 grid gap-2.5">
                   {col.links.map((l) => (
                     <li key={l.label}>
-                      <Link to={l.to} className="text-[13.5px] text-on-dark-muted transition-colors hover:text-on-dark">
+                      <Link to={l.to} className="site-link text-[13.5px] text-on-dark-muted transition-colors hover:text-on-dark">
                         {l.label}
                       </Link>
                     </li>
@@ -303,8 +307,10 @@ export function CtaBand() {
 
 export function SiteLayout() {
   const { progressRef, floating, pastScreen } = useScrollChrome();
+  const siteRef = useRef<HTMLDivElement>(null);
+  useReveal(siteRef, useLocation().pathname);
   return (
-    <div className="site flex min-h-dvh flex-col">
+    <div ref={siteRef} className="site flex min-h-dvh flex-col">
       <ScrollProgress barRef={progressRef} />
       <a
         href="#main"
