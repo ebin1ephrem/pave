@@ -1,0 +1,117 @@
+# Cohort support runbook
+
+For the Merstra person supporting founders and program managers during a cohort. Every fix below is something the app allows today. Where it does not, the step says so. Never change data by hand in the database; the SQL here only reads.
+
+## Who can do what
+
+| Role | Can |
+|---|---|
+| Founder | Ask for a sign-in link; fill in and submit an open checkpoint; upload evidence until they submit; add a co-founder (5 founders at most). |
+| Program manager | For their assigned programs only: add startups, invite or resend to founders, set due dates, open and close checkpoints, reopen a submitted checkpoint, override a score. |
+| Customer admin | Everything a manager can, in every program of their organisation; invite managers and assign or remove them; delete a startup. |
+| Merstra admin | Create organisations and programs; delete stored profiles (Profiles page); read the audit log. |
+
+## 1. Lost sign-in link, or the invitation expired
+
+- **Who asks:** a founder.
+- **Check:** on Startups, the founder's line shows Sent, Queued, Held, Skipped or Failed (hover the badge for the reason).
+- **Fix:** the founder can go to the sign-in page, enter their email and press "Send sign-in link". This only works for an address that was invited. Otherwise the manager presses Resend on the founder's line on Startups.
+- **Tell them:** "Go to the PAVE sign-in page, enter the email you were invited with, and press Send sign-in link. Each link works once and expires quickly, so use the newest one."
+
+## 2. Wrong email, or a founder left
+
+- **Who asks:** a manager or a founder.
+- **Check:** the founder list on the startup's card on Startups. A startup can have at most 5 founders, and the wrong address counts towards the 5.
+- **Fix:** add the right address with "Invite founder" on the startup's card, or the founder can use "Add a co-founder" on their Profile page.
+  - **Correcting or removing an address:** No screen for this yet: ask Ebin.
+- **Tell them:** "We have invited the correct address; please sign in with that one. The old address cannot be removed by you, and we are handling it."
+
+## 3. Emails are not arriving
+
+- **Who asks:** a founder or a manager.
+- **Check:** the badge on the founder's line on Startups. After every send, the app also shows a short result line.
+  - **Sent:** the email provider accepted it. Ask the person to check spam.
+  - **Skipped, "Reserved test address":** the address ends in example.org or similar, so it can never receive email. Invite the real address.
+  - **Skipped, no email provider:** the email service is not set up on this project. Tell Ebin.
+  - **Failed:** the reason is in the badge's tooltip. Tell Ebin.
+  - **Queued:** waiting to be sent. Opening a checkpoint sends straight away. Reminders are queued every day at 09:00 IST (03:30 UTC), and the hourly job sends anything still queued, 50 at a time.
+- **Reminder emails:** these have no screen. Last resort, read-only, by someone with database access:
+  `select template, status, detail, created_at, sent_at from public.email_outbox where to_email = 'founder@example.org' order by created_at desc limit 20;`
+- **Tell them:** "Please check your spam folder for an email from PAVE. If it is not there, we will send it again within the hour."
+
+## 4. A startup was added by mistake
+
+- **Who asks:** a manager.
+- **Check:** whether the startup has stored profiles (Profiles page).
+- **Fix:** only a customer admin sees Delete on the startup's card on Startups. They type the startup's name to confirm.
+  - **What gets deleted:** every answer, evidence file, score and override, in every program the startup is in. It cannot be undone, so press "Export data" first.
+  - **Stored profiles:** if there are any, the delete is refused until a Merstra admin deletes them on the Profiles page.
+  - **Removing a startup from just one program:** No screen for this yet: ask Ebin.
+- **Tell them:** "Your organisation's administrator can delete the startup from the Startups page; it removes all its data in every program. If it has stored profiles, Merstra deletes those first."
+
+## 5. A founder submitted too early
+
+- **Who asks:** a founder or a manager.
+- **Fix:** the manager presses Reopen on the startup's card on Startups, picks the checkpoint, adds an optional note, and presses "Reopen and email founders". The checkpoint goes back to In progress. The founder can edit and submit again while that checkpoint's window is open.
+- **Scores:** earlier scores stay stored. After the new submission the checkpoint is scored again under the current framework version. A manager override made on the old score is then shown as no longer applying.
+- **Tell them:** "We have reopened your checkpoint; you can change your answers and submit again before the due date. Your earlier results are kept on record."
+
+## 6. Evidence upload fails
+
+- **Check:**
+  - Files must be 10 MB or less, and PDF, an image, Word, Excel, PowerPoint, CSV or plain text.
+  - Founders can upload only while the checkpoint is not yet submitted. After that, only a manager can add evidence, from "View" or "Fill in" on the card.
+  - Where a file is stored is set by the app; nobody types it.
+- **Ask the founder:** the file type and size, the exact message on screen, and whether they have already submitted.
+- **Fix:** compress the file, save it as PDF, or paste a link instead. If it still fails: No screen for this yet: ask Ebin.
+- **Tell them:** "Please upload a PDF or image under 10 MB, or paste a link to the file instead. If you have already submitted, send it to your program manager, who can attach it."
+
+## 7. Change a due date, close or reopen a checkpoint
+
+- **Fix (manager, Checkpoints page):**
+  - **New date:** change the date and press "Save date".
+  - **Close:** press Close. Founders can no longer submit, and their answers are kept.
+  - **Open again:** press "Open and email founders". This emails every founder in the program.
+- **Reminders:** sent at 09:00 IST to founders who have not submitted, 7 days and 3 days before the due date, then when overdue, while the checkpoint is open. A new due date gets its own reminders.
+- **Tell them:** "The new due date is saved and founders will get reminders before it. Founders who already submitted will not be emailed."
+
+## 8. A manager or customer admin cannot see a startup or program
+
+- **Check:**
+  - A manager sees only programs they are assigned to, in their own organisation.
+  - A customer admin sees every program in their organisation.
+  - A startup appears only in the programs it is enrolled in.
+- **Fix:** the customer admin assigns the manager on Programs (Assign; Remove to undo), or invites them on Managers. A program in the wrong organisation is moved by a Merstra admin.
+  - **Changing someone's role:** No screen for this yet: ask Ebin.
+- **Tell them:** "Your administrator needs to assign you to the program on the Programs page; once done, sign out and in again. If you still cannot see it, reply and we will check your organisation."
+
+## 9. Privacy requests (access, correction, deletion)
+
+- **Fix:** do not handle these in the app. Forward the request to hello@merstra.com. Requests are not self-service yet; this is expected to change on 21 Dec.
+- **Tell them:** "Thank you, we have passed your request to our privacy contact at Merstra. They will reply to you directly."
+
+## 10. A founder disputes a score
+
+- **Check:** on the startup's page, each stage shows its rationale and evidence.
+- **How overrides work:** a manager can override a stage with a written justification of at least 50 characters. The system score is kept alongside the override, not replaced, and the change is recorded in the audit log.
+- **Fix:** the manager reviews the evidence and either overrides with a justification, or asks the founder for more evidence (reopen if needed, case 5).
+- **Tell them:** "Your program manager will review the evidence behind that stage. If it changes, the original score and the reason for the change are both kept on record."
+
+## Gaps found
+
+- Removing a founder, or correcting a misspelled founder email.
+- Removing a startup from one program only (delete removes it from all).
+- Seeing reminder and checkpoint email status on a screen. Only invitation status shows.
+- Changing a person's role.
+- A Merstra admin deleting a startup from a screen. Only customer admins see Delete.
+- Help with an evidence upload that fails for no visible reason.
+- Self-service privacy requests.
+
+## Ask Ebin
+
+1. How do we remove a wrong or departed founder, given the 5-founder cap?
+2. Who corrects a founder's email address, and how?
+3. How is a startup taken out of one program without deleting it everywhere?
+4. Should support have a screen for reminder email status, instead of database reads?
+5. Do founders see manager overrides and their justification?
+6. How long does a sign-in link stay valid on production?
