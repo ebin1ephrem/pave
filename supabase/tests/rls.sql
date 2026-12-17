@@ -10,7 +10,7 @@ declare
   fc uuid := gen_random_uuid(); x1 uuid := gen_random_uuid(); x2 uuid := gen_random_uuid();
   x3 uuid := gen_random_uuid(); x4 uuid := gen_random_uuid();
   t1 uuid; t2 uuid; p1 uuid; p1b uuid; p2 uuid; pnew uuid; se uuid; log_id bigint; loop_n int;
-  rep_id uuid; rep_path text; cm uuid; counts text; counts2 text;
+  rep_id uuid; rep_path text; cm uuid; counts text; counts2 text; nf int; nd int;
   sa uuid; sb uuid; sc uuid; sd uuid; ea uuid; eb uuid; ed uuid; ca uuid; cb uuid; cd uuid;
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; ok2 boolean; s text;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
@@ -759,6 +759,96 @@ begin
     names := names || 'a direct insert of a bad score row is refused even with full privileges'::text;
     oks := oks || (n = 4 and n2 = 0); notes := notes || ('refused: ' || n || ' of 4; stored: ' || n2);
     s := null;
+
+    -- Reminders at 7 days, 3 days and overdue (migration 20261220120000_reminders_7_3_overdue) -------
+    -- P1's Benchmark window: startup B (cb) has not submitted; startup A (ca) has.
+    -- Startup B has more than one founder by now (fb from the fixtures, x4 added by the program's
+    -- manager in the co-founder tests), so every count is checked against nf, B's founders with an
+    -- email, and nd, the distinct addresses among the rows: one reminder of a kind per founder.
+    -- Each step counts only this fixture's outbox rows, by the checkpoint id in the dedupe key.
+    perform set_config('role', 'none', true);
+    select count(*) into nf from public.startup_members sm join public.profiles p on p.id = sm.user_id
+    where sm.startup_id = sb and p.email is not null;
+
+    -- 6 days before the due date: one 7-day reminder, and a second run adds nothing.
+    update public.checkpoint_windows set is_open = true, due_date = current_date + 6 where program_id = p1 and type = 'benchmark';
+    perform public.queue_due_reminders();
+    perform public.queue_due_reminders();
+    select count(*) into n from public.email_outbox
+    where position(cb::text in dedupe_key) > 0 and payload ->> 'kind' = 'due_in_7' and payload ->> 'due_date' = (current_date + 6)::text
+      and template = 'reminder' and to_email = (select email from public.profiles where id = fb);
+    select count(*), count(distinct to_email) into n2, nd from public.email_outbox where position(cb::text in dedupe_key) > 0;
+    names := names || 'reminders: 7 days before, exactly one 7-day reminder per founder, none added by a second run'::text;
+    oks := oks || (nf >= 1 and n = 1 and n2 = nf and nd = nf);
+    notes := notes || ('founders of B: ' || nf || ', 7-day rows for founder B: ' || n || ', all rows for B: ' || n2 || ', distinct addresses: ' || nd);
+
+    -- 2 days before: one 3-day reminder; no 7-day reminder for this date, since the 3-day one applies.
+    update public.checkpoint_windows set due_date = current_date + 2 where program_id = p1 and type = 'benchmark';
+    perform public.queue_due_reminders();
+    perform public.queue_due_reminders();
+    select count(*) filter (where payload ->> 'kind' = 'due_in_3'), count(*) filter (where payload ->> 'kind' = 'due_in_7'),
+           count(distinct to_email) filter (where payload ->> 'kind' = 'due_in_3')
+    into n, n2, nd from public.email_outbox
+    where position(cb::text in dedupe_key) > 0 and payload ->> 'due_date' = (current_date + 2)::text;
+    names := names || 'reminders: 3 days before, exactly one 3-day reminder and no 7-day one, none added by a second run'::text;
+    oks := oks || (nf >= 1 and n = nf and nd = nf and n2 = 0);
+    notes := notes || ('founders of B: ' || nf || ', 3-day rows: ' || n || ', distinct addresses: ' || nd || ', 7-day rows for that date: ' || n2);
+
+    -- On the due date itself (a new date, so new reminders may go): a 3-day reminder, not an overdue one.
+    update public.checkpoint_windows set due_date = current_date where program_id = p1 and type = 'benchmark';
+    perform public.queue_due_reminders();
+    select count(*) filter (where payload ->> 'kind' = 'due_in_3'), count(*) filter (where payload ->> 'kind' <> 'due_in_3'),
+           count(distinct to_email) filter (where payload ->> 'kind' = 'due_in_3')
+    into n, n2, nd from public.email_outbox
+    where position(cb::text in dedupe_key) > 0 and payload ->> 'due_date' = current_date::text;
+    names := names || 'reminders: on the due date the reminder is a 3-day one, not overdue'::text;
+    oks := oks || (nf >= 1 and n = nf and nd = nf and n2 = 0);
+    notes := notes || ('founders of B: ' || nf || ', 3-day rows: ' || n || ', distinct addresses: ' || nd || ', other kinds: ' || n2);
+
+    -- After the due date: exactly one overdue reminder, however often the job runs.
+    update public.checkpoint_windows set due_date = current_date - 1 where program_id = p1 and type = 'benchmark';
+    perform public.queue_due_reminders();
+    perform public.queue_due_reminders();
+    perform public.queue_due_reminders();
+    select count(*) filter (where payload ->> 'kind' = 'overdue'), count(*) filter (where payload ->> 'kind' <> 'overdue'),
+           count(distinct to_email) filter (where payload ->> 'kind' = 'overdue')
+    into n, n2, nd from public.email_outbox
+    where position(cb::text in dedupe_key) > 0 and payload ->> 'due_date' = (current_date - 1)::text;
+    names := names || 'reminders: an overdue window gets exactly one overdue reminder per founder'::text;
+    oks := oks || (nf >= 1 and n = nf and nd = nf and n2 = 0);
+    notes := notes || ('founders of B: ' || nf || ', overdue rows: ' || n || ', distinct addresses: ' || nd || ', other kinds for that date: ' || n2);
+
+    -- No due date: nothing.
+    select count(*) into n2 from public.email_outbox where position(cb::text in dedupe_key) > 0;
+    update public.checkpoint_windows set due_date = null where program_id = p1 and type = 'benchmark';
+    perform public.queue_due_reminders();
+    select count(*) into n from public.email_outbox where position(cb::text in dedupe_key) > 0;
+    names := names || 'reminders: a window with no due date gets none'::text;
+    oks := oks || (n = n2); notes := notes || ('rows before ' || n2 || ', after ' || n);
+
+    -- Startup A submitted its Benchmark before any of this: it never got a reminder.
+    select count(*) into n from public.email_outbox where position(ca::text in dedupe_key) > 0;
+    names := names || 'reminders: a startup that has submitted gets none'::text;
+    oks := oks || (n = 0); notes := notes || ('rows for A: ' || n);
+
+    -- Startup B submits: no further reminder of any kind, for a new due date or an overdue one.
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
+    ok := true; s := null; begin
+      perform public.submit_checkpoint(cb, '1');
+    exception when others then ok := false; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n2 from public.email_outbox where position(cb::text in dedupe_key) > 0;
+    foreach counts in array array['5', '1', '-2'] loop
+      update public.checkpoint_windows set due_date = current_date + counts::int where program_id = p1 and type = 'benchmark';
+      perform public.queue_due_reminders();
+    end loop;
+    select count(*) into n from public.email_outbox where position(cb::text in dedupe_key) > 0;
+    names := names || 'reminders: none after the startup submits'::text;
+    oks := oks || (ok and n = n2); notes := notes || coalesce(s, 'rows before ' || n2 || ', after ' || n);
+    update public.checkpoint_windows set is_open = false, due_date = null where program_id = p1 and type = 'benchmark';
+    counts := null; s := null;
+    perform set_config('role', 'authenticated', true);
 
     -- Integrity rules, checked with full privileges -----------------------
     perform set_config('role', 'none', true);
