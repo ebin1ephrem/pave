@@ -13,6 +13,7 @@ declare
   rep_id uuid; rep_path text; cm uuid; counts text; counts2 text; nf int; nd int;
   sa uuid; sb uuid; sc uuid; sd uuid; ea uuid; eb uuid; ed uuid; ca uuid; cb uuid; cd uuid;
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; ok2 boolean; s text;
+  sr uuid; er uuid; rf_out uuid; sq uuid; who uuid;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
                       {"line":3,"name":"Imported B","founded_year":null}]';
 begin
@@ -863,6 +864,119 @@ begin
     ok := public.evidence_path_enrollment(t1 || '/' || ea || '/' || ca || '/file.pdf') = ea
       and public.evidence_path_enrollment(t2 || '/' || ea || '/' || ca || '/file.pdf') is null;
     names := names || 'evidence file paths are tied to tenant, enrollment and checkpoint'::text; oks := oks || ok; notes := notes || 'path check'::text;
+
+    -- Remove founder ---------------------------------------------------------
+    -- Startup R in tenant 1, program P1, with five founders and an unsent invitation for x2.
+    perform set_config('role', 'none', true);
+    insert into public.startups (tenant_id, name) values (t1, 'R') returning id into sr;
+    insert into public.enrollments (tenant_id, startup_id, program_id) values (t1, sr, p1) returning id into er;
+    insert into public.startup_members (startup_id, user_id) values (sr, x1), (sr, x2), (sr, x3), (sr, x4), (sr, fc);
+    insert into public.email_outbox (tenant_id, to_email, template, payload, status)
+    select t1, p.email, 'invitation', jsonb_build_object('role', 'founder', 'context', 'R', 'program_id', p1), 'held'
+    from public.profiles p where p.id = x2 returning id into rf_out;
+    perform set_config('role', 'authenticated', true);
+
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    perform set_config('role', 'anon', true);
+    ok := false; s := null; begin
+      perform public.remove_founder(sr, x2);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    perform set_config('role', 'authenticated', true);
+    names := names || 'remove founder: signed-out visitors are refused'::text; oks := oks || ok; notes := notes || coalesce(s, 'removal was allowed');
+    for loop_n in 1..2 loop
+      perform set_config('request.jwt.claims', json_build_object('sub', case loop_n when 1 then x1 else m2 end, 'role', 'authenticated')::text, true);
+      ok := false; s := null; begin
+        perform public.remove_founder(sr, x2);
+      exception when insufficient_privilege then ok := (sqlerrm = 'Not allowed'); s := sqlerrm; end;
+      names := names || (case loop_n when 1 then 'remove founder: a founder of the startup gets Not allowed'
+                                   else 'remove founder: another tenant''s manager gets Not allowed' end)::text;
+      oks := oks || ok; notes := notes || coalesce(s, 'removal was allowed');
+    end loop;
+
+    -- The program's manager removes x2: membership gone, slot free, nothing else lost.
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    n := null; s := null; begin
+      n := public.remove_founder(sr, x2);
+    exception when others then s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n2 from public.startup_members where startup_id = sr and user_id = x2;
+    ok := n = 4 and n2 = 0
+      and exists (select 1 from public.startups where id = sr)
+      and exists (select 1 from public.enrollments where id = er)
+      and exists (select 1 from auth.users where id = x2)
+      and exists (select 1 from public.profiles where id = x2);
+    ok2 := (select status = 'skipped' from public.email_outbox where id = rf_out);
+    select count(*) into nd from public.audit_log
+    where action = 'remove_founder' and actor = m1 and table_name = 'startup_members' and row_id = x2::text
+      and tenant_id = t1 and new_row -> 'ids' ->> 'startup_id' = sr::text and new_row::text not like '%@%';
+    insert into public.startup_members (startup_id, user_id) values (sr, x2);
+    select count(*) into nf from public.startup_members where startup_id = sr;
+    delete from public.startup_members where startup_id = sr and user_id = x2;
+    perform set_config('role', 'authenticated', true);
+    names := names || 'remove founder: the program''s manager removes one; startup, enrollment and account stay'::text;
+    oks := oks || ok; notes := notes || coalesce(s, 'left: ' || n || ', still a member: ' || n2);
+    names := names || 'remove founder: their held invitation is skipped, not sent'::text;
+    oks := oks || coalesce(ok2, false); notes := notes || ('invitation skipped: ' || coalesce(ok2::text, 'missing'));
+    names := names || 'remove founder: one audit row with ids only, no address'::text;
+    oks := oks || (nd = 1); notes := notes || ('remove_founder audit rows: ' || nd);
+    names := names || 'remove founder: the freed slot takes a fifth founder again'::text;
+    oks := oks || (nf = 5); notes := notes || ('founders after re-adding: ' || nf);
+
+    ok := false; s := null; begin
+      perform public.remove_founder(sr, x2);
+    exception when no_data_found then ok := true; s := sqlerrm; end;
+    names := names || 'remove founder: someone who is not a founder of the startup is refused'::text; oks := oks || ok; notes := notes || coalesce(s, 'removal was allowed');
+
+    -- The customer admin of the tenant may remove too; the last founder cannot be removed.
+    perform set_config('request.jwt.claims', json_build_object('sub', ta1, 'role', 'authenticated')::text, true);
+    ok := true; s := null; begin
+      perform public.remove_founder(sr, x3);
+      perform public.remove_founder(sr, x4);
+      perform public.remove_founder(sr, fc);
+    exception when others then ok := false; s := sqlerrm; end;
+    names := names || 'remove founder: the tenant''s customer admin can remove founders'::text; oks := oks || ok; notes := notes || coalesce(s, 'removed');
+    ok := false; s := null; begin
+      perform public.remove_founder(sr, x1);
+    exception when check_violation then ok := true; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.startup_members where startup_id = sr and user_id = x1;
+    perform set_config('role', 'authenticated', true);
+    names := names || 'remove founder: the last founder of a startup cannot be removed'::text; oks := oks || (ok and n = 1); notes := notes || coalesce(s, 'removal was allowed');
+
+    -- Founders leave only through remove_founder (20261220160000) ------------------------------
+    perform set_config('role', 'none', true);
+    insert into public.startups (tenant_id, name) values (t1, 'Q') returning id into sq;
+    insert into public.enrollments (tenant_id, startup_id, program_id) values (t1, sq, p1);
+    insert into public.startup_members (startup_id, user_id) values (sq, x1), (sq, x2), (sq, x3);
+    perform set_config('role', 'authenticated', true);
+    foreach who in array array[m1, ta1, admin] loop
+      perform set_config('request.jwt.claims', json_build_object('sub', who, 'role', 'authenticated')::text, true);
+      s := null; begin
+        delete from public.startup_members where startup_id = sq and user_id = x3;
+      exception when others then s := sqlerrm; end;
+      perform set_config('role', 'none', true);
+      select count(*) into n from public.startup_members where startup_id = sq;
+      perform set_config('role', 'authenticated', true);
+      names := names || ('a direct delete on startup_members removes nothing: ' ||
+                         case who when m1 then 'program manager' when ta1 then 'customer admin' else 'Merstra admin' end)::text;
+      oks := oks || (n = 3); notes := notes || (coalesce(s, 'no error') || '; founders left: ' || n);
+    end loop;
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    n := null; s := null; begin
+      n := public.remove_founder(sq, x3);
+    exception when others then s := sqlerrm; end;
+    names := names || 'remove_founder still removes a founder after the direct delete is gone'::text;
+    oks := oks || (n = 2); notes := notes || coalesce(s, 'founders left: ' || n);
+    perform set_config('request.jwt.claims', json_build_object('sub', ta1, 'role', 'authenticated')::text, true);
+    s := null; begin
+      perform public.delete_startup(sq);
+    exception when others then s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.startup_members where startup_id = sq;
+    select count(*) into n2 from public.startups where id = sq;
+    perform set_config('role', 'authenticated', true);
+    names := names || 'deleting a startup still removes its memberships (cascade)'::text;
+    oks := oks || (n = 0 and n2 = 0 and s is null); notes := notes || coalesce(s, 'memberships left: ' || n || ', startup rows: ' || n2);
 
     raise exception 'ROLLBACK_FIXTURES';
   exception when others then

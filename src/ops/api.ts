@@ -299,6 +299,17 @@ export async function exportStartup(startupId: string, name: string): Promise<vo
 }
 
 /**
+ * Removes one founder from one startup (public.remove_founder) and returns how many founders are
+ * left. Their account, and everything the startup holds, stays. The database refuses the last
+ * founder and anyone who is not a manager of the startup's program or its customer admin.
+ */
+export async function removeFounder(startupId: string, founderId: string): Promise<number> {
+  const { data, error } = await db().rpc("remove_founder", { _startup: startupId, _founder: founderId });
+  fail(error);
+  return Number(data);
+}
+
+/**
  * Removes a startup's stored files, then every record of it. Cannot be undone. A startup with stored
  * profiles cannot be deleted (the database refuses); that is checked first, so no evidence file is
  * removed from a startup whose records must stay.
