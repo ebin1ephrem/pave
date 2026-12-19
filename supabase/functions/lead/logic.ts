@@ -131,7 +131,7 @@ export function parseLead(body: unknown): LeadInput {
 
 /**
  * Field errors. A demo request uses the site's own validateDemoRequest; the shorter forms need a
- * valid email and consent (contact also needs a message). Every kind then gets the server-only
+ * valid email and consent (contact and the footer question also need a message). Every kind then gets the server-only
  * email checks: format, disposable domains and common typos.
  */
 export function validateLead(input: LeadInput): DemoErrors {
@@ -142,7 +142,7 @@ export function validateLead(input: LeadInput): DemoErrors {
     e = {};
     if (r.fullName.length > MAX_LENGTH.fullName) e.fullName = "Please shorten this.";
     if (r.consent !== true) e.consent = "This field is required.";
-    if (input.kind === "contact" && !r.message.trim()) e.message = "This field is required.";
+    if ((input.kind === "contact" || input.kind === "footer") && !r.message.trim()) e.message = "This field is required.";
     if (r.message.length > MAX_LENGTH.message) e.message = "Please shorten this.";
   }
   if (!e.workEmail) {
@@ -251,7 +251,7 @@ export async function reserveEmails(count: number, cap: number, hit: Hit): Promi
 const KIND_LABEL: Record<LeadKind, string> = {
   demo: "Demo request",
   sample: "Sample request",
-  footer: "Website sign-up",
+  footer: "Website question",
   contact: "Contact message",
 };
 const footer = "\n\nPAVE, the Venture Progression Assessment tool by Merstra.";

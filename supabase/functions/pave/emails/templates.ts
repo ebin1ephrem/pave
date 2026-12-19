@@ -60,6 +60,17 @@ const greeting = (p: Payload) => {
   return `Hello${first ? ` ${first}` : ""},\n\n`;
 };
 
+/**
+ * The sign-in page's address, built from the site address like the other links (" at <site>/sign-in"),
+ * or nothing when the site address is missing, so the page is then named in plain text.
+ */
+const signInAt = (site: string | null | undefined) => (site?.trim() ? ` at ${site.trim()}/sign-in` : "");
+
+/** Where to get a new link once the invitation link has expired. */
+const expiredLinkLine = (site: string | null | undefined) =>
+  `The sign-in link works for 1 hour. If it has expired, open the PAVE sign-in page${signInAt(site)}, ` +
+  `enter this email address and press Send sign-in link.`;
+
 const TEMPLATES: Record<TemplateName, (p: Payload) => Rendered> = {
   invitation: (p) => ({
     subject: `You have been invited to PAVE${p.context ? `: ${p.context}` : ""}`,
@@ -67,9 +78,9 @@ const TEMPLATES: Record<TemplateName, (p: Payload) => Rendered> = {
       greeting(p) +
       `${p.inviter ?? "Your program"} has added you to PAVE as ${ROLE[p.role ?? ""] ?? "a member"}` +
       `${p.context ? ` for ${p.context}` : ""}.\n\n` +
-      `Open this link to sign in. It works once and expires after a short time:\n${p.link}\n\n` +
-      `After that, sign in any time at ${p.site}/sign-in with this email address.\n\n` +
-      `If the link has expired or does not work, ask ${p.inviter?.trim() || "the person who invited you"} to send you a new invitation.`,
+      `Open this link to sign in:\n${p.link}\n\n` +
+      `After that, sign in any time on the PAVE sign-in page${signInAt(p.site)} with this email address.\n\n` +
+      expiredLinkLine(p.site),
   }),
   checkpoint_opened: (p) => ({
     subject: `${cp(p)} is open for ${p.startup}`,

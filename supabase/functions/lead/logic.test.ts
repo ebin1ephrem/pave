@@ -128,8 +128,13 @@ describe("validation", () => {
     expect(validateLead(parseLead({ ...demo, workEmail: "person@mailinator.com" })).workEmail).toMatch(/disposable/);
     expect(validateLead(parseLead({ ...demo, workEmail: "not-an-email" })).workEmail).toBe("Please enter your work email.");
   });
-  it("needs only email and consent for the shorter forms; contact also needs a message", () => {
-    expect(validateLead(parseLead({ kind: "footer", workEmail: "a@example.org", consent: true }))).toEqual({});
+  it("needs only email and consent for the shorter forms; contact and footer also need a message", () => {
+    expect(validateLead(parseLead({ kind: "footer", workEmail: "a@example.org", message: "A question", consent: true }))).toEqual({});
+    expect(validateLead(parseLead({ kind: "footer", workEmail: "a@example.org", consent: true }))).toEqual({ message: "This field is required." });
+    expect(validateLead(parseLead({ kind: "footer", workEmail: "a@example.org", message: "   ", consent: true }))).toEqual({ message: "This field is required." });
+    expect(validateLead(parseLead({ kind: "footer", workEmail: "a@example.org", message: "x".repeat(5000), consent: true }))).toEqual({});
+    expect(validateLead(parseLead({ kind: "footer", workEmail: "a@example.org", message: "x".repeat(5001), consent: true }))).toEqual({ message: "Please shorten this." });
+    expect(validateLead(parseLead({ kind: "sample", workEmail: "a@example.org", consent: true }))).toEqual({});
     expect(validateLead(parseLead({ kind: "sample", workEmail: "a@example.org", consent: false }))).toEqual({ consent: "This field is required." });
     expect(validateLead(parseLead({ kind: "contact", workEmail: "a@example.org", consent: true }))).toEqual({ message: "This field is required." });
   });
@@ -164,6 +169,15 @@ describe("processLead", () => {
     const r = await run({ ...demo, website: "http://spam.test" }, m, clock);
     expect(r).toMatchObject({ status: 200, body: GENERIC_SUCCESS, outcome: "honeypot" });
     expect(m.rows).toHaveLength(0);
+  });
+
+  it("refuses a footer question with no question: the same 400 answer as other field errors, nothing stored", async () => {
+    const clock = at("2026-12-13T10:00:00Z");
+    const m = memory(clock);
+    const r = await run({ kind: "footer", workEmail: "person@example.org", message: " ", consent: true, turnstileToken: tokenFor("footer") }, m, clock);
+    expect(r).toEqual({ status: 400, body: { errors: { message: "This field is required." } }, outcome: "invalid" });
+    expect(m.rows).toHaveLength(0);
+    expect(m.calls).not.toContain("insert");
   });
 
   it("returns field errors with 400 and stores nothing", async () => {
@@ -204,7 +218,7 @@ describe("processLead", () => {
         const r = await run({ ...demo, kind, message: "hi", turnstileToken: tokenFor(kind) }, m, clock, `ip-${i}`);
         expect(r.outcome).toBe("stored");
       }
-      const over = await run({ ...demo, kind: "footer", turnstileToken: tokenFor("footer") }, m, clock, "ip-9");
+      const over = await run({ ...demo, kind: "footer", message: "A question", turnstileToken: tokenFor("footer") }, m, clock, "ip-9");
       expect(over).toMatchObject({ status: 200, body: GENERIC_SUCCESS, outcome: "email_limited" });
       expect(m.rows).toHaveLength(3);
       expect(m.hitLog.every((b) => !b.includes("example.org"))).toBe(true);
@@ -441,6 +455,9 @@ describe("emails", () => {
   it("tells staff everything they need, without the IP hash", () => {
     const n = staffNotification(row);
     expect(n.subject).toBe("Demo request: Sample incubator");
+    expect(staffNotification({ ...row, kind: "footer", organisation: null }).subject).toBe("Website question: Sample Person");
+    expect(staffNotification({ ...row, kind: "sample" }).subject).toBe("Sample request: Sample incubator");
+    expect(staffNotification({ ...row, kind: "contact" }).subject).toBe("Contact message: Sample incubator");
     expect(n.text).toContain("Email: person@example.org");
     expect(n.text).toContain("utm_source=newsletter");
     expect(n.text).not.toContain("Startups per year");
