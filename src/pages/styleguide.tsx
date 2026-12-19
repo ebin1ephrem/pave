@@ -1,5 +1,5 @@
 import { ArrowRight, FileSearch, Plus, Upload } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterChips } from "@/components/patterns/filter-chips";
@@ -13,6 +13,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, DarkPanel } from "@/components/ui/card";
 import { Hint, Input, Label, Select, Textarea } from "@/components/ui/input";
+
+// Development only: the sample profile builder. In a production build DEV is false, so the import
+// below is dropped and neither the builder nor the sample data is shipped.
+const SampleProfileDownload = import.meta.env.DEV ? lazy(() => import("./styleguide-sample")) : null;
 
 const COLOURS: { name: string; token: string; hex: string; dark?: boolean }[] = [
   { name: "Canvas", token: "canvas", hex: "#ffffff" },
@@ -503,6 +507,14 @@ export default function Styleguide() {
             />
           </div>
         </Block>
+
+        {SampleProfileDownload ? (
+          <Block id="sample-profile" title="Sample profile (development only)" note="Builds the public sample profile PDF from the fixed sample answers. Every page is marked Sample data.">
+            <Suspense fallback={null}>
+              <SampleProfileDownload />
+            </Suspense>
+          </Block>
+        ) : null}
 
         <footer className="border-t border-line pt-8 text-[12.5px] text-muted">Merstra 2026</footer>
       </main>
