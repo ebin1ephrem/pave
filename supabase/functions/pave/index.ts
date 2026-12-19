@@ -9,9 +9,11 @@ import { MAX_FOUNDERS_PER_CALL, planFounders, readFounderBatch, REPLACED_DETAIL 
 import { FOUNDER_LIMIT_MESSAGE, founderLimitError, isSharedMailbox, SHARED_MAILBOX_WARNING } from "../_shared/founders.ts";
 import { type MailSettings, NO_PROVIDER, providerOf, sendMail } from "../_shared/mailer.ts";
 import { redactEmails } from "../_shared/redact.ts";
-import { actionChecks, type Check, clientIp, hashIp, publicChecks, withinLimits } from "../_shared/ratelimit.ts";
+import { actionChecks, type Check, clientIp, hashIp, publicChecks, unsubscribeChecks, withinLimits } from "../_shared/ratelimit.ts";
 import { safeEqual } from "../_shared/secret.ts";
 import { siteFromEnv } from "../_shared/site.ts";
+import { makeUnsubscribeToken, unsubscribeLink } from "../_shared/unsubscribe-token.ts";
+import { unsubscribeReminders } from "./unsubscribe.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -24,6 +26,9 @@ const MAIL: MailSettings = {
 };
 // Shared with the daily job through Supabase Vault. When it is unset, dispatch is refused.
 const DISPATCH_SECRET = Deno.env.get("DISPATCH_SECRET");
+// Signs the "Stop these reminders" link in reminder emails. When it is unset, reminders still go
+// out, without that link, and the unsubscribe action refuses every link.
+const UNSUBSCRIBE_SECRET = Deno.env.get("UNSUBSCRIBE_SECRET");
 
 // Browsers may call this function only from these sites (comma-separated, exact origins).
 const ALLOWED_ORIGINS = parseOrigins(Deno.env.get("ALLOWED_ORIGINS"));
@@ -75,6 +80,30 @@ function siteOf(): string {
 }
 
 /**
+ * The signed "Stop these reminders" link for a reminder, made now and never stored. Null (and a
+ * log line with no address in it) when the secret is not set or the person cannot be found: the
+ * reminder is then sent without the line. Never throws.
+ */
+async function stopLinkFor(email: string, site: string | undefined): Promise<string | null> {
+  try {
+    if (!UNSUBSCRIBE_SECRET?.trim()) {
+      console.warn("UNSUBSCRIBE_SECRET is not set: reminder sent without its Stop these reminders link.");
+      return null;
+    }
+    if (!site) return null;
+    const { data } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
+    if (!data?.id) {
+      console.warn("Reminder sent without its Stop these reminders link: no account for [address].");
+      return null;
+    }
+    return unsubscribeLink(site, await makeUnsubscribeToken(data.id, UNSUBSCRIBE_SECRET));
+  } catch (e) {
+    console.warn("Reminder sent without its Stop these reminders link:", redactEmails(e instanceof Error ? e.message : String(e)));
+    return null;
+  }
+}
+
+/**
  * Sends one queued email through the shared adapter. Without an email provider only invitations
  * go out, through Supabase's own mail.
  */
@@ -95,6 +124,10 @@ async function deliver(row: { id: string; to_email: string; template: string; pa
         });
         if (error) throw error;
         payload.link = data.properties.action_link;
+      }
+      if (row.template === "reminder") {
+        const stop = await stopLinkFor(row.to_email, site);
+        if (stop) payload.unsubscribe = stop;
       }
       const mail = render(row.template, payload);
       if (!mail) return await done("failed", `Unknown template ${row.template}`);
@@ -443,6 +476,17 @@ Deno.serve(async (req) => {
     // Every call is counted per IP hash before anything else runs, including the secret and sign-in checks.
     const ipHash = await ipHashOf(req);
     await enforce(publicChecks(ipHash));
+
+    // The "Stop these reminders" link: no sign-in, the signed token is the proof. Counted per IP
+    // on top of the public limit; the answer never says whether the account exists.
+    if (body.action === "unsubscribe_reminders") {
+      await enforce(unsubscribeChecks(ipHash));
+      const r = await unsubscribeReminders(body, {
+        secret: UNSUBSCRIBE_SECRET,
+        unsubscribe: async (userId) => await admin.rpc("unsubscribe_reminders", { _user: userId }),
+      });
+      return json(cors, r.body, r.status);
+    }
 
     // The daily job calls this with no sign-in, so it must prove itself with the shared secret.
     // It can only send mail that is already queued.

@@ -136,12 +136,24 @@ const TEMPLATES: Record<TemplateName, (p: Payload) => Rendered> = {
 };
 
 /**
- * Renders one email: its own text, then "Questions? Write to ...", then the PAVE footer.
+ * The footer line of reminder emails only: "Stop these reminders: <link>". The email function puts
+ * the signed link in the payload as `unsubscribe` when it sends; without it there is no line.
+ * Every other template ignores the field, because only reminders can be turned off.
+ */
+const stopLine = (template: string, p: Payload) =>
+  template === "reminder" && p.unsubscribe?.trim() ? `\n\nStop these reminders: ${p.unsubscribe.trim()}` : "";
+
+/**
+ * Renders one email: its own text, then "Questions? Write to ...", then (reminders only) the
+ * "Stop these reminders" line, then the PAVE footer.
  * `emailFrom` defaults to the EMAIL_FROM setting of the running function.
  */
 export function render(template: string, payload: Payload, emailFrom: string | null | undefined = emailFromSetting()): Rendered | null {
   const make = TEMPLATES[template as TemplateName];
   if (!make) return null;
   const mail = make(payload);
-  return { subject: mail.subject, text: `${mail.text}\n\nQuestions? Write to ${contactAddress(emailFrom)}.${footer}` };
+  return {
+    subject: mail.subject,
+    text: `${mail.text}\n\nQuestions? Write to ${contactAddress(emailFrom)}.${stopLine(template, payload)}${footer}`,
+  };
 }

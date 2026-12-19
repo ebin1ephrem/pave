@@ -13,7 +13,7 @@ declare
   rep_id uuid; rep_path text; cm uuid; counts text; counts2 text; nf int; nd int;
   sa uuid; sb uuid; sc uuid; sd uuid; ea uuid; eb uuid; ed uuid; ca uuid; cb uuid; cd uuid;
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; ok2 boolean; s text;
-  sr uuid; er uuid; rf_out uuid; sq uuid; who uuid;
+  sr uuid; er uuid; rf_out uuid; sq uuid; who uuid; sm2 uuid; em2 uuid; cm2 uuid;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
                       {"line":3,"name":"Imported B","founded_year":null}]';
 begin
@@ -977,6 +977,92 @@ begin
     perform set_config('role', 'authenticated', true);
     names := names || 'deleting a startup still removes its memberships (cascade)'::text;
     oks := oks || (n = 0 and n2 = 0 and s is null); notes := notes || coalesce(s, 'memberships left: ' || n || ', startup rows: ' || n2);
+
+    -- Email preferences (20261220170000, 20261220171000) ------------------------------------
+    -- Startup M in P1 with founders x2 and x3, its Benchmark not started, the window due in 5 days.
+    perform set_config('role', 'none', true);
+    insert into public.startups (tenant_id, name) values (t1, 'M') returning id into sm2;
+    insert into public.enrollments (tenant_id, startup_id, program_id) values (t1, sm2, p1) returning id into em2;
+    select id into cm2 from public.checkpoints where enrollment_id = em2 and type = 'benchmark';
+    insert into public.startup_members (startup_id, user_id) values (sm2, x2), (sm2, x3);
+    update public.checkpoint_windows set is_open = true, due_date = current_date + 5 where program_id = p1 and type = 'benchmark';
+    perform set_config('role', 'authenticated', true);
+
+    -- A founder reads and changes only their own preference.
+    perform set_config('request.jwt.claims', json_build_object('sub', x2, 'role', 'authenticated')::text, true);
+    s := null; ok := null; ok2 := null; begin
+      select reminders into ok from public.get_email_preferences();
+      perform public.set_reminder_preference(false);
+      select reminders into ok2 from public.get_email_preferences();
+    exception when others then s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.email_preferences;
+    select count(*) into n2 from public.email_preferences where user_id = x2 and reminders = false;
+    perform set_config('role', 'authenticated', true);
+    names := names || 'email preferences: a founder reads theirs (on by default) and turns reminders off, for themselves only'::text;
+    oks := oks || (ok is true and ok2 is false and n = 1 and n2 = 1);
+    notes := notes || coalesce(s, 'before: ' || ok || ', after: ' || ok2 || ', rows: ' || n || ', own off: ' || n2);
+    perform set_config('request.jwt.claims', json_build_object('sub', x3, 'role', 'authenticated')::text, true);
+    select reminders into ok from public.get_email_preferences();
+    names := names || 'email preferences: another person sees their own setting, not someone else''s'::text;
+    oks := oks || (ok is true); notes := notes || ('x3 sees: ' || coalesce(ok::text, 'null'));
+    ok := false; s := null; begin
+      perform 1 from public.email_preferences;
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    ok2 := false; begin
+      update public.email_preferences set reminders = true where user_id = x2;
+    exception when insufficient_privilege then ok2 := true; end;
+    names := names || 'email preferences: no direct read or write of the table for signed-in people'::text;
+    oks := oks || (ok and ok2); notes := notes || coalesce(s, 'direct access was allowed');
+    ok := false; s := null; begin
+      perform public.unsubscribe_reminders(x3);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'email preferences: the service-only unsubscribe_reminders cannot be called by a signed-in person'::text;
+    oks := oks || ok; notes := notes || coalesce(s, 'call was allowed');
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    perform set_config('role', 'anon', true);
+    ok := false; ok2 := false; s := null; begin
+      perform public.get_email_preferences();
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    begin
+      perform public.set_reminder_preference(false);
+    exception when insufficient_privilege then ok2 := true; end;
+    perform set_config('role', 'authenticated', true);
+    names := names || 'email preferences: signed-out visitors can neither read nor change any'::text;
+    oks := oks || (ok and ok2); notes := notes || coalesce(s, 'call was allowed');
+
+    -- Reminders skip the founder who opted out and still go to the other founder.
+    perform set_config('role', 'none', true);
+    perform public.queue_due_reminders();
+    select count(*) filter (where to_email = (select email from public.profiles where id = x2)),
+           count(*) filter (where to_email = (select email from public.profiles where id = x3))
+    into n, n2 from public.email_outbox where position(cm2::text in dedupe_key) > 0 and template = 'reminder';
+    names := names || 'email preferences: queue_due_reminders queues nothing for a founder who opted out, and still for the other'::text;
+    oks := oks || (n = 0 and n2 = 1); notes := notes || ('opted-out rows: ' || n || ', other founder rows: ' || n2);
+
+    -- Opting in again restores reminders from the next run.
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', x2, 'role', 'authenticated')::text, true);
+    perform public.set_reminder_preference(true);
+    perform set_config('role', 'none', true);
+    perform public.queue_due_reminders();
+    select count(*) filter (where to_email = (select email from public.profiles where id = x2)),
+           count(*) filter (where to_email = (select email from public.profiles where id = x3))
+    into n, n2 from public.email_outbox where position(cm2::text in dedupe_key) > 0 and template = 'reminder';
+    names := names || 'email preferences: opting in again restores reminders, without a second one for the other founder'::text;
+    oks := oks || (n = 1 and n2 = 1); notes := notes || ('rows after opting in: ' || n || ', other founder rows: ' || n2);
+
+    -- The service-only function turns reminders off for a known person and does nothing for an unknown id.
+    s := null; begin
+      perform public.unsubscribe_reminders(x3);
+      perform public.unsubscribe_reminders(gen_random_uuid());
+    exception when others then s := sqlerrm; end;
+    select count(*) into n from public.email_preferences where user_id = x3 and reminders = false;
+    select count(*) into n2 from public.email_preferences;
+    update public.checkpoint_windows set is_open = false, due_date = null where program_id = p1 and type = 'benchmark';
+    perform set_config('role', 'authenticated', true);
+    names := names || 'email preferences: unsubscribe_reminders turns off a known person and says nothing about an unknown id'::text;
+    oks := oks || (s is null and n = 1 and n2 = 2); notes := notes || coalesce(s, 'x3 off: ' || n || ', rows: ' || n2);
 
     raise exception 'ROLLBACK_FIXTURES';
   exception when others then

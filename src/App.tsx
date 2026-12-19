@@ -32,6 +32,7 @@ import Home from "@/site/pages/home";
 import Legal from "@/site/pages/legal";
 import Pricing from "@/site/pages/pricing";
 import Product from "@/site/pages/product";
+import Unsubscribe from "@/site/pages/unsubscribe";
 import WhoItsFor from "@/site/pages/who";
 
 export default function App() {
@@ -52,6 +53,7 @@ export default function App() {
             <Route path="/faq" element={<Faq />} />
             <Route path="/privacy" element={<Legal kind="privacy" />} />
             <Route path="/terms" element={<Legal kind="terms" />} />
+            <Route path="/unsubscribe" element={<Unsubscribe />} />
           </Route>
 
           {/* App */}

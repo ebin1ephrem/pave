@@ -97,6 +97,15 @@ For the Merstra person supporting founders and program managers during a cohort.
 - **Fix:** the manager reviews the evidence and either overrides with a justification, or asks the founder for more evidence (reopen if needed, case 5).
 - **Tell them:** "Your program manager will review the evidence behind that stage. If it changes, the original score and the reason for the change are both kept on record."
 
+## 11. A founder says they stopped getting reminders
+
+- **Who asks:** a founder or a manager.
+- **Check:** the founder signs in and opens Profile, then Email settings. "Reminder emails" shows On or Off. It is Off if they turned it off there, or pressed "Stop reminder emails" after the "Stop these reminders" link in a reminder.
+- **Fix:** the founder turns "Reminder emails" back on. Reminders start again from the next daily run (09:00 IST), for any checkpoint still due. Support cannot change this setting for them.
+- **Only reminders can be turned off.** Invitations, evidence requests and "checkpoint opened" emails always go out. If one of those is missing, follow case 3.
+- **If the setting is On and reminders still do not arrive:** follow case 3. Reminders go only for an open checkpoint with a due date that the startup has not submitted, 7 days before, 3 days before and once when overdue.
+- **Tell them:** "Reminder emails can be turned off under Email settings on your Profile page. Turn them back on there and you will get them again from tomorrow. Invitations and other messages about your assessment always arrive."
+
 ## Gaps found
 
 - Removing a founder, or correcting a misspelled founder email.

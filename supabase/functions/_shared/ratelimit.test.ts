@@ -11,6 +11,8 @@ import {
   INVITE_PER_USER,
   PUBLIC_PER_IP,
   publicChecks,
+  UNSUBSCRIBE_PER_IP,
+  unsubscribeChecks,
   withinLimits,
   type Hit,
 } from "./ratelimit";
@@ -57,6 +59,11 @@ describe("hashIp", () => {
 describe("choosing checks", () => {
   it("limits public calls per IP hash", () => {
     expect(publicChecks("h")).toEqual([{ bucket: "public:ip:h", rule: PUBLIC_PER_IP }]);
+  });
+  it("limits the unsubscribe link per IP hash, on top of the public limit", () => {
+    expect(unsubscribeChecks("h")).toEqual([{ bucket: "unsubscribe:ip:h", rule: UNSUBSCRIBE_PER_IP }]);
+    expect(UNSUBSCRIBE_PER_IP).toEqual({ name: "unsubscribe:ip", limit: 10, windowSeconds: 3600 });
+    expect(actionChecks("unsubscribe_reminders", "u", "h")).toEqual([]);
   });
   it("limits each invite action per user and per IP hash", () => {
     for (const action of ["invite_customer_admin", "invite_manager", "invite_founder"]) {

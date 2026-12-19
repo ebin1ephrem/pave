@@ -62,6 +62,29 @@ describe("reminder email", () => {
 
 const FOOTER = "PAVE, the Venture Progression Assessment tool by Merstra.";
 const ALL = ["invitation", "checkpoint_opened", "reminder", "evidence_requested", "checkpoint_reopened"];
+
+describe("the Stop these reminders line", () => {
+  const STOP = "https://app.example.org/unsubscribe#token=abc.def";
+
+  it("is in every kind of reminder, just above the PAVE footer, when the link is given", () => {
+    for (const kind of ["due_in_7", "due_in_3", "overdue"]) {
+      const r = reminder({ kind, unsubscribe: STOP });
+      expect(r.text).toContain(`\n\nStop these reminders: ${STOP}\n\nPAVE, the Venture Progression Assessment tool by Merstra.`);
+    }
+  });
+
+  it("is left out of a reminder sent without a link (the secret is missing)", () => {
+    for (const unsubscribe of [undefined, null, "", "  "]) expect(reminder({ unsubscribe }).text).not.toContain("Stop these reminders");
+  });
+
+  it("is never in any other email, even if a link were given", () => {
+    for (const t of ALL.filter((x) => x !== "reminder")) {
+      const r = render(t, { ...base, link: "https://auth.example.org/once", unsubscribe: STOP }, undefined)!;
+      expect(r.text).not.toContain("Stop these reminders");
+      expect(r.text).not.toContain("unsubscribe");
+    }
+  });
+});
 const invitation = (extra: Record<string, string | null> = {}) =>
   render(
     "invitation",

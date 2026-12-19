@@ -31,6 +31,12 @@ export const COFOUNDER_PER_USER: Rule = { name: "cofounder:user", limit: 10, win
 export const COFOUNDER_PER_IP: Rule = { name: "cofounder:ip", limit: 30, windowSeconds: 86400 };
 export const COFOUNDER_ACTIONS: ReadonlySet<string> = new Set(["add_cofounder"]);
 
+/**
+ * The "Stop these reminders" link (unsubscribe_reminders) needs no sign-in. Besides the public
+ * limit every call gets, each IP may use it this many times an hour.
+ */
+export const UNSUBSCRIBE_PER_IP: Rule = { name: "unsubscribe:ip", limit: 10, windowSeconds: 3600 };
+
 export interface Check {
   bucket: string;
   rule: Rule;
@@ -69,6 +75,11 @@ export function rpcHit(client: {
 /** The check for any call before sign-in. */
 export function publicChecks(ipHash: string): Check[] {
   return [{ bucket: `${PUBLIC_PER_IP.name}:${ipHash}`, rule: PUBLIC_PER_IP }];
+}
+
+/** The extra check for the unsubscribe link, after the public one. */
+export function unsubscribeChecks(ipHash: string): Check[] {
+  return [{ bucket: `${UNSUBSCRIBE_PER_IP.name}:${ipHash}`, rule: UNSUBSCRIBE_PER_IP }];
 }
 
 /** The checks for a signed-in action. Only invitations, bulk founder actions and co-founder adds are limited here. */
