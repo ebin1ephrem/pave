@@ -15,8 +15,8 @@ export const SITE = {
   /** [TBD] Partnerships and research inbox. null falls back to contactEmail. */
   partnershipsEmail: null as string | null,
 
-  /** [CONFIRM] Addresses to show. */
-  offices: "Kochi, India · Stockholm, Sweden",
+  /** [CONFIRM] Addresses to show, one per office (shown with <Offices>). */
+  offices: ["Kochi, India", "Stockholm, Sweden"] as readonly string[],
   officesConfirmed: false,
 
   /** [CONFIRM] IPTIF's written permission to be named and to publish the figures. */

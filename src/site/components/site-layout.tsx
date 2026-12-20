@@ -9,7 +9,7 @@ import { SITE, contactFor } from "@/site/config";
 import { useReveal } from "@/site/reveal";
 import { CookieNotice, openCookieSettings } from "./cookie-notice";
 import { FooterQuestionForm } from "./footer-question";
-import { Pending } from "./primitives";
+import { Offices, Pending } from "./primitives";
 import { BackToTop, ScrollProgress, useInert, useScrollChrome } from "./scroll-chrome";
 
 const NAV = [
@@ -269,7 +269,7 @@ function SiteFooter() {
             </button>
           </p>
           <Pending note="Office addresses to show">
-            <p>{SITE.offices}</p>
+            <p><Offices offices={SITE.offices} /></p>
           </Pending>
         </div>
       </div>
@@ -277,16 +277,23 @@ function SiteFooter() {
   );
 }
 
-/** Repeating call-to-action band at the bottom of every public page. */
-export function CtaBand() {
+/** Pages that end without the call-to-action band: it would point to the page itself, or it would
+ * sell to someone who came only to change their email settings. */
+const NO_CTA_BAND = ["/demo", "/unsubscribe"];
+
+/** True when the closing band should show on this path (a trailing slash makes no difference). */
+export const showsCtaBand = (pathname: string) => !NO_CTA_BAND.includes(pathname.replace(/\/+$/, "") || "/");
+
+/** Repeating call-to-action band at the bottom of the public pages. On the framework page the
+ * second button, which would link to the page itself, is left out. */
+export function CtaBand({ pathname = "/" }: { pathname?: string }) {
+  const onFramework = pathname.replace(/\/+$/, "") === "/framework";
   return (
     <section className="py-16 md:py-24">
       <div className="page-shell">
         <div className="on-dark relative overflow-hidden rounded-[22px] bg-ink px-6 py-14 text-on-dark md:px-14 md:py-20">
-          <div aria-hidden="true" className="dot-grid-dark absolute inset-0 opacity-40" />
           <div className="relative max-w-[640px]">
-            <p className="text-[11px] font-semibold tracking-[0.09em] text-on-dark-faint uppercase">Get started</p>
-            <h2 className="display-md mt-3">Run your next cohort on evidence.</h2>
+            <h2 className="display-md">Run your next cohort on evidence.</h2>
             <p className="mt-4 max-w-[52ch] text-[16px] leading-relaxed text-on-dark-muted">
               Start with one cohort. See where every startup stands at Benchmark, and prove what changed by Endline.
             </p>
@@ -296,9 +303,11 @@ export function CtaBand() {
                   Book a demo <ArrowRight className="size-4" aria-hidden="true" />
                 </Link>
               </Button>
-              <Button asChild size="lg" className="border-white/15 bg-transparent hover:bg-white/5">
-                <Link to="/framework">See the framework</Link>
-              </Button>
+              {onFramework ? null : (
+                <Button asChild size="lg" className="border-white/15 bg-transparent hover:bg-white/5">
+                  <Link to="/framework">See the framework</Link>
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -310,7 +319,8 @@ export function CtaBand() {
 export function SiteLayout() {
   const { progressRef, floating, pastScreen } = useScrollChrome();
   const siteRef = useRef<HTMLDivElement>(null);
-  useReveal(siteRef, useLocation().pathname);
+  const { pathname } = useLocation();
+  useReveal(siteRef, pathname);
   return (
     <div ref={siteRef} className="site flex min-h-dvh flex-col">
       <ScrollProgress barRef={progressRef} />
@@ -324,7 +334,7 @@ export function SiteLayout() {
       <SiteHeader floating={floating} />
       <main id="main" className="flex-1">
         <Outlet />
-        <CtaBand />
+        {showsCtaBand(pathname) ? <CtaBand pathname={pathname} /> : null}
       </main>
       <SiteFooter />
       <BackToTop shown={pastScreen} focusId={HOME_LINK_ID} />

@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { SITE, contactFor } from "@/site/config";
-import { PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
+import { Offices, PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
 import { TurnstileWidget } from "@/site/components/turnstile-widget";
 import { turnstileSiteKey } from "@/site/turnstile";
 import {
@@ -117,7 +117,6 @@ export default function Demo() {
   return (
     <>
       <PageHero
-        eyebrow="Book a demo"
         title="See PAVE with your program in mind."
         lede={
           <Pending note="Demo length">
@@ -295,7 +294,7 @@ export default function Demo() {
             <div>
               <p className="font-medium">Offices</p>
               <p className="mt-1 text-muted">
-                <Pending note="Office addresses">{SITE.offices}</Pending>
+                <Pending note="Office addresses"><Offices offices={SITE.offices} /></Pending>
               </p>
             </div>
           </aside>

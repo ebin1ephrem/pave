@@ -37,7 +37,7 @@ export default function Faq() {
   );
   return (
     <>
-      <PageHero eyebrow="FAQ" title="Questions programs ask." />
+      <PageHero title="Questions programs ask." />
       <Section>
         <div className="max-w-[860px]">
           <FaqList items={visibleFaq()} />

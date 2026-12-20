@@ -136,7 +136,7 @@ function QuestionPanel({ id, onClose }: { id: string; onClose: () => void }) {
       {status === "sent" ? (
         <div role="status">
           <CheckCircle2 className="size-6 text-ok" aria-hidden="true" />
-          <h2 ref={thanksRef} tabIndex={-1} className="mt-3 text-[20px] tracking-[-0.03em]">
+          <h2 ref={thanksRef} tabIndex={-1} className="mt-3 text-[20px] tracking-[-0.03em] outline-none">
             Thank you.
           </h2>
           <p className="mt-2 text-[14px] leading-relaxed text-muted">We have your question and will reply by email.</p>

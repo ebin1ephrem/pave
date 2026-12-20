@@ -60,7 +60,6 @@ export default function Product() {
   return (
     <>
       <PageHero
-        eyebrow="Product"
         title="Assessment, evidence and reporting in one place."
         lede="PAVE replaces the forms, spreadsheets and scattered notes a program uses to track its startups."
         actions={
@@ -102,13 +101,13 @@ export default function Product() {
       </Block>
 
       <Block id="scoring" index={2} title="Scores you can explain to a funder." tone="subtle">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3 lg:gap-10">
           {[
             ...(SHOW_STAGE_DETAIL ? PRODUCT_SCORING_RULES : [PROOF_ONLY_LINE]),
             "Every score comes with a short reason, the evidence used and the evidence missing.",
             "Managers can override any score with a written justification. Both scores stay on record.",
           ].map((rule, i) => (
-            <div key={rule} className="rounded-[12px] border border-line bg-canvas p-5">
+            <div key={rule} className="border-t border-line-strong pt-5">
               <span className="font-display text-[13px] text-muted tabular-nums">{String(i + 1).padStart(2, "0")}</span>
               <p className="mt-3 text-[15px] leading-relaxed">{rule}</p>
             </div>

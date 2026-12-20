@@ -42,7 +42,7 @@ export default function WhoItsFor() {
 
   return (
     <>
-      <PageHero eyebrow="Who it's for" title="One measure for every kind of startup program." />
+      <PageHero title="One measure for every kind of startup program." />
 
       <Section>
         <div className="grid gap-4">

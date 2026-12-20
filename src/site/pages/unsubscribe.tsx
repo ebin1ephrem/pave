@@ -41,7 +41,7 @@ export default function Unsubscribe({ initialToken }: { initialToken?: string | 
 
   return (
     <>
-      <PageHero eyebrow="Email settings" title="Stop reminder emails" />
+      <PageHero title="Stop reminder emails" />
       <Section>
         <div className="grid max-w-[62ch] gap-5">
           {!token ? (

@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Globe2, UsersRound } from "lucide-react";
+import { Check, Globe2, UsersRound } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { SITE } from "@/site/config";
@@ -16,7 +16,6 @@ export default function Pricing() {
   return (
     <>
       <PageHero
-        eyebrow="Pricing"
         title="Priced per evaluation."
         lede="One evaluation is one startup in one program: its Benchmark and Endline measurement, with the reports. Founders do not pay."
       />
@@ -36,7 +35,7 @@ export default function Pricing() {
             <div className="mt-auto pt-8">
               <Button asChild className="w-full" variant="accent">
                 <Link to="/demo">
-                  Contact us <ArrowRight className="size-4" aria-hidden="true" />
+                  Contact us
                 </Link>
               </Button>
             </div>
@@ -44,7 +43,7 @@ export default function Pricing() {
 
           {/* What is included */}
           <Pending note="What one evaluation includes" block>
-            <div className="h-full rounded-[16px] border border-line p-7">
+            <div className="h-full border-t border-line pt-7 lg:px-2">
               <h2 className="text-[22px] tracking-[-0.03em]">What one evaluation includes</h2>
               <ul className="mt-6 grid gap-2.5 text-[14.5px] text-muted">
                 {SITE.pricing.included.map((item) => (
@@ -61,7 +60,7 @@ export default function Pricing() {
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           {/* Volume */}
           <Pending note="Volume bands and their prices" block>
-            <div className="h-full rounded-[16px] border border-line p-7">
+            <div className="h-full border-t border-line pt-6">
               <h2 className="text-[18px] tracking-[-0.02em]">Volume</h2>
               {bands.length ? (
                 <table className="mt-4 w-full border-collapse text-left text-[14px]">
@@ -85,7 +84,7 @@ export default function Pricing() {
 
           {/* Pilot */}
           <Pending note="Pilot terms" block>
-            <div className="h-full rounded-[16px] border border-line p-7">
+            <div className="h-full border-t border-line pt-6">
               <h2 className="text-[18px] tracking-[-0.02em]">Pilot</h2>
               <p className="mt-3 text-[14.5px] leading-relaxed text-muted">{SITE.pricing.pilotNote}</p>
             </div>
@@ -111,7 +110,7 @@ export default function Pricing() {
                   <div className="mt-auto pt-7">
                     <Button asChild variant="secondary">
                       <Link to="/demo?interest=emerging-markets">
-                        Check eligibility <ArrowRight className="size-4" aria-hidden="true" />
+                        Check eligibility
                       </Link>
                     </Button>
                   </div>
@@ -132,7 +131,7 @@ export default function Pricing() {
                   <div className="mt-auto pt-7">
                     <Button asChild variant="secondary">
                       <Link to="/demo?interest=assessment-service">
-                        Talk to us <ArrowRight className="size-4" aria-hidden="true" />
+                        Talk to us
                       </Link>
                     </Button>
                   </div>

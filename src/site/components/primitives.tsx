@@ -97,7 +97,6 @@ export function PageHero({
 }) {
   return (
     <header className="relative overflow-hidden border-b border-line">
-      <div aria-hidden="true" className="dot-grid absolute inset-x-0 top-0 h-56 [mask-image:linear-gradient(to_bottom,black,transparent)] opacity-60" />
       <div className="page-shell relative pt-14 pb-16 md:pt-20 md:pb-20">
         {eyebrow ? <Eyebrow>{eyebrow}</Eyebrow> : null}
         <h1 className={cn("display-lg max-w-[18ch]", eyebrow && "mt-3")}>{title}</h1>
@@ -106,6 +105,20 @@ export function PageHero({
         {children}
       </div>
     </header>
+  );
+}
+
+/** The office list: separated by commas on one line, one office per line on small screens. */
+export function Offices({ offices }: { offices: readonly string[] }) {
+  return (
+    <>
+      {offices.map((o, i) => (
+        <span key={o} className="block sm:inline">
+          {o}
+          {i < offices.length - 1 ? <span className="max-sm:hidden">, </span> : null}
+        </span>
+      ))}
+    </>
   );
 }
 

@@ -23,7 +23,6 @@ export default function Framework() {
   return (
     <>
       <PageHero
-        eyebrow="The framework"
         title="The Venture Progression Assessment Framework."
         lede="A way to say, with evidence, how far a venture has come and what stands between it and the next stage."
         actions={

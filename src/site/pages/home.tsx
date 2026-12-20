@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, Building2, Calculator, FileStack, GraduationCap, Landmark, Rocket, ShieldOff, Shuffle } from "lucide-react";
+import { ArrowRight, Building2, FileStack, GraduationCap, Landmark, Rocket } from "lucide-react";
 import { Link } from "react-router-dom";
 import { DIMENSIONS } from "../../../framework/schema";
 import { Button } from "@/components/ui/button";
@@ -21,13 +21,12 @@ const STATS = [
   { value: "6", label: "dimensions assessed" },
   { value: "9", label: "stages per dimension" },
   { value: "3", label: "checkpoints: Benchmark, Midline, Endline" },
-  { value: "1", label: "report per startup: the Venture Progression Profile" },
 ];
 
 const PROBLEMS = [
-  { icon: ShieldOff, title: "Scores without proof.", body: "A founder says they have customers. Nobody asked to see the invoice." },
-  { icon: Shuffle, title: "Progress that cannot be compared.", body: "Every mentor judges differently, and every review starts from a blank page." },
-  { icon: Calculator, title: "Reports built by hand.", body: "When the funder asks what the program achieved, the team spends weeks assembling an answer." },
+  { title: "Scores without proof.", body: "A founder says they have customers. Nobody asked to see the invoice." },
+  { title: "Progress that cannot be compared.", body: "Every mentor judges differently, and every review starts from a blank page." },
+  { title: "Reports built by hand.", body: "When the funder asks what the program achieved, the team spends weeks assembling an answer." },
 ];
 
 const DOES = [
@@ -102,9 +101,9 @@ export default function Home() {
       {/* Stat strip */}
       <div className="border-y border-line bg-subtle">
         <div className="page-shell">
-          <dl className="grid grid-cols-2 gap-px bg-line lg:grid-cols-4">
+          <dl className="grid grid-cols-3 gap-px bg-line">
             {STATS.map((s) => (
-              <div key={s.label} className="flex flex-col-reverse justify-end gap-2 bg-subtle px-4 py-8 lg:px-8">
+              <div key={s.label} className="flex flex-col-reverse justify-end gap-2 bg-subtle px-3 py-8 sm:px-4 lg:px-8">
                 <dt className="max-w-[24ch] text-[13.5px] leading-snug text-muted">{s.label}</dt>
                 <dd className="font-display text-[44px] leading-none font-medium tracking-[-0.04em] tabular-nums">{s.value}</dd>
               </div>
@@ -120,13 +119,10 @@ export default function Home() {
           title="Programs collect plenty of data. Very little of it shows progress."
           lede="Application forms, mentor notes, quarterly sheets for the funder. Each one is filled in separately, so the picture at intake never connects to the picture at exit."
         />
-        <div className="mt-12 grid gap-4 md:grid-cols-3">
-          {PROBLEMS.map(({ icon: Icon, title, body }) => (
-            <div key={title} className="rounded-[12px] border border-line p-6">
-              <span className="grid size-10 place-items-center rounded-[8px] bg-subtle">
-                <Icon className="size-[18px]" strokeWidth={1.7} aria-hidden="true" />
-              </span>
-              <h3 className="mt-5 text-[17px] leading-[1.25] tracking-[-0.02em]">{title}</h3>
+        <div className="mt-12 grid gap-8 md:grid-cols-3 md:gap-10">
+          {PROBLEMS.map(({ title, body }) => (
+            <div key={title} className="border-t border-line pt-5">
+              <h3 className="text-[17px] leading-[1.25] tracking-[-0.02em]">{title}</h3>
               <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{body}</p>
             </div>
           ))}
@@ -139,15 +135,14 @@ export default function Home() {
           <SectionTitle eyebrow="The product" title="One assessment, repeated three times, with evidence attached." />
           <Button asChild variant="secondary">
             <Link to="/product">
-              See how it works <ArrowRight className="size-4" aria-hidden="true" />
+              See how it works
             </Link>
           </Button>
         </div>
-        <ol className="mt-12 grid gap-4 md:grid-cols-3">
-          {DOES.map((d, i) => (
-            <li key={d.title} className="rounded-[12px] border border-line bg-canvas p-6">
-              <span className="font-display text-[13px] text-muted tabular-nums">{String(i + 1).padStart(2, "0")}</span>
-              <h3 className="mt-4 text-[17px] leading-[1.25] tracking-[-0.02em]">{d.title}</h3>
+        <ol className="mt-12 grid gap-8 md:grid-cols-3 md:gap-10">
+          {DOES.map((d) => (
+            <li key={d.title} className="border-t border-line-strong pt-5">
+              <h3 className="text-[17px] leading-[1.25] tracking-[-0.02em]">{d.title}</h3>
               <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{d.body}</p>
             </li>
           ))}
@@ -157,10 +152,10 @@ export default function Home() {
       {/* How it works */}
       <Section>
         <SectionTitle eyebrow="How it works" title="From invitation to report in five steps." />
-        <ol className="mt-12 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <ol className="mt-12 grid gap-8 sm:grid-cols-2 xl:grid-cols-5 xl:gap-6">
           {STEPS.map((s, i) => (
-            <li key={s.title} className="how-step rounded-[12px] border border-line p-5">
-              <span className="how-step-number font-display text-[13px] font-medium text-muted tabular-nums transition-colors">
+            <li key={s.title} className="border-t border-line pt-5">
+              <span className="font-display text-[13px] font-medium text-muted tabular-nums">
                 {String(i + 1).padStart(2, "0")}
               </span>
               <p className="mt-3 text-[15.5px] font-medium tracking-[-0.02em]">{s.title}</p>
@@ -176,12 +171,12 @@ export default function Home() {
           <div>
             <SectionTitle
               eyebrow="The framework"
-              title="Six dimensions. Nine stages. One profile."
+              title="Six dimensions and nine stages make up one profile."
               lede="Most ventures do not stall on technology alone. The Venture Progression Assessment Framework looks at six things together, so a strong product cannot hide a missing customer."
             />
             <Button asChild className="mt-8">
               <Link to="/framework">
-                Explore the framework <ArrowRight className="size-4" aria-hidden="true" />
+                Explore the framework
               </Link>
             </Button>
           </div>
@@ -238,7 +233,7 @@ export default function Home() {
             />
             <Button asChild variant="secondary" className="mt-8">
               <Link to="/product#profile">
-                See what's in the profile <ArrowRight className="size-4" aria-hidden="true" />
+                See what's in the profile
               </Link>
             </Button>
           </div>
@@ -250,7 +245,6 @@ export default function Home() {
       {SHOW_STAGE_DETAIL ? (
         <Section>
           <div className="on-dark relative overflow-hidden rounded-[22px] bg-ink px-6 py-14 text-on-dark md:px-14 md:py-16">
-            <div aria-hidden="true" className="dot-grid-dark absolute inset-0 opacity-40" />
             <div className="relative">
               <p className="text-[11px] font-semibold tracking-[0.09em] text-on-dark-faint uppercase">The method</p>
               <h2 className="display-md mt-3 max-w-[20ch]">A founder who says less has not gone backwards.</h2>
@@ -304,13 +298,10 @@ export default function Home() {
             <Link
               key={title}
               to={`/who-its-for#${anchor}`}
-              className="card-interactive group flex flex-col rounded-[12px] border border-line p-6"
+              className="card-interactive flex flex-col rounded-[12px] border border-line p-6"
             >
-              <span className="flex items-center justify-between">
-                <span className="grid size-10 place-items-center rounded-[8px] bg-subtle">
-                  <Icon className="size-[18px]" strokeWidth={1.7} aria-hidden="true" />
-                </span>
-                <ArrowUpRight className="size-4 text-faint transition-colors group-hover:text-ink" aria-hidden="true" />
+              <span className="grid size-10 place-items-center rounded-[8px] bg-subtle">
+                <Icon className="size-[18px]" strokeWidth={1.7} aria-hidden="true" />
               </span>
               <h3 className="mt-5 text-[17px] leading-[1.25] tracking-[-0.02em]">{title}</h3>
               <p className="mt-2 text-[14px] leading-relaxed text-muted">{body}</p>

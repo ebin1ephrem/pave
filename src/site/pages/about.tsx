@@ -14,7 +14,7 @@ export default function About() {
 
   return (
     <>
-      <PageHero eyebrow="About" title="Built by people who run startup programs." />
+      <PageHero title="Built by people who run startup programs." />
 
       <Section>
         <div className="grid gap-10 lg:grid-cols-[1fr_1.5fr] lg:gap-16">
