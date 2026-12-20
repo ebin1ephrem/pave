@@ -100,11 +100,22 @@ For the Merstra person supporting founders and program managers during a cohort.
 ## 11. A founder says they stopped getting reminders
 
 - **Who asks:** a founder or a manager.
-- **Check:** the founder signs in and opens Profile, then Email settings. "Reminder emails" shows On or Off. It is Off if they turned it off there, or pressed "Stop reminder emails" after the "Stop these reminders" link in a reminder.
+- **Check:** the founder signs in and opens Profile, then Email settings. "Reminder emails" shows On or Off. It is Off if they turned it off there, pressed "Stop reminder emails" after the "Stop these reminders" link in a reminder, or pressed their mail app's "Unsubscribe" button on a reminder.
 - **Fix:** the founder turns "Reminder emails" back on. Reminders start again from the next daily run (09:00 IST), for any checkpoint still due. Support cannot change this setting for them.
 - **Only reminders can be turned off.** Invitations, evidence requests and "checkpoint opened" emails always go out. If one of those is missing, follow case 3.
 - **If the setting is On and reminders still do not arrive:** follow case 3. Reminders go only for an open checkpoint with a due date that the startup has not submitted, 7 days before, 3 days before and once when overdue.
 - **Tell them:** "Reminder emails can be turned off under Email settings on your Profile page. Turn them back on there and you will get them again from tomorrow. Invitations and other messages about your assessment always arrive."
+
+## 12. A founder stopped getting ALL our emails
+
+- **Who asks:** a founder or a manager. Invitations, sign-in links and reminders all stop arriving, though the badge on Startups may still say Sent.
+- **Why it happens:** the address is on Brevo's block list. Before our own Unsubscribe header was added, one press of Gmail's "Unsubscribe" button on any PAVE email put the address there, and Brevo then blocks every later email to it. Since then, the button on a reminder turns off reminders only, and on any other email it sends a message to hello@merstra.com, so new blocks should not happen. A bounce or a spam complaint can still block an address.
+- **Check:** in Brevo, open the transactional email log and search for the founder's address. Look for "Unsubscribed" or "Blocked" against the latest emails.
+- **Fix:**
+  1. Remove the address from Brevo's blocked contacts: Settings → Transactional → Emails blocked or unsubscribed contacts.
+  2. Resend: the manager presses Resend on the founder's line on Startups. For a sign-in link, the founder can also press "Send sign-in link" on the sign-in page.
+  3. If they only wanted fewer reminders, point them to case 11 so they can turn reminders off without blocking anything.
+- **Tell them:** "Your address was blocked by our email service after an Unsubscribe click. We have removed the block and sent your email again. To stop only reminder emails, use Email settings on your Profile page."
 
 ## Gaps found
 

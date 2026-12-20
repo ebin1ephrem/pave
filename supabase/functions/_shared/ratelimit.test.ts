@@ -11,6 +11,8 @@ import {
   INVITE_PER_USER,
   PUBLIC_PER_IP,
   publicChecks,
+  ONE_CLICK_PER_USER,
+  oneClickChecks,
   UNSUBSCRIBE_PER_IP,
   unsubscribeChecks,
   withinLimits,
@@ -64,6 +66,10 @@ describe("choosing checks", () => {
     expect(unsubscribeChecks("h")).toEqual([{ bucket: "unsubscribe:ip:h", rule: UNSUBSCRIBE_PER_IP }]);
     expect(UNSUBSCRIBE_PER_IP).toEqual({ name: "unsubscribe:ip", limit: 10, windowSeconds: 3600 });
     expect(actionChecks("unsubscribe_reminders", "u", "h")).toEqual([]);
+  });
+  it("limits the one-click header link per person, since mail providers post from shared IPs", () => {
+    expect(oneClickChecks("u1")).toEqual([{ bucket: "unsubscribe:user:u1", rule: ONE_CLICK_PER_USER }]);
+    expect(ONE_CLICK_PER_USER).toEqual({ name: "unsubscribe:user", limit: 5, windowSeconds: 3600 });
   });
   it("limits each invite action per user and per IP hash", () => {
     for (const action of ["invite_customer_admin", "invite_manager", "invite_founder"]) {

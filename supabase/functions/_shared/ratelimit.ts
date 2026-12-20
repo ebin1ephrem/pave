@@ -77,6 +77,17 @@ export function publicChecks(ipHash: string): Check[] {
   return [{ bucket: `${PUBLIC_PER_IP.name}:${ipHash}`, rule: PUBLIC_PER_IP }];
 }
 
+/**
+ * The one-click link in a reminder's header is posted by the mail provider's servers (Gmail's, for
+ * example), so many people share a few IPs. It is counted per person instead, once the token is
+ * checked; the public per-IP limit still applies before that.
+ */
+export const ONE_CLICK_PER_USER: Rule = { name: "unsubscribe:user", limit: 5, windowSeconds: 3600 };
+
+export function oneClickChecks(userId: string): Check[] {
+  return [{ bucket: `${ONE_CLICK_PER_USER.name}:${userId}`, rule: ONE_CLICK_PER_USER }];
+}
+
 /** The extra check for the unsubscribe link, after the public one. */
 export function unsubscribeChecks(ipHash: string): Check[] {
   return [{ bucket: `${UNSUBSCRIBE_PER_IP.name}:${ipHash}`, rule: UNSUBSCRIBE_PER_IP }];

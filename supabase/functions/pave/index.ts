@@ -7,13 +7,14 @@ import { corsHeaders, isAllowedOrigin, parseOrigins } from "../_shared/cors.ts";
 import { checkEmail, isReservedAddress, RESERVED_DETAIL } from "../_shared/email-check.ts";
 import { MAX_FOUNDERS_PER_CALL, planFounders, readFounderBatch, REPLACED_DETAIL } from "../_shared/founder-invites.ts";
 import { FOUNDER_LIMIT_MESSAGE, founderLimitError, isSharedMailbox, SHARED_MAILBOX_WARNING } from "../_shared/founders.ts";
+import { headersFor, ONE_CLICK_ACTION, oneClickUrl } from "../_shared/mail-headers.ts";
 import { type MailSettings, NO_PROVIDER, providerOf, sendMail } from "../_shared/mailer.ts";
 import { redactEmails } from "../_shared/redact.ts";
-import { actionChecks, type Check, clientIp, hashIp, publicChecks, unsubscribeChecks, withinLimits } from "../_shared/ratelimit.ts";
+import { actionChecks, type Check, clientIp, hashIp, oneClickChecks, publicChecks, unsubscribeChecks, withinLimits } from "../_shared/ratelimit.ts";
 import { safeEqual } from "../_shared/secret.ts";
 import { siteFromEnv } from "../_shared/site.ts";
 import { makeUnsubscribeToken, unsubscribeLink } from "../_shared/unsubscribe-token.ts";
-import { unsubscribeReminders } from "./unsubscribe.ts";
+import { oneClickUnsubscribe, pageFor, unsubscribeReminders } from "./unsubscribe.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -79,24 +80,26 @@ function siteOf(): string {
   }
 }
 
+/** This function's own address, for the one-click link in reminder headers. */
+const FUNCTION_URL = `${URL_}/functions/v1/pave`;
+
 /**
- * The signed "Stop these reminders" link for a reminder, made now and never stored. Null (and a
- * log line with no address in it) when the secret is not set or the person cannot be found: the
- * reminder is then sent without the line. Never throws.
+ * The signed token for a reminder's "Stop these reminders" links, made now and never stored. Null
+ * (and a log line with no address in it) when the secret is not set or the person cannot be found:
+ * the reminder is then sent without the line and with the mailto header. Never throws.
  */
-async function stopLinkFor(email: string, site: string | undefined): Promise<string | null> {
+async function stopTokenFor(email: string): Promise<string | null> {
   try {
     if (!UNSUBSCRIBE_SECRET?.trim()) {
       console.warn("UNSUBSCRIBE_SECRET is not set: reminder sent without its Stop these reminders link.");
       return null;
     }
-    if (!site) return null;
     const { data } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
     if (!data?.id) {
       console.warn("Reminder sent without its Stop these reminders link: no account for [address].");
       return null;
     }
-    return unsubscribeLink(site, await makeUnsubscribeToken(data.id, UNSUBSCRIBE_SECRET));
+    return await makeUnsubscribeToken(data.id, UNSUBSCRIBE_SECRET);
   } catch (e) {
     console.warn("Reminder sent without its Stop these reminders link:", redactEmails(e instanceof Error ? e.message : String(e)));
     return null;
@@ -125,13 +128,17 @@ async function deliver(row: { id: string; to_email: string; template: string; pa
         if (error) throw error;
         payload.link = data.properties.action_link;
       }
+      // Reminders: the page link in the text (token after #) and the one-click link in the header
+      // (token as a query value). Every other email gets the mailto header (headersFor).
+      let oneClick: string | null = null;
       if (row.template === "reminder") {
-        const stop = await stopLinkFor(row.to_email, site);
-        if (stop) payload.unsubscribe = stop;
+        const token = await stopTokenFor(row.to_email);
+        if (token && site) payload.unsubscribe = unsubscribeLink(site, token);
+        if (token) oneClick = oneClickUrl(FUNCTION_URL, token);
       }
       const mail = render(row.template, payload);
       if (!mail) return await done("failed", `Unknown template ${row.template}`);
-      const sent = await sendMail({ to: row.to_email, subject: mail.subject, text: mail.text }, MAIL);
+      const sent = await sendMail({ to: row.to_email, subject: mail.subject, text: mail.text, headers: headersFor(row.template, oneClick) }, MAIL);
       return await done(sent.status, sent.detail);
     }
     if (row.template === "invitation") {
@@ -469,6 +476,36 @@ Deno.serve(async (req) => {
   // A request from a site that is not on the list is refused outright.
   if (origin !== null && !isAllowedOrigin(origin, ALLOWED_ORIGINS)) return json(cors, { error: "Origin not allowed." }, 403);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+
+  // The one-click link in a reminder's List-Unsubscribe header. The mail provider posts it with a
+  // form body and no sign-in; the token is in the query. A GET goes on to the /unsubscribe page.
+  const query = new URL(req.url).searchParams;
+  if (query.get("action") === ONE_CLICK_ACTION) {
+    try {
+      await enforce(publicChecks(await ipHashOf(req)));
+      let site: string | null = null;
+      try {
+        site = siteOf();
+      } catch {
+        site = null;
+      }
+      const r = await oneClickUnsubscribe(req.method, new URL(req.url), {
+        secret: UNSUBSCRIBE_SECRET,
+        unsubscribe: async (userId) => await admin.rpc("unsubscribe_reminders", { _user: userId }),
+        page: pageFor(site),
+        allow: (userId) => enforce(oneClickChecks(userId)),
+      });
+      return new Response(r.body, { status: r.status, headers: { ...cors, "Content-Type": "text/plain; charset=utf-8", ...r.headers } });
+    } catch (e) {
+      const status = e instanceof Refused ? e.status : 500;
+      if (!(e instanceof Refused)) console.error(redactEmails(e instanceof Error ? e.message : String(e)));
+      return new Response(e instanceof Refused ? e.message : "Something went wrong. Try again.", {
+        status,
+        headers: { ...cors, "Content-Type": "text/plain; charset=utf-8" },
+      });
+    }
+  }
+
   if (req.method !== "POST") return json(cors, { error: "Use POST." }, 405);
   try {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
