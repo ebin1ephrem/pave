@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { SessionProvider } from "@/auth/session";
 import Aggregate from "@/pages/admin/aggregate";
@@ -22,7 +23,6 @@ import ManagerStartups from "@/pages/manager/startups";
 import NotFound from "@/pages/not-found";
 import SectionPage from "@/pages/section";
 import SignIn from "@/pages/sign-in";
-import Styleguide from "@/pages/styleguide";
 import { SiteLayout } from "@/site/components/site-layout";
 import About from "@/site/pages/about";
 import Demo from "@/site/pages/demo";
@@ -34,6 +34,9 @@ import Pricing from "@/site/pages/pricing";
 import Product from "@/site/pages/product";
 import Unsubscribe from "@/site/pages/unsubscribe";
 import WhoItsFor from "@/site/pages/who";
+
+/** The style guide is a development tool: production builds neither route to it nor ship its code. */
+const Styleguide = import.meta.env.DEV ? lazy(() => import("@/pages/styleguide")) : null;
 
 export default function App() {
   return (
@@ -58,7 +61,16 @@ export default function App() {
 
           {/* App */}
           <Route path="/sign-in" element={<SignIn />} />
-          <Route path="/styleguide" element={<Styleguide />} />
+          {Styleguide ? (
+            <Route
+              path="/styleguide"
+              element={
+                <Suspense fallback={null}>
+                  <Styleguide />
+                </Suspense>
+              }
+            />
+          ) : null}
           <Route element={<RequireRole roles={["founder"]} />}>
             <Route path="/founder" element={<FounderOverview />} />
             <Route path="/founder/profile" element={<FounderProfile />} />

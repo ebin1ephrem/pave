@@ -126,7 +126,7 @@ export default function SignIn() {
             Where a venture stands, and the evidence behind it.
           </p>
           <p className="mt-4 max-w-[38ch] text-[14px] leading-relaxed text-on-dark-muted">
-            Six dimensions, nine stages, three checkpoints. Every stage is backed by proof a program manager can open.
+            Six dimensions, nine stages, three checkpoints. Higher stages need proof a program manager can open.
           </p>
         </div>
         <p className="text-[12px] tracking-[0.06em] text-on-dark-faint uppercase">Venture Progression Assessment</p>

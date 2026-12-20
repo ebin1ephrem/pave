@@ -147,7 +147,7 @@ function WindowCard({ programId, type, current, onSaved }: { programId: string; 
       <div className="mt-4">
         <Label htmlFor={`due-${type}`}>Due date</Label>
         <Input id={`due-${type}`} type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-        <Hint className="mt-1.5">Founders who have not submitted get one reminder in the three days before this date.</Hint>
+        <Hint className="mt-1.5">Founders who have not submitted get reminders 7 and 3 days before this date, and once when it is overdue.</Hint>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         {current.is_open ? (

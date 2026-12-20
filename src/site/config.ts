@@ -69,9 +69,9 @@ export const SITE = {
   },
 
   /** [CONFIRM] Whether the Emerging Markets Edition launches with v1. */
-  showEmergingMarkets: true,
+  showEmergingMarkets: false,
   /** [CONFIRM] Assessment as a service offer and price. */
-  showAssessmentService: true,
+  showAssessmentService: false,
 
   /** [TBD] One-page framework overview PDF. null hides the download button. */
   frameworkPdfUrl: null as string | null,
@@ -98,7 +98,7 @@ export const SHOW_STAGE_DETAIL = false;
 export const SHOW_COHORT_RESULTS = false;
 
 /** Shown in place of held-back scoring rules. */
-export const PROOF_ONLY_LINE = "Each stage is awarded only with proof.";
+export const PROOF_ONLY_LINE = "Higher stages need proof a program manager can open.";
 
 export const contactFor = (kind: "general" | "partnerships") =>
   kind === "partnerships" ? (SITE.partnershipsEmail ?? SITE.contactEmail) : SITE.contactEmail;

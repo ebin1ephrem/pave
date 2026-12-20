@@ -134,7 +134,7 @@ export default function FounderOverview() {
               stats={[
                 { label: "Checkpoint", value: cpLabel(profile.checkpoint.type), hint: profile.checkpoint.status === "reviewed" ? "Reviewed by your manager" : "Awaiting manager review" },
                 { label: "Average stage", value: average.toFixed(1), hint: `${bandOf(Math.round(average))} band` },
-                { label: "Holding you back", value: lowest ? DIMENSION_NAME.get(lowest.dimension)! : "—", hint: lowest ? `Stage ${lowest.stage}` : undefined, emphasis: true },
+                { label: "Bottleneck", value: lowest ? DIMENSION_NAME.get(lowest.dimension)! : "—", hint: lowest ? `Stage ${lowest.stage}` : undefined, emphasis: true },
                 { label: "Dimensions needing proof", value: missingCount, hint: "To reach the next stage" },
               ]}
             />

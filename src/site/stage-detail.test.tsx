@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROOF_ONLY_LINE, SHOW_STAGE_DETAIL } from "./config";
 import * as detail from "./stage-detail-content";
 
-const HELD_BACK_FRAMEWORK = "Each stage is awarded only with proof. The full scoring rules will be published after independent review.";
+const HELD_BACK_FRAMEWORK = "Higher stages need proof a program manager can open. The full scoring rules will be published after independent review.";
 const HELD_BACK_DIMENSIONS = "Full stage detail published after independent review.";
 
 /** Every sentence in the held-back module. */

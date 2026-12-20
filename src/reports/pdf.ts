@@ -484,7 +484,7 @@ export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promi
   doc.setFillColor(C.accent);
   doc.roundedRect(l.left + l.width / 2, l.y + 26.5, 12, 1.2, 0.6, 0.6, "F");
   l.y += 46;
-  l.para("Six dimensions are each placed on a nine-stage scale. A stage is awarded only when its test is met and proof exists. Explore covers Stages 1 to 3, Validate 4 to 6, and Scale 7 to 9.", l.left, undefined, 9.5, C.muted);
+  l.para("Six dimensions are each placed on a nine-stage scale. Stages 2 and 3 can rest on a real written answer; from Stage 4 up, a stage is awarded only when its test is met and proof exists. Explore covers Stages 1 to 3, Validate 4 to 6, and Scale 7 to 9.", l.left, undefined, 9.5, C.muted);
 
   // Profile chart ---------------------------------------------------------------------------
   l.page();

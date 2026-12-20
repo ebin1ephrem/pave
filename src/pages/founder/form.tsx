@@ -210,7 +210,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
       <EmptyState
         icon={Lock}
         title={`${cpLabel(checkpointType)} is not open yet`}
-        body="It opens once the checkpoint before it has been submitted."
+        body="Submit the earlier checkpoint first. This one can be filled in after that, once it is open."
         action={<Button asChild size="sm" variant="secondary"><Link to={listPath}>Back</Link></Button>}
       />,
     );
@@ -263,7 +263,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
             : !windowOpen
               ? "This checkpoint is not open. Your program manager opens and closes each checkpoint; you can read your answers but not change them."
               : asManager
-                ? "You are filling this in on the founder's behalf. Everything you enter is marked as entered by manager."
+                ? "You are filling this in on the founder's behalf. Everything you enter is marked as entered by a manager."
                 : "Pick the option that describes where you are today, and attach the proof. You can leave and come back; everything saves as you go."
         }
         actions={
@@ -542,7 +542,7 @@ function QuestionCard({
             </div>
           </fieldset>
           {carry === "lost" ? (
-            <Hint className="mt-2">Explain below what was lost and when. Your earlier stage is kept unless the loss is explained.</Hint>
+            <Hint className="mt-2">Explain below what was lost and when. Your earlier stage stays until you explain the loss; once you do, it can go down.</Hint>
           ) : null}
         </div>
       ) : null}

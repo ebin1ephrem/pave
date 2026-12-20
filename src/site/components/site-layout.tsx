@@ -8,7 +8,6 @@ import { cn } from "@/lib/utils";
 import { SITE, contactFor } from "@/site/config";
 import { CookieNotice, openCookieSettings } from "./cookie-notice";
 import { FooterQuestionForm } from "./footer-question";
-import { Pending } from "./primitives";
 
 const NAV = [
   { to: "/product", label: "Product" },
@@ -231,9 +230,7 @@ function SiteFooter() {
               Cookie settings
             </button>
           </p>
-          <Pending note="Office addresses to show">
-            <p>{SITE.offices}</p>
-          </Pending>
+          {SITE.officesConfirmed ? <p>{SITE.offices}</p> : null}
         </div>
       </div>
     </footer>

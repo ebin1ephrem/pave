@@ -50,7 +50,7 @@ export default function FounderAssessment() {
       <PageHeader
         eyebrow={enrollment?.startupName}
         title="Assessment"
-        description="Three checkpoints across the program. Each has six steps, one per dimension, and saves as you go."
+        description="Each checkpoint has six steps, one per dimension, and saves as you go."
       />
       <PageBody>
         {status === "loading" ? (

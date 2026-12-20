@@ -48,7 +48,7 @@ const REVIEW = [
 const ROLES = [
   { role: "Founder", can: "Complete assessments, upload evidence, see their own profile and plan" },
   { role: "Program manager", can: "Review evidence, override scores, see their programs, generate profiles" },
-  { role: "Organisation admin", can: "Create programs, assign managers, see all programs in the organisation" },
+  { role: "Organisation admin", can: "Assign managers, see all programs in the organisation" },
 ];
 
 export default function Product() {

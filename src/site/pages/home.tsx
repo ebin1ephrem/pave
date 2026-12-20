@@ -45,7 +45,7 @@ const STEPS = [
 ];
 
 const AUDIENCES = [
-  { icon: Building2, title: "Incubators", body: "A baseline for every incubatee and a record of what your support changed.", anchor: "incubators" },
+  { icon: Building2, title: "Incubators", body: "A Benchmark for every incubatee and a record of what your support changed.", anchor: "incubators" },
   { icon: Rocket, title: "Accelerators", body: "Measurable movement within a fixed program window.", anchor: "accelerators" },
   { icon: GraduationCap, title: "Universities", body: "One consistent way to assess spin-outs and student ventures.", anchor: "universities" },
   { icon: Landmark, title: "Government and donor programs", body: "The same measure across many implementing partners.", anchor: "government" },

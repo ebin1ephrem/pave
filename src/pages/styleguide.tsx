@@ -114,7 +114,7 @@ export default function Styleguide() {
             size="lg"
             eyebrow="Design system"
             title="PAVE style guide"
-            lede="Every component in each state. Tokens are taken from the FundRadar source so the two products read as one family: mostly white, some charcoal, very little lime."
+            lede="Every component in each state."
           />
         </div>
 
