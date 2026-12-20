@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Check, ExternalLink, FileText, Link2, Lock, Paperclip, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
 import { useSession } from "@/auth/session";
@@ -9,6 +9,7 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, Label, Select, Textarea } from "@/components/ui/input";
+import { createAutosave, makeResponseSaver, prepareSubmit, shouldWarnOnLeave, statusText, submitBlockReason } from "@/founder/autosave";
 import { addFileEvidence, addLinkEvidence, ACCEPTED_FILE_TYPES, CHECKPOINT_ORDER, checkFile, evidenceHref, loadCheckpointData, loadEnrollment, loadEnrollmentById, removeEvidence, saveResponse, submitCheckpoint, type Checkpoint, type CheckpointType, type Enrollment, type EvidenceRow, type ResponseRow } from "@/founder/api";
 import { cn } from "@/lib/utils";
 import { listComments, type Comment } from "@/manager/collab";
@@ -17,7 +18,6 @@ import { QUESTIONS, VPAF } from "@/scoring/framework";
 import { useCheckpoints } from "@/lib/checkpoints";
 
 type Question = (typeof QUESTIONS.questions)[number];
-type SaveState = "idle" | "saving" | "saved" | "error";
 
 const EVIDENCE_LABEL = new Map(VPAF.evidence_types.map((t) => [t.id, t.label]));
 const REVIEW_BADGE = {
@@ -44,7 +44,6 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
   const [previous, setPrevious] = useState<{ responses: Record<string, ResponseRow>; evidence: EvidenceRow[] } | null>(null);
   const [step, setStep] = useState(0);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "missing" | "off" | "error">("loading");
-  const [saveState, setSaveState] = useState<SaveState>("idle");
   const [confirming, setConfirming] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -52,8 +51,8 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
     if (enrollment) listComments(enrollment.id).then(setComments).catch(() => undefined);
   }, [enrollment]);
   useEffect(() => reloadComments(), [reloadComments]);
-  const pending = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  const inFlight = useRef(0);
+  /** Evidence slots with an upload running or a link typed but not added yet. */
+  const evidenceActive = useRef(new Set<string>());
 
   const checkpoint: Checkpoint | undefined = enrollment?.checkpoints.find((c) => c.type === checkpointType);
   const priorCheckpoint = useMemo(() => {
@@ -102,61 +101,58 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
     };
   }, [programId, checkpointType, asManager, enrollmentId]);
 
-  const persist = useCallback(
-    async (row: ResponseRow) => {
-      if (!checkpoint) return;
-      inFlight.current += 1;
-      setSaveState("saving");
-      try {
-        await saveResponse(checkpoint.id, row, asManager);
-        inFlight.current -= 1;
-        if (inFlight.current === 0 && pending.current.size === 0) setSaveState("saved");
-      } catch {
-        inFlight.current -= 1;
-        setSaveState("error");
-      }
-    },
-    [checkpoint, asManager],
+  // One save queue per checkpoint. It saves choices at once and typing after a pause, one save per
+  // question at a time, retries failures, and reports a single status.
+  const checkpointId = checkpoint?.id;
+  const queue = useMemo(
+    () =>
+      createAutosave<ResponseRow>({
+        save: checkpointId ? makeResponseSaver(checkpointId, asManager, saveResponse) : () => Promise.reject(new Error("No checkpoint loaded.")),
+      }),
+    [checkpointId, asManager],
   );
+  const save = useSyncExternalStore(queue.subscribe, queue.snapshot);
+
+  // Save anything still waiting when the form closes. Retry when the browser comes back online.
+  useEffect(() => {
+    queue.open();
+    const online = () => queue.online();
+    window.addEventListener("online", online);
+    return () => {
+      window.removeEventListener("online", online);
+      queue.close();
+    };
+  }, [queue]);
+
+  // Ask before closing or reloading the tab while work could be lost.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!shouldWarnOnLeave(queue.snapshot(), evidenceActive.current.size)) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [queue]);
+
+  const setEvidenceActive = useCallback((id: string, active: boolean) => {
+    if (active) evidenceActive.current.add(id);
+    else evidenceActive.current.delete(id);
+  }, []);
 
   const latest = useRef(responses);
   latest.current = responses;
 
-  /** Updates an answer locally and saves it: at once for choices, after a pause for typing. */
+  /** Updates an answer locally and hands it to the save queue: at once for choices, after a pause for typing. */
   const update = useCallback(
     (questionId: string, patch: Partial<ResponseRow>, debounce = false) => {
       const next = { ...(latest.current[questionId] ?? blank(questionId)), ...patch, entered_by_manager: asManager };
       latest.current = { ...latest.current, [questionId]: next };
       setResponses(latest.current);
-
-      const timer = pending.current.get(questionId);
-      if (timer) clearTimeout(timer);
-      pending.current.delete(questionId);
-      if (!debounce) return void persist(next);
-      setSaveState("saving");
-      pending.current.set(
-        questionId,
-        setTimeout(() => {
-          pending.current.delete(questionId);
-          void persist(latest.current[questionId] ?? next);
-        }, 700),
-      );
+      queue.change(questionId, next, debounce);
     },
-    [persist, asManager],
+    [queue, asManager],
   );
-
-  // Save anything still waiting when the founder leaves the page.
-  useEffect(() => {
-    const timers = pending.current;
-    return () => {
-      for (const [questionId, timer] of timers) {
-        clearTimeout(timer);
-        const row = latest.current[questionId];
-        if (row) void persist(row);
-      }
-      timers.clear();
-    };
-  }, [persist]);
 
   const progress = useMemo(
     () =>
@@ -214,17 +210,13 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
   const questions = QUESTIONS.questions.filter((q) => q.dimension === dimension.code);
   const totals = progress.reduce((t, p) => ({ answered: t.answered + p.answered, total: t.total + p.total, missing: t.missing + p.missing }), { answered: 0, total: 0, missing: 0 });
   const isLast = step === DIMENSIONS.length - 1;
+  const blockReason = submitBlockReason(save);
 
   const onSubmit = async () => {
     setSubmitError(null);
     try {
-      // Flush any typing still waiting to be saved before the checkpoint locks.
-      for (const [questionId, timer] of pending.current) {
-        clearTimeout(timer);
-        const row = latest.current[questionId];
-        if (row) await saveResponse(checkpoint.id, row, asManager);
-      }
-      pending.current.clear();
+      // Every answer must be saved before the checkpoint locks. Failed saves block submitting.
+      if (await prepareSubmit(queue)) return setConfirming(false);
       await submitCheckpoint(checkpoint.id);
       navigate(home, { state: { submitted: checkpointType } });
     } catch (e) {
@@ -253,8 +245,13 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
           locked ? (
             <Badge tone={submitted ? "dark" : "faint"}><Lock className="size-3" aria-hidden="true" /> {submitted ? "Submitted" : "Closed"}</Badge>
           ) : (
-            <span role="status" aria-live="polite" className={cn("text-[12.5px]", saveState === "error" ? "text-danger" : "text-muted")}>
-              {saveState === "saving" ? "Saving…" : saveState === "saved" ? "All changes saved" : saveState === "error" ? "Could not save. Check your connection." : `${totals.answered} of ${totals.total} answered`}
+            <span className="flex flex-wrap items-center justify-end gap-2">
+              <span role="status" aria-live="polite" className={cn("max-w-[42ch] text-right text-[12.5px]", save.failed ? "text-danger" : "text-muted")}>
+                {statusText(save, totals)}
+              </span>
+              {save.failed ? (
+                <Button size="sm" variant="secondary" onClick={() => queue.retry()}>Retry</Button>
+              ) : null}
             </span>
           )
         }
@@ -313,6 +310,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
               enrollment={enrollment}
               checkpointId={checkpoint.id}
               onChange={update}
+              onEvidenceActive={setEvidenceActive}
               onEvidenceAdded={(item) => setEvidence((all) => [...all, item])}
               onEvidenceRemoved={(id) => setEvidence((all) => all.filter((e) => e.id !== id))}
             />
@@ -321,6 +319,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
 
         <div className="mt-4 rounded-[12px] border border-line bg-canvas p-4 sm:p-5">
           <CommentThread
+            key={dimension.code}
             enrollmentId={enrollment.id}
             dimension={dimension.code}
             dimensionName={dimension.name}
@@ -352,6 +351,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
               Unanswered questions are recorded as unanswered. An answer without proof counts for less. Submitting locks this
               checkpoint; only your program manager can reopen it.
             </Hint>
+            {blockReason ? <p role="alert" className="mt-3 text-[13px] text-danger">{blockReason}</p> : null}
             {submitError ? <p role="alert" className="mt-3 text-[13px] text-danger">{submitError}</p> : null}
           </section>
         ) : null}
@@ -394,6 +394,7 @@ function QuestionCard({
   enrollment,
   checkpointId,
   onChange,
+  onEvidenceActive,
   onEvidenceAdded,
   onEvidenceRemoved,
 }: {
@@ -407,6 +408,7 @@ function QuestionCard({
   enrollment: Enrollment;
   checkpointId: string;
   onChange: (questionId: string, patch: Partial<ResponseRow>, debounce?: boolean) => void;
+  onEvidenceActive: (id: string, active: boolean) => void;
   onEvidenceAdded: (item: EvidenceRow) => void;
   onEvidenceRemoved: (id: string) => void;
 }) {
@@ -542,6 +544,7 @@ function QuestionCard({
         addable={!(locked || mustConfirm) || resubmit}
         enrollment={enrollment}
         checkpointId={checkpointId}
+        onActive={onEvidenceActive}
         onAdded={onEvidenceAdded}
         onRemoved={onEvidenceRemoved}
       />
@@ -558,6 +561,7 @@ function EvidenceSlot({
   addable,
   enrollment,
   checkpointId,
+  onActive,
   onAdded,
   onRemoved,
 }: {
@@ -569,6 +573,7 @@ function EvidenceSlot({
   addable?: boolean;
   enrollment: Enrollment;
   checkpointId: string;
+  onActive: (id: string, active: boolean) => void;
   onAdded: (item: EvidenceRow) => void;
   onRemoved: (id: string) => void;
 }) {
@@ -580,6 +585,13 @@ function EvidenceSlot({
   const fileInput = useRef<HTMLInputElement>(null);
   const id = `ev-${question.id}`;
   const target = { checkpointId, questionId: question.id, dimension: question.dimension as DimensionCode, evidenceType: type };
+
+  // Tell the form while an upload runs or a link is typed but not added, so leaving the page warns.
+  const active = busy || (open && url.trim() !== "");
+  useEffect(() => {
+    onActive(id, active);
+    return () => onActive(id, false);
+  }, [id, active, onActive]);
 
   const run = async (work: () => Promise<EvidenceRow>) => {
     setBusy(true);
