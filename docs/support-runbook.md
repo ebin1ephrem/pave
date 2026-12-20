@@ -22,9 +22,11 @@ For the Merstra person supporting founders and program managers during a cohort.
 
 - **Who asks:** a manager or a founder.
 - **Check:** the founder list on the startup's card on Startups. A startup can have at most 5 founders, and the wrong address counts towards the 5.
-- **Fix:** add the right address with "Invite founder" on the startup's card, or the founder can use "Add a co-founder" on their Profile page.
-  - **Correcting or removing an address:** No screen for this yet: ask Ebin.
-- **Tell them:** "We have invited the correct address; please sign in with that one. The old address cannot be removed by you, and we are handling it."
+- **Fix:** a program manager of the startup's program, or the customer admin, uses the startup's card on Startups.
+  - **Removing a founder:** press Remove next to the founder and confirm. They lose access to that startup only. The answers, evidence and scores they added stay with the startup, their account stays, and any invitation to them for that startup that has not gone out yet is cancelled. The removal is recorded in the audit log. They can be invited again at any time.
+  - **The last-founder rule:** a startup always keeps at least one founder. When only one is left, Remove is off ("The only founder cannot be removed. Invite another founder first."). Invite the new founder first, then remove the old one.
+  - **Correcting a wrong address:** there is no edit option. Invite the right address with "Invite founder" (or the founder uses "Add a co-founder" on their Profile page), then remove the wrong one. If the startup already has 5 founders, remove the wrong address first to free a place; the line above the founder list shows how many places are free.
+- **Tell them:** "We have invited the correct address and removed the old one; please sign in with the new address. Everything already entered for your startup is kept."
 
 ## 3. Emails are not arriving
 
@@ -112,14 +114,35 @@ For the Merstra person supporting founders and program managers during a cohort.
 - **Why it happens:** the address is on Brevo's block list. Before our own Unsubscribe header was added, one press of Gmail's "Unsubscribe" button on any PAVE email put the address there, and Brevo then blocks every later email to it. Since then, the button on a reminder turns off reminders only, and on any other email it sends a message to hello@merstra.com, so new blocks should not happen. A bounce or a spam complaint can still block an address.
 - **Check:** in Brevo, open the transactional email log and search for the founder's address. Look for "Unsubscribed" or "Blocked" against the latest emails.
 - **Fix:**
-  1. Remove the address from Brevo's blocked contacts: Settings → Transactional → Emails blocked or unsubscribed contacts.
+  1. Remove the address from Brevo's blocked contacts: Settings, then Transactional, then Emails blocked or unsubscribed contacts, delete the address.
+     This applies only while service emails go through Brevo; if Resend is in use, check the Resend dashboard for suppressed addresses instead.
   2. Resend: the manager presses Resend on the founder's line on Startups. For a sign-in link, the founder can also press "Send sign-in link" on the sign-in page.
   3. If they only wanted fewer reminders, point them to case 11 so they can turn reminders off without blocking anything.
 - **Tell them:** "Your address was blocked by our email service after an Unsubscribe click. We have removed the block and sent your email again. To stop only reminder emails, use Email settings on your Profile page."
 
+## 13. The page says the link expired or was already used
+
+- **Who asks:** a founder or a manager, after pressing a sign-in or invitation link.
+- **What they see:** the sign-in page with "That link has expired or was already used. Enter your email for a new one."
+- **Why it happens:** each link works once and expires after 1 hour. A link that was already opened, including by an email scanner, cannot be used again.
+- **Fix:** the person enters their email on that same page and presses "Send sign-in link", then uses the newest email. This works only for an address that was invited; otherwise follow case 1.
+- **Tell them:** "Each link works once. Enter your email on the sign-in page to get a new one, and use the newest email we send."
+
+## 14. "Not saved" or Retry on the assessment
+
+- **Who asks:** a founder, or a manager filling in on their behalf.
+- **What the status next to the questions means:**
+  - **Saving…** then **All changes saved:** normal; every answer is stored.
+  - **Not saved. Check your connection.** with a **Retry** button: the last answers did not reach the database, usually because the connection dropped. The app tries again on its own after a few seconds and again when the connection comes back. Retry tries at once.
+  - **This checkpoint has been closed or submitted. Your last change was not saved.:** the checkpoint was closed, or already submitted (perhaps by a co-founder). Retrying will not help.
+- **Fix:**
+  - For "Not saved": keep the page open, check the connection and press Retry until it shows "All changes saved". Unsaved answers live only in that open page, so closing or reloading it loses them; the browser warns before leaving. Submit is held back ("… not saved yet. Retry first.") until everything is saved.
+  - For "closed or submitted": the manager opens the checkpoint again (case 7) or reopens the submission (case 5), then the founder enters the last change again.
+- **Tell them:** "Keep the page open and press Retry once your connection is back; wait for 'All changes saved' before you leave or submit. If it says the checkpoint was closed or submitted, your program manager can reopen it."
+
 ## Gaps found
 
-- Removing a founder, or correcting a misspelled founder email.
+- Correcting a misspelled founder email in place. Today it means inviting the right address and removing the wrong one (case 2).
 - Removing a startup from one program only (delete removes it from all).
 - Seeing reminder and checkpoint email status on a screen. Only invitation status shows.
 - Changing a person's role.
