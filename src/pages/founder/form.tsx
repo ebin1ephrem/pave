@@ -5,11 +5,13 @@ import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
 import { useSession } from "@/auth/session";
 import { CommentThread } from "@/components/collab/comment-thread";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { ProgressMeter } from "@/components/patterns/progress-meter";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, Label, Select, Textarea } from "@/components/ui/input";
 import { createAutosave, makeResponseSaver, prepareSubmit, shouldWarnOnLeave, statusText, submitBlockReason } from "@/founder/autosave";
+import { computeProgress, isAnswered } from "@/founder/progress";
 import { addFileEvidence, addLinkEvidence, ACCEPTED_FILE_TYPES, CHECKPOINT_ORDER, checkFile, evidenceHref, loadCheckpointData, loadEnrollment, loadEnrollmentById, removeEvidence, saveResponse, submitCheckpoint, type Checkpoint, type CheckpointType, type Enrollment, type EvidenceRow, type ResponseRow } from "@/founder/api";
 import { cn } from "@/lib/utils";
 import { listComments, type Comment } from "@/manager/collab";
@@ -28,7 +30,9 @@ const REVIEW_BADGE = {
 } as const;
 
 const blank = (questionId: string): ResponseRow => ({ question_id: questionId, option_id: null, narrative: null, carry_status: null });
-const isAnswered = (r: ResponseRow | undefined) => !!r?.option_id;
+
+/** Shown under Submit while nothing is answered. */
+export const NOTHING_ANSWERED = "Answer at least one question to submit.";
 
 /** The six-step assessment. A manager can open it for any startup they manage and fill it in on the founder's behalf. */
 export default function FounderForm({ asManager = false }: { asManager?: boolean }) {
@@ -47,6 +51,8 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
   const [confirming, setConfirming] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
+  /** A question to bring into view once its step is shown (from the "Before you submit" list). */
+  const [focusQuestion, setFocusQuestion] = useState<string | null>(null);
   const reloadComments = useCallback(() => {
     if (enrollment) listComments(enrollment.id).then(setComments).catch(() => undefined);
   }, [enrollment]);
@@ -155,19 +161,20 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
   );
 
   const progress = useMemo(
-    () =>
-      DIMENSIONS.map((d) => {
-        const qs = QUESTIONS.questions.filter((q) => q.dimension === d.code);
-        const answered = qs.filter((q) => isAnswered(responses[q.id]));
-        const missing = answered.filter((q) => {
-          const stage = q.options.find((o) => o.id === responses[q.id]?.option_id)?.stage ?? null;
-          const has = evidence.some((e) => e.question_id === q.id) || (responses[q.id]?.carry_status !== "lost" && previous?.evidence.some((e) => e.question_id === q.id));
-          return stage !== null && stage > 1 && !has;
-        });
-        return { code: d.code, name: d.name, total: qs.length, answered: answered.length, missing: missing.length };
-      }),
+    () => computeProgress({ responses, evidence, previousEvidence: previous?.evidence ?? null }),
     [responses, evidence, previous],
   );
+
+  // After jumping to a question from the "Before you submit" list: scroll to it and move focus to
+  // its heading, so keyboard and screen-reader users land on it too.
+  useEffect(() => {
+    if (!focusQuestion) return;
+    const heading = document.getElementById(`q-${focusQuestion}-label`);
+    if (!heading) return;
+    heading.scrollIntoView({ block: "start" });
+    heading.focus({ preventScroll: true });
+    setFocusQuestion(null);
+  }, [focusQuestion, step]);
 
   const listPath = asManager ? "/manager/startups" : "/founder/assessment";
   if (!checkpointType || user?.preview) return <Navigate to={listPath} replace />;
@@ -208,9 +215,24 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
 
   const dimension = DIMENSIONS[step]!;
   const questions = QUESTIONS.questions.filter((q) => q.dimension === dimension.code);
-  const totals = progress.reduce((t, p) => ({ answered: t.answered + p.answered, total: t.total + p.total, missing: t.missing + p.missing }), { answered: 0, total: 0, missing: 0 });
+  const totals = { answered: progress.answered, total: progress.total, missing: progress.needProof };
   const isLast = step === DIMENSIONS.length - 1;
   const blockReason = submitBlockReason(save);
+  const nothingAnswered = totals.answered === 0;
+  const meter = (
+    <ProgressMeter
+      className="w-[180px]"
+      value={totals.answered}
+      max={totals.total}
+      label="Questions answered"
+      text={`${totals.answered} of ${totals.total} answered`}
+    />
+  );
+  const goToQuestion = (questionId: string, toStep: number) => {
+    setConfirming(false);
+    setStep(toStep);
+    setFocusQuestion(questionId);
+  };
 
   const onSubmit = async () => {
     setSubmitError(null);
@@ -243,11 +265,16 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
         }
         actions={
           locked ? (
-            <Badge tone={submitted ? "dark" : "faint"}><Lock className="size-3" aria-hidden="true" /> {submitted ? "Submitted" : "Closed"}</Badge>
+            <span className="flex flex-wrap items-center justify-end gap-3">
+              {meter}
+              <Badge tone={submitted ? "dark" : "faint"}><Lock className="size-3" aria-hidden="true" /> {submitted ? "Submitted" : "Closed"}</Badge>
+            </span>
           ) : (
-            <span className="flex flex-wrap items-center justify-end gap-2">
+            <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+              {meter}
+              {/* The count lives in the meter, so the status says only how saving is going. */}
               <span role="status" aria-live="polite" className={cn("max-w-[42ch] text-right text-[12.5px]", save.failed ? "text-danger" : "text-muted")}>
-                {statusText(save, totals)}
+                {save.status === "idle" ? "" : statusText(save, totals)}
               </span>
               {save.failed ? (
                 <Button size="sm" variant="secondary" onClick={() => queue.retry()}>Retry</Button>
@@ -260,7 +287,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
       <PageBody className="mx-auto max-w-[900px]">
         <nav aria-label="Dimensions" className="scrollbar-hidden -mx-5 mb-6 overflow-x-auto px-5 lg:mx-0 lg:px-0">
           <ol className="flex min-w-max gap-2 lg:grid lg:min-w-0 lg:grid-cols-6">
-            {progress.map((p, i) => {
+            {progress.dimensions.map((p, i) => {
               const done = p.answered === p.total;
               return (
                 <li key={p.code}>
@@ -279,8 +306,9 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
                     </span>
                     <span className="mt-1.5 block truncate text-[13.5px] font-medium tracking-[-0.01em]">{p.name}</span>
                     <span className="mt-0.5 block text-[11.5px] text-muted tabular-nums">
-                      {p.answered}/{p.total} answered{p.missing ? ` · ${p.missing} need proof` : ""}
+                      {p.answered}/{p.total} answered{p.needProof ? ` · ${p.needProof} need proof` : ""}
                     </span>
+                    <ProgressMeter className="mt-2" slim decorative value={p.answered} max={p.total} label={`${p.name} answered`} />
                   </button>
                 </li>
               );
@@ -338,20 +366,45 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
               {totals.missing ? `, ${totals.missing} without proof` : ""}
             </h3>
             <ul className="mt-3 grid gap-1.5 text-[13.5px] sm:grid-cols-2">
-              {progress.map((p) => (
+              {progress.dimensions.map((p) => (
                 <li key={p.code} className="flex justify-between gap-3 border-b border-line py-1.5">
                   <span>{p.name}</span>
                   <span className="text-muted tabular-nums">
-                    {p.answered}/{p.total}{p.missing ? ` · ${p.missing} need proof` : ""}
+                    {p.answered}/{p.total}{p.needProof ? ` · ${p.needProof} need proof` : ""}
                   </span>
                 </li>
               ))}
             </ul>
+            {progress.unanswered.length ? (
+              <div className="mt-4">
+                <p id="unanswered-heading" className="text-[13px] font-medium">Not answered yet</p>
+                <ul aria-labelledby="unanswered-heading" className="mt-2 grid gap-2">
+                  {progress.dimensions
+                    .filter((d) => d.answered < d.total)
+                    .map((d) => (
+                      <li key={d.code} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px]">
+                        <span className="min-w-[9ch] text-muted">{d.name}</span>
+                        {progress.unanswered
+                          .filter((u) => u.dimension === d.code)
+                          .map((u) => (
+                            <button
+                              key={u.id}
+                              type="button"
+                              onClick={() => goToQuestion(u.id, u.step)}
+                              className="pill h-8 cursor-pointer px-3 text-[12.5px] tabular-nums transition-colors duration-[180ms] hover:border-ink hover:text-ink max-sm:min-h-11"
+                            >
+                              <span className="sr-only">{d.name}, </span>Question {u.number}
+                            </button>
+                          ))}
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            ) : null}
             <Hint className="mt-3">
               Unanswered questions are recorded as unanswered. An answer without proof counts for less. Submitting locks this
               checkpoint; only your program manager can reopen it.
             </Hint>
-            {blockReason ? <p role="alert" className="mt-3 text-[13px] text-danger">{blockReason}</p> : null}
             {submitError ? <p role="alert" className="mt-3 text-[13px] text-danger">{submitError}</p> : null}
           </section>
         ) : null}
@@ -373,11 +426,18 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
               <Button variant="accent" onClick={() => void onSubmit()}>Yes, submit</Button>
             </span>
           ) : (
-            <Button variant="accent" disabled={totals.answered === 0} onClick={() => setConfirming(true)}>
+            <Button variant="accent" disabled={nothingAnswered} aria-describedby={nothingAnswered || blockReason ? "submit-reasons" : undefined} onClick={() => setConfirming(true)}>
               Submit {cpLabel(checkpointType)}
             </Button>
           )}
         </div>
+        {isLast && !locked && (nothingAnswered || blockReason) ? (
+          // Why Submit is disabled or will not go ahead, right under the button.
+          <div id="submit-reasons" className="mt-2 grid justify-items-end gap-1 text-right text-[13px]">
+            {nothingAnswered ? <p className="text-muted">{NOTHING_ANSWERED}</p> : null}
+            {blockReason ? <p role="alert" className="text-danger">{blockReason}</p> : null}
+          </div>
+        ) : null}
       </PageBody>
     </AppShell>
   );
@@ -445,7 +505,8 @@ function QuestionCard({
           )
         ) : null}
       </div>
-      <h3 id={`${name}-label`} className="mt-1.5 text-[17px] leading-[1.3] font-medium tracking-[-0.02em]">{question.text}</h3>
+      {/* Focusable from script only, so "Before you submit" can bring a question into view. */}
+      <h3 id={`${name}-label`} tabIndex={-1} className="mt-1.5 scroll-mt-24 text-[17px] leading-[1.3] font-medium tracking-[-0.02em]">{question.text}</h3>
       {question.why ? <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{question.why}</p> : null}
 
       {priorOption ? (
