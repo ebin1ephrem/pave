@@ -35,6 +35,39 @@ export async function pave(action: string, body: Record<string, unknown>): Promi
   return (await paveCall<{ emails?: EmailResult[] }>(action, body)).emails ?? [];
 }
 
+/**
+ * The change itself was saved, but the server could not send its emails. Callers refresh what they
+ * show (the change is real) and show the message, which says both: "Opened, but the emails could not
+ * be sent: <reason>".
+ */
+export class EmailsNotSent extends Error {
+  readonly reason: string;
+  constructor(done: string, reason: string) {
+    super(`${done}, but the emails could not be sent: ${reason}`);
+    this.name = "EmailsNotSent";
+    this.reason = reason;
+  }
+}
+
+/**
+ * Why the email step failed, in words a manager can read. The server answers with sentences written
+ * for people; a request that never reached it (fetch throws a TypeError) gets a sentence of our own.
+ */
+export function plainEmailReason(e: unknown): string {
+  if (e instanceof TypeError || !(e instanceof Error) || !e.message.trim()) return "the email service could not be reached. Check your connection and try again.";
+  return e.message.trim();
+}
+
+/** The email step of an action whose change is already saved: a failure becomes EmailsNotSent. */
+export async function emailAfterSave(done: string, action: string, body: Record<string, unknown>): Promise<EmailResult[]> {
+  try {
+    return await pave(action, body);
+  } catch (e) {
+    console.error(`PAVE: ${action} saved, but its emails failed`, e);
+    throw new EmailsNotSent(done, plainEmailReason(e));
+  }
+}
+
 /** One sentence describing what happened to the emails of an action. */
 export function describeEmails(emails: EmailResult[]): string {
   if (emails.length === 0) return "No one to email.";
@@ -285,7 +318,8 @@ export async function listProgramInvites(programId: string): Promise<FounderInvi
 export async function reopenCheckpoint(checkpointId: string, note: string): Promise<EmailResult[]> {
   const { error } = await db().rpc("reopen_checkpoint", { _checkpoint: checkpointId });
   fail(error);
-  return pave("notify_checkpoint_reopened", { checkpoint_id: checkpointId, note });
+  // Reopened from here on: an email failure must not read as if nothing happened.
+  return emailAfterSave("Reopened", "notify_checkpoint_reopened", { checkpoint_id: checkpointId, note });
 }
 
 export async function exportStartup(startupId: string, name: string): Promise<void> {
@@ -350,13 +384,16 @@ export async function setCheckpointSetup(programId: string, setup: CheckpointSet
   fail(error);
 }
 
-/** Saves a window. Opening one emails every founder in the program. */
+/**
+ * Saves a window. Opening one emails every founder in the program. If the window was saved but the
+ * emails failed, this throws EmailsNotSent: the window is open all the same.
+ */
 export async function saveWindow(programId: string, type: CheckpointType, next: Window, wasOpen: boolean): Promise<EmailResult[] | null> {
   const { error } = await db()
     .from("checkpoint_windows")
     .upsert({ program_id: programId, type, is_open: next.is_open, due_date: next.due_date || null });
   fail(error);
-  if (next.is_open && !wasOpen) return pave("notify_checkpoint_opened", { program_id: programId, type });
+  if (next.is_open && !wasOpen) return emailAfterSave("Opened", "notify_checkpoint_opened", { program_id: programId, type });
   return null;
 }
 

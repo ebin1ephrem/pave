@@ -1,7 +1,7 @@
 import type { DimensionCode } from "../../framework/schema";
 import { enabledCheckpoints, type Checkpoint, type CheckpointData, type CheckpointSetup, type EvidenceRow, type ResponseRow } from "@/founder/api";
 import { supabase } from "@/lib/supabase";
-import { pave, type EmailResult } from "@/ops/api";
+import { emailAfterSave, pave, type EmailResult } from "@/ops/api";
 import { MIN_JUSTIFICATION } from "@/scoring/engine";
 import { computeEnrollment, type EnrollmentComputation, type StoredOverride, type StoredScore } from "./compute";
 
@@ -223,11 +223,12 @@ export async function markReviewed(checkpointId: string): Promise<void> {
  * it is reopened first; otherwise the founder could not add anything.
  */
 export async function requestEvidence(input: { checkpointId: string; dimensionName: string; note: string; reopen: boolean }): Promise<EmailResult[]> {
-  if (input.reopen) {
-    const { error } = await db().rpc("reopen_checkpoint", { _checkpoint: input.checkpointId });
-    fail(error);
-  }
-  return pave("request_evidence", { checkpoint_id: input.checkpointId, dimension: input.dimensionName, note: input.note });
+  const body = { checkpoint_id: input.checkpointId, dimension: input.dimensionName, note: input.note };
+  if (!input.reopen) return pave("request_evidence", body);
+  const { error } = await db().rpc("reopen_checkpoint", { _checkpoint: input.checkpointId });
+  fail(error);
+  // Reopened from here on: an email failure throws EmailsNotSent, so the screen still refreshes.
+  return emailAfterSave("Reopened", "request_evidence", body);
 }
 
 // Anonymised aggregate --------------------------------------------------------------------

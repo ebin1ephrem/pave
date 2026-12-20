@@ -33,7 +33,7 @@ export default function Profiles() {
   // Stored profiles are never lost: only a Merstra admin may delete one (docs/version-retention-spec.md).
   const canDelete = canDeleteProfiles(user?.role);
   const key = user?.preview || !programId ? null : programId;
-  const { data, loading, error } = useLoad(key, async () => ({ startups: (await loadResults({ programId: programId! }, canManage)).startups }));
+  const { data, loading, error, reload } = useLoad(key, async () => ({ startups: (await loadResults({ programId: programId! }, canManage)).startups }));
   const stored = useLoad(key, () => listReports({ programId: programId! }));
   const program = user?.programs.find((p) => p.id === programId);
   const [picked, setPicked] = useState<CheckpointType | null>(null);
@@ -145,7 +145,7 @@ export default function Profiles() {
         {!key ? (
           <EmptyState icon={FileText} title="No program selected" body="Choose a program in the bar above, or ask to be assigned to one." />
         ) : (
-          <LoadState loading={loading} error={error}>
+          <LoadState loading={loading} error={error} onRetry={reload}>
             {startups.length === 0 ? (
               <EmptyState icon={FileText} title="No startups in this program" body="Profiles can be generated once founders submit a checkpoint." />
             ) : (
@@ -272,79 +272,82 @@ export default function Profiles() {
                       The latest report per startup for the {cpLabel(type)}, newest first. A regenerated profile gets a new ID; earlier versions stay listed and downloadable. Each shows the framework version it was made under. Only a Merstra admin can delete a stored profile.
                     </p>
                   </div>
-                  {groups.length === 0 ? (
-                    <p className="text-[13.5px] text-muted">No reports for this checkpoint yet.</p>
-                  ) : (
-                    <>
-                      <SearchField
-                        label="Search stored reports by startup name or report ID"
-                        placeholder="Search by startup or report ID"
-                        value={rQuery}
-                        onChange={(v) => {
-                          setRQuery(v);
-                          setRPage(1);
-                        }}
-                      />
-                      <Pager
-                        label="Stored reports"
-                        page={rShown}
-                        size={rSize}
-                        onPage={setRPage}
-                        onSize={(n) => { setRSize(n); setRPage(1); }}
-                        back="Newer"
-                        forward="Older"
-                        extra={`${plural(reportsOnPage, "report")} on this page`}
-                      />
-                      {rShown.total === 0 ? (
-                        <p className="text-[13.5px] text-muted">No stored reports match the search.</p>
-                      ) : (
-                        <Card>
-                          <ul className="divide-y divide-line">
-                            {rShown.items.map((g) => {
-                              const name = g.key === "cohort" ? null : nameOf(g.key);
-                              const label = g.key === "cohort" ? "the cohort summary" : name ?? "this startup";
-                              const n = g.earlier.length;
-                              return (
-                                <li key={g.key} className="grid gap-2 px-4 py-3">
-                                  {reportRow(
-                                    g.latest,
-                                    <>
-                                      {g.key === "cohort" ? <Badge tone="accent">Cohort summary</Badge> : <span className="min-w-0 font-medium break-words">{name ?? "Startup"}</span>}
-                                      {n ? <Badge tone="dark">Latest</Badge> : null}
-                                    </>,
-                                  )}
-                                  {n ? (
-                                    <details className="group rounded-lg border border-line bg-subtle/40">
-                                      <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] text-muted select-none [&::-webkit-details-marker]:hidden">
-                                        <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden="true" />
-                                        Earlier versions ({n})
-                                      </summary>
-                                      <div className="grid gap-2 border-t border-line px-3 py-2.5">
-                                        {g.earlier.map((r) => (
-                                          <div key={r.id}>{reportRow(r, null)}</div>
-                                        ))}
-                                        {canDelete ? (
-                                          <div className="pt-1">
-                                            <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => removeEarlier(g, label)}>
-                                              {busy === `earlier:${g.key}` ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Trash2 className="size-3.5" aria-hidden="true" />}
-                                              Delete earlier versions
-                                            </Button>
-                                          </div>
-                                        ) : null}
-                                      </div>
-                                    </details>
-                                  ) : null}
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        </Card>
-                      )}
-                      {rShown.pages > 1 ? (
-                        <Pager where="bottom" label="Stored reports" page={rShown} size={rSize} onPage={setRPage} onSize={(n) => { setRSize(n); setRPage(1); }} back="Newer" forward="Older" />
-                      ) : null}
-                    </>
-                  )}
+                  {/* A failed load must not read as "no reports": that invites regenerating ones that exist. */}
+                  <LoadState loading={stored.loading} error={stored.error} onRetry={stored.reload}>
+                    {groups.length === 0 ? (
+                      <p className="text-[13.5px] text-muted">No reports for this checkpoint yet.</p>
+                    ) : (
+                      <>
+                        <SearchField
+                          label="Search stored reports by startup name or report ID"
+                          placeholder="Search by startup or report ID"
+                          value={rQuery}
+                          onChange={(v) => {
+                            setRQuery(v);
+                            setRPage(1);
+                          }}
+                        />
+                        <Pager
+                          label="Stored reports"
+                          page={rShown}
+                          size={rSize}
+                          onPage={setRPage}
+                          onSize={(n) => { setRSize(n); setRPage(1); }}
+                          back="Newer"
+                          forward="Older"
+                          extra={`${plural(reportsOnPage, "report")} on this page`}
+                        />
+                        {rShown.total === 0 ? (
+                          <p className="text-[13.5px] text-muted">No stored reports match the search.</p>
+                        ) : (
+                          <Card>
+                            <ul className="divide-y divide-line">
+                              {rShown.items.map((g) => {
+                                const name = g.key === "cohort" ? null : nameOf(g.key);
+                                const label = g.key === "cohort" ? "the cohort summary" : name ?? "this startup";
+                                const n = g.earlier.length;
+                                return (
+                                  <li key={g.key} className="grid gap-2 px-4 py-3">
+                                    {reportRow(
+                                      g.latest,
+                                      <>
+                                        {g.key === "cohort" ? <Badge tone="accent">Cohort summary</Badge> : <span className="min-w-0 font-medium break-words">{name ?? "Startup"}</span>}
+                                        {n ? <Badge tone="dark">Latest</Badge> : null}
+                                      </>,
+                                    )}
+                                    {n ? (
+                                      <details className="group rounded-lg border border-line bg-subtle/40">
+                                        <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] text-muted select-none [&::-webkit-details-marker]:hidden">
+                                          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden="true" />
+                                          Earlier versions ({n})
+                                        </summary>
+                                        <div className="grid gap-2 border-t border-line px-3 py-2.5">
+                                          {g.earlier.map((r) => (
+                                            <div key={r.id}>{reportRow(r, null)}</div>
+                                          ))}
+                                          {canDelete ? (
+                                            <div className="pt-1">
+                                              <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => removeEarlier(g, label)}>
+                                                {busy === `earlier:${g.key}` ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Trash2 className="size-3.5" aria-hidden="true" />}
+                                                Delete earlier versions
+                                              </Button>
+                                            </div>
+                                          ) : null}
+                                        </div>
+                                      </details>
+                                    ) : null}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </Card>
+                        )}
+                        {rShown.pages > 1 ? (
+                          <Pager where="bottom" label="Stored reports" page={rShown} size={rSize} onPage={setRPage} onSize={(n) => { setRSize(n); setRPage(1); }} back="Newer" forward="Older" />
+                        ) : null}
+                      </>
+                    )}
+                  </LoadState>
                 </section>
               </>
             )}

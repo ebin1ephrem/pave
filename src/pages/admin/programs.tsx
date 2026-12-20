@@ -209,6 +209,12 @@ export default function AdminPrograms() {
                 {(tenants.data ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </Select>
               <FieldError id="ap-tenantId-error" text={errors.tenantId} />
+              {tenants.error ? (
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <Notice tone="error">The organisations could not be loaded, so there is nothing to choose. Check your connection and try again.</Notice>
+                  <Button type="button" size="sm" variant="secondary" onClick={tenants.reload}>Try again</Button>
+                </div>
+              ) : null}
             </div>
             <div className="sm:col-span-2 lg:col-span-1">
               <Label htmlFor="ap-name">Program name</Label>
@@ -261,7 +267,7 @@ export default function AdminPrograms() {
         </Card>
 
         {form.tenantId ? (
-          <LoadState loading={programs.loading} error={programs.error}>
+          <LoadState loading={programs.loading} error={programs.error} onRetry={programs.reload}>
             {programs.data && programs.data.length === 0 ? (
               <EmptyState icon={Layers} title="No programs yet" body="This organisation has no programs. Create the first one above." />
             ) : (

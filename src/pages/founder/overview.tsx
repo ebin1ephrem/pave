@@ -12,6 +12,7 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Checkpoint } from "@/founder/api";
+import { overviewState } from "@/founder/overview-state";
 import { cn } from "@/lib/utils";
 import { listComments, type Comment } from "@/manager/collab";
 import { latestSubmitted, type StoredOverride } from "@/manager/compute";
@@ -43,6 +44,8 @@ export default function FounderOverview() {
   useEffect(reloadComments, [enrollment?.id]);
 
   useEffect(() => {
+    // A failed enrollment load has nothing to wait for: show the error, not "Loading…" for ever.
+    if (status === "error") return setLoading(false);
     if (status !== "ready") return;
     const submitted = (enrollment?.checkpoints ?? []).filter((c) => c.status === "submitted" || c.status === "reviewed");
     if (submitted.length === 0) {
@@ -80,6 +83,7 @@ export default function FounderOverview() {
   const open =
     enrollment?.checkpoints.find((c) => c.status === "in_progress" && isOpen(c)) ??
     enrollment?.checkpoints.find((c, i, all) => c.status === "not_started" && isOpen(c) && all.slice(0, i).every((p) => p.status === "submitted" || p.status === "reviewed"));
+  const view = overviewState({ enrollment: status, loadingProfile: loading, profileFailed: failed, hasProfile: !!profile });
   const lowest = profile ? bottleneck(profile.scores) : null;
   const average = profile ? profile.scores.reduce((t, s) => t + s.stage, 0) / profile.scores.length : 0;
   const missingCount = profile ? profile.scores.filter((s) => s.nextStage && s.nextStage.needs.length > 0).length : 0;
@@ -107,9 +111,9 @@ export default function FounderOverview() {
           </p>
         ) : null}
 
-        {status === "loading" || loading ? (
+        {view === "loading" ? (
           <p className="text-[14px] text-muted" aria-busy="true">Loading…</p>
-        ) : status === "error" || failed ? (
+        ) : view === "error" ? (
           <EmptyState title="We could not load your profile" body="Check your connection and reload the page." />
         ) : !profile ? (
           <EmptyState

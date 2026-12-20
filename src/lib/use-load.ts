@@ -19,7 +19,12 @@ export function useLoad<T>(key: string | null, load: () => Promise<T>) {
     setState((s) => ({ data: sameKey ? s.data : null, loading: !sameKey || s.data === null, error: null }));
     load()
       .then((data) => !cancelled && setState({ data, loading: false, error: null }))
-      .catch((e) => !cancelled && setState({ data: null, loading: false, error: e instanceof Error ? e.message : "Loading failed." }));
+      .catch((e) => {
+        if (cancelled) return;
+        // The raw text is for whoever is debugging; screens say only that loading failed (LoadState).
+        console.error("PAVE: loading failed", e);
+        setState({ data: null, loading: false, error: e instanceof Error ? e.message : "Loading failed." });
+      });
     return () => {
       cancelled = true;
     };

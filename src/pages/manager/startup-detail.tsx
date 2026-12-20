@@ -24,7 +24,7 @@ import { averageStage, bottleneckOf, latestSubmitted, type DimensionResult, type
 import { listComments, loadPlans, type Comment, type Plan } from "@/manager/collab";
 import { addOverride, loadResults, markReviewed, requestEvidence, type StartupResult } from "@/manager/results";
 import { DIMENSION_NAME, ISSUE_LABEL, useCanManage } from "@/manager/shared";
-import { describeEmails } from "@/ops/api";
+import { describeEmails, EmailsNotSent } from "@/ops/api";
 import { MIN_JUSTIFICATION } from "@/scoring/engine";
 import { VPAF } from "@/scoring/framework";
 
@@ -95,7 +95,7 @@ export default function StartupDetail() {
         }
       />
       <PageBody className="grid gap-6">
-        <LoadState loading={loading} error={error}>
+        <LoadState loading={loading} error={error} onRetry={reload}>
           {!startup || !type ? (
             <EmptyState title="Startup not found" body="It may have been deleted, or it is not in a program you can see." />
           ) : (
@@ -358,7 +358,7 @@ function DimensionCard({
             ) : null}
           </div>
 
-          {canManage ? <RequestEvidence checkpoint={startup.checkpoints[type]!.checkpoint} dimension={code} defaultNote={[...system.evidenceMissing, ...gaps.map((g) => g.questionText)].slice(0, 3).join("; ")} /> : null}
+          {canManage ? <RequestEvidence checkpoint={startup.checkpoints[type]!.checkpoint} dimension={code} onChanged={onChanged} defaultNote={[...system.evidenceMissing, ...gaps.map((g) => g.questionText)].slice(0, 3).join("; ")} /> : null}
         </div>
       </div>
       <div className="mt-5 border-t border-line pt-4">
@@ -463,7 +463,7 @@ function OverrideForm({ result, checkpointId, onSaved }: { result: DimensionResu
   );
 }
 
-function RequestEvidence({ checkpoint, dimension, defaultNote }: { checkpoint: { id: string; status: string }; dimension: DimensionCode; defaultNote: string }) {
+function RequestEvidence({ checkpoint, dimension, defaultNote, onChanged }: { checkpoint: { id: string; status: string }; dimension: DimensionCode; defaultNote: string; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(defaultNote ? `Please attach: ${defaultNote}` : "");
   const locked = checkpoint.status === "submitted" || checkpoint.status === "reviewed";
@@ -480,8 +480,16 @@ function RequestEvidence({ checkpoint, dimension, defaultNote }: { checkpoint: {
       const emails = await requestEvidence({ checkpointId: checkpoint.id, dimensionName: DIMENSION_NAME[dimension], note, reopen: locked && reopen });
       setResult({ tone: "ok", text: `${locked && reopen ? "Reopened and requested" : "Requested"}. ${describeEmails(emails)}` });
       setOpen(false);
+      onChanged();
     } catch (err) {
-      setResult({ tone: "error", text: err instanceof Error ? err.message : "That did not work." });
+      if (err instanceof EmailsNotSent) {
+        // Reopened all the same: refresh so the checkpoint shows as open again.
+        setResult({ tone: "error", text: err.message });
+        setOpen(false);
+        onChanged();
+      } else {
+        setResult({ tone: "error", text: err instanceof Error ? err.message : "That did not work." });
+      }
     } finally {
       setBusy(false);
     }

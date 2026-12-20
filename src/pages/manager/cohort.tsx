@@ -33,7 +33,7 @@ export default function Cohort() {
   const { user, programId } = useSession();
   const canManage = useCanManage();
   const key = user?.preview || !programId ? null : programId;
-  const { data, loading, error } = useLoad(key, () => loadResults({ programId: programId! }, canManage));
+  const { data, loading, error, reload } = useLoad(key, () => loadResults({ programId: programId! }, canManage));
   const program = user?.programs.find((p) => p.id === programId);
 
   const [checkpoint, setCheckpoint] = useState<CheckpointType[] | null>(null);
@@ -105,7 +105,7 @@ export default function Cohort() {
         {!key ? (
           <EmptyState icon={Grid3x3} title="No program selected" body="Choose a program in the bar above, or ask to be assigned to one." />
         ) : (
-          <LoadState loading={loading} error={error}>
+          <LoadState loading={loading} error={error} onRetry={reload}>
             {view === "no-startups" ? (
               <EmptyState
                 icon={Grid3x3}

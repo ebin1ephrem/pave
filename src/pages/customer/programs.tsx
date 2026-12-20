@@ -27,7 +27,7 @@ export default function CustomerPrograms() {
       <PageBody className="grid gap-6">
         {tenantId ? <LogoCard tenantId={tenantId} /> : null}
 
-        <LoadState loading={loading} error={error}>
+        <LoadState loading={loading} error={error} onRetry={reload}>
           {data && data.programs.length === 0 ? (
             <EmptyState icon={Layers} title="No programs yet" body="Merstra sets up your programs. Contact your Merstra account team to add one." />
           ) : (

@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { hasAuthLinkError, LINK_EXPIRED, withoutAuthError } from "@/auth/link-error";
 import { ROLE_HOME, ROLE_LABEL, useSession, type Role } from "@/auth/session";
+import { Notice } from "@/components/patterns/notice";
 import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, Label } from "@/components/ui/input";
@@ -14,6 +16,16 @@ export default function SignIn() {
   const [sending, setSending] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const location = useLocation();
+  // An expired or already-used link lands here with an auth error in the URL. Say so in our own
+  // words, then take the error out of the address so a reload or a shared link does not repeat it.
+  const [linkExpired, setLinkExpired] = useState(() => hasAuthLinkError(location.hash, location.search));
+  useEffect(() => {
+    if (!hasAuthLinkError(location.hash, location.search)) return;
+    setLinkExpired(true);
+    const clean = withoutAuthError(location.hash, location.search);
+    navigate(`/sign-in${clean.search}${clean.hash}`, { replace: true });
+  }, [location.hash, location.search, navigate]);
 
   if (!loading && user) return <Navigate to={user.role ? ROLE_HOME[user.role] : "/founder"} replace />;
 
@@ -21,6 +33,7 @@ export default function SignIn() {
     e.preventDefault();
     setSending(true);
     setError(null);
+    setLinkExpired(false);
     const problem = await signInWithEmail(email.trim());
     setSending(false);
     if (problem) setError(problem);
@@ -47,6 +60,11 @@ export default function SignIn() {
             <>
               <h1 className="text-[30px] leading-[1.1] font-medium tracking-[-0.035em]">Sign in</h1>
               <Hint className="mt-2">Enter your email and we will send you a sign-in link.</Hint>
+              {linkExpired ? (
+                <div className="mt-5">
+                  <Notice tone="warn">{LINK_EXPIRED}</Notice>
+                </div>
+              ) : null}
 
               <form onSubmit={onSubmit} className="mt-8 grid gap-4" noValidate>
                 <div>

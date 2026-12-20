@@ -11,7 +11,7 @@ import { Hint, Input, Label } from "@/components/ui/input";
 import { CHECKPOINT_SETUPS, type CheckpointSetup, type CheckpointType, type Window } from "@/founder/api";
 import { useCheckpoints } from "@/lib/checkpoints";
 import { useLoad } from "@/lib/use-load";
-import { describeEmails, listWindows, saveWindow, setCheckpointSetup } from "@/ops/api";
+import { describeEmails, EmailsNotSent, listWindows, saveWindow, setCheckpointSetup } from "@/ops/api";
 
 export default function ManagerCheckpoints() {
   const { user, programId } = useSession();
@@ -30,7 +30,7 @@ export default function ManagerCheckpoints() {
         {!key ? (
           <EmptyState icon={CalendarClock} title="No program selected" body="You are not assigned to a program yet." />
         ) : (
-          <LoadState loading={loading} error={error}>
+          <LoadState loading={loading} error={error} onRetry={reload}>
             <SetupCard programId={key} onSaved={reload} />
             <div className={`mt-6 grid gap-4 ${types.length === 3 ? "lg:grid-cols-3" : types.length === 2 ? "lg:grid-cols-2" : "lg:max-w-[440px]"}`}>
               {types.map((type) => (
@@ -125,7 +125,14 @@ function WindowCard({ programId, type, current, onSaved }: { programId: string; 
       });
       onSaved();
     } catch (err) {
-      setResult({ tone: "error", text: err instanceof Error ? err.message : "That did not work." });
+      if (err instanceof EmailsNotSent) {
+        // The window is open; only the emails failed. Show it as open so it is not opened twice.
+        // There is no deduplicated resend for this email, so the message is all we offer.
+        setResult({ tone: "error", text: err.message });
+        onSaved();
+      } else {
+        setResult({ tone: "error", text: err instanceof Error ? err.message : "That did not work." });
+      }
     } finally {
       setBusy(false);
     }

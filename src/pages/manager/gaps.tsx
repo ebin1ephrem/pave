@@ -19,7 +19,7 @@ import type { Gap, GapIssue } from "@/manager/compute";
 import { gapRequestNote } from "@/manager/gap-note";
 import { loadResults, requestEvidence, type StartupResult } from "@/manager/results";
 import { DIMENSION_NAME, ISSUE_LABEL, useCanManage } from "@/manager/shared";
-import { describeEmails, recordedDownload } from "@/ops/api";
+import { describeEmails, EmailsNotSent, recordedDownload } from "@/ops/api";
 import { VPAF } from "@/scoring/framework";
 
 const EVIDENCE_LABEL = new Map(VPAF.evidence_types.map((t) => [t.id, t.label]));
@@ -31,7 +31,7 @@ export default function EvidenceGaps() {
   const { user, programId } = useSession();
   const canManage = useCanManage();
   const key = user?.preview || !programId ? null : programId;
-  const { data, loading, error } = useLoad(key, () => loadResults({ programId: programId! }, canManage));
+  const { data, loading, error, reload } = useLoad(key, () => loadResults({ programId: programId! }, canManage));
   const program = user?.programs.find((p) => p.id === programId);
 
   const [checkpoints, setCheckpoints] = useState<CheckpointType[]>([]);
@@ -82,7 +82,7 @@ export default function EvidenceGaps() {
         {!key ? (
           <EmptyState icon={FileSearch} title="No program selected" body="Choose a program in the bar above." />
         ) : (
-          <LoadState loading={loading} error={error}>
+          <LoadState loading={loading} error={error} onRetry={reload}>
             <div className="grid gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="eyebrow w-[84px]">Checkpoint</span>
@@ -131,7 +131,7 @@ export default function EvidenceGaps() {
                     {rows.map((g) => {
                       const id = `${g.checkpointId}:${g.questionId}`;
                       return (
-                        <GapRow key={id} gap={g} open={open === id} onToggle={() => setOpen(open === id ? null : id)} canManage={canManage} />
+                        <GapRow key={id} gap={g} open={open === id} onToggle={() => setOpen(open === id ? null : id)} canManage={canManage} onChanged={reload} />
                       );
                     })}
                   </tbody>
@@ -145,7 +145,7 @@ export default function EvidenceGaps() {
   );
 }
 
-function GapRow({ gap, open, onToggle, canManage }: { gap: Row; open: boolean; onToggle: () => void; canManage: boolean }) {
+function GapRow({ gap, open, onToggle, canManage, onChanged }: { gap: Row; open: boolean; onToggle: () => void; canManage: boolean; onChanged: () => void }) {
   const { label: cpLabel } = useCheckpoints();
   const locked = gap.checkpointStatus === "submitted" || gap.checkpointStatus === "reviewed";
   const proof = gap.evidenceTypes.map((t) => EVIDENCE_LABEL.get(t) ?? t);
@@ -161,8 +161,15 @@ function GapRow({ gap, open, onToggle, canManage }: { gap: Row; open: boolean; o
     try {
       const emails = await requestEvidence({ checkpointId: gap.checkpointId, dimensionName: DIMENSION_NAME[gap.dimension], note, reopen: locked && reopen });
       setResult({ tone: "ok", text: `${locked && reopen ? "Reopened and requested" : "Requested"}. ${describeEmails(emails)}` });
+      onChanged();
     } catch (err) {
-      setResult({ tone: "error", text: err instanceof Error ? err.message : "That did not work." });
+      if (err instanceof EmailsNotSent) {
+        // Reopened all the same: refresh so the row shows the checkpoint as in progress again.
+        setResult({ tone: "error", text: err.message });
+        onChanged();
+      } else {
+        setResult({ tone: "error", text: err instanceof Error ? err.message : "That did not work." });
+      }
     } finally {
       setBusy(false);
     }

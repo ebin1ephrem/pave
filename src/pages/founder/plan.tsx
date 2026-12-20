@@ -36,7 +36,7 @@ export default function FounderPlan() {
         description="Agreed with your program manager after each checkpoint. Mark an action done by attaching the proof; it then counts as evidence at your next checkpoint."
       />
       <PageBody className="grid gap-10">
-        <LoadState loading={status === "loading" || loading} error={status === "error" ? "We could not load your plan." : error}>
+        <LoadState loading={status === "loading" || loading} error={status === "error" ? "We could not load your plan." : error} onRetry={status === "error" ? undefined : reload}>
           {plans.length === 0 ? (
             <EmptyState icon={ListChecks} title="No plan yet" body="Your program manager drafts a plan after each checkpoint you submit. It will appear here." />
           ) : (

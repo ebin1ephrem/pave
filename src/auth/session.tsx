@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CheckpointSetup } from "@/founder/api";
 import { supabase } from "@/lib/supabase";
+import { watchSession } from "./watch-session";
 
 export type Role = "merstra_admin" | "customer_admin" | "manager" | "founder";
 
@@ -118,37 +119,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!supabase) return;
-    let cancelled = false;
-
-    const apply = async (session: { user: { id: string; email?: string } } | null) => {
-      if (!session) {
-        if (!cancelled) {
-          setUser((u) => (u?.preview ? u : null));
-          setLoading(false);
-        }
-        return;
-      }
-      try {
-        const next = await loadUser(session.user.id, session.user.email ?? "");
-        if (cancelled) return;
-        setUser(next);
-        setProgramId((current) => (next.programs.some((p) => p.id === current) ? current : (next.programs[0]?.id ?? null)));
-      } catch {
-        if (!cancelled) setUser(null);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    supabase.auth.getSession().then(({ data }) => apply(data.session));
-    // Defer the follow-up queries: calling the client inside this callback can deadlock it.
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setTimeout(() => void apply(session), 0);
+    // A failed reload on a token refresh keeps the loaded user; only a sign-out clears it.
+    return watchSession(supabase.auth, loadUser, {
+      setUser,
+      loaded: (next) => setProgramId((current) => (next.programs.some((p) => p.id === current) ? current : (next.programs[0]?.id ?? null))),
+      setLoading,
     });
-    return () => {
-      cancelled = true;
-      sub.subscription.unsubscribe();
-    };
   }, []);
 
   const signInWithEmail = useCallback(async (email: string) => {
