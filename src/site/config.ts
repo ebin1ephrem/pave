@@ -88,6 +88,15 @@ export const SITE = {
  */
 export const SHOW_STAGE_DETAIL = false;
 
+/**
+ * The home page's "In practice" section: results from the cohort PAVE was tested on
+ * (src/site/cohort-results-content.ts). Off until the program has given written permission to
+ * publish the figures; set to true afterwards (and SITE.iptifNamed if it may also be named). A plain
+ * constant, fixed at build time, so the bundler drops the figures from the published JavaScript.
+ * scripts/check-bundle.sh checks they are gone.
+ */
+export const SHOW_COHORT_RESULTS = false;
+
 /** Shown in place of held-back scoring rules. */
 export const PROOF_ONLY_LINE = "Each stage is awarded only with proof.";
 

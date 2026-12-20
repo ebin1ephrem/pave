@@ -2,7 +2,15 @@ import { ArrowRight, ArrowUpRight, Building2, Calculator, FileStack, GraduationC
 import { Link } from "react-router-dom";
 import { DIMENSIONS } from "../../../framework/schema";
 import { Button } from "@/components/ui/button";
-import { PROOF_ONLY_LINE, SHOW_STAGE_DETAIL, SITE } from "@/site/config";
+import { PROOF_ONLY_LINE, SHOW_COHORT_RESULTS, SHOW_STAGE_DETAIL, SITE } from "@/site/config";
+import {
+  COHORT_EYEBROW,
+  COHORT_LEDE_NAMED,
+  COHORT_LEDE_UNNAMED,
+  COHORT_PERMISSION_NOTE,
+  COHORT_RESULTS,
+  COHORT_TITLE,
+} from "@/site/cohort-results-content";
 import { DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
 import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content";
 import { CheckList, Eyebrow, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
@@ -43,12 +51,10 @@ const AUDIENCES = [
   { icon: Landmark, title: "Government and donor programs", body: "The same measure across many implementing partners.", anchor: "government" },
 ];
 
-const FIELD_RESULTS = [
-  { value: "2.61 → 3.39", label: "Average stage across the cohort" },
-  { value: "31 of 54", label: "Dimension scores advanced" },
-  { value: "8 of 9", label: "Startups advanced on Customer, the largest move" },
-  { value: "0", label: "Dimensions that declined for any startup" },
-];
+// The sections after the report alternate white and grey. "In practice" (grey) and the method
+// panel (white) are each optional, so the last two sections take whichever tone keeps the
+// alternation: with the method shown and "In practice" hidden they swap.
+const TAIL_SWAPPED = SHOW_STAGE_DETAIL && !SHOW_COHORT_RESULTS;
 
 export default function Home() {
   usePageMeta(
@@ -265,35 +271,33 @@ export default function Home() {
         </Section>
       ) : null}
 
-      {/* Proof from the field */}
-      <Section tone="subtle">
-        <div className="grid gap-12 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
-          <div>
-            <SectionTitle eyebrow="In practice" title="Tested on a live cohort before it became a product." />
-            <Pending note="IPTIF's written permission to be named and to publish these figures" block>
-              <p className="lede mt-5">
-                {SITE.iptifNamed
-                  ? "In the IPTIF EIR 2026 program, nine startups were assessed at the start and at the end."
-                  : "In a technology incubation program at a national institute, nine startups were assessed at the start and at the end."}
-              </p>
-            </Pending>
+      {/* Proof from the field: held back until the program's written permission (SHOW_COHORT_RESULTS). */}
+      {SHOW_COHORT_RESULTS ? (
+        <Section tone="subtle">
+          <div className="grid gap-12 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
+            <div>
+              <SectionTitle eyebrow={COHORT_EYEBROW} title={COHORT_TITLE} />
+              <Pending note={COHORT_PERMISSION_NOTE} block>
+                <p className="lede mt-5">{SITE.iptifNamed ? COHORT_LEDE_NAMED : COHORT_LEDE_UNNAMED}</p>
+              </Pending>
+            </div>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              {COHORT_RESULTS.map((r, i) => (
+                <div key={r.label} className="flex flex-col-reverse justify-end rounded-[12px] border border-line bg-canvas p-6">
+                  <dt className="mt-2 text-[13.5px] leading-snug text-muted">{r.label}</dt>
+                  <dd className="font-display text-[34px] leading-none font-medium tracking-[-0.035em] tabular-nums">
+                    {r.value}
+                    {i === 0 ? <span className="mt-3 block h-[3px] w-9 rounded-full bg-accent" /> : null}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
-          <dl className="grid gap-3 sm:grid-cols-2">
-            {FIELD_RESULTS.map((r, i) => (
-              <div key={r.label} className="flex flex-col-reverse justify-end rounded-[12px] border border-line bg-canvas p-6">
-                <dt className="mt-2 text-[13.5px] leading-snug text-muted">{r.label}</dt>
-                <dd className="font-display text-[34px] leading-none font-medium tracking-[-0.035em] tabular-nums">
-                  {r.value}
-                  {i === 0 ? <span className="mt-3 block h-[3px] w-9 rounded-full bg-accent" /> : null}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </Section>
+        </Section>
+      ) : null}
 
       {/* Who it's for */}
-      <Section>
+      <Section tone={TAIL_SWAPPED ? "subtle" : "default"}>
         <SectionTitle eyebrow="Built for programs" title="For the people who run and fund startup support." />
         <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {AUDIENCES.map(({ icon: Icon, title, body, anchor }) => (
@@ -316,7 +320,7 @@ export default function Home() {
       </Section>
 
       {/* FAQ teaser */}
-      <Section tone="subtle">
+      <Section tone={TAIL_SWAPPED ? "default" : "subtle"}>
         <div className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
           <div>
             <SectionTitle eyebrow="Questions" title="What programs ask first." />

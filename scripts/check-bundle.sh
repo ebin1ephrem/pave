@@ -31,3 +31,29 @@ if grep -q '^export const SHOW_STAGE_DETAIL = false;' src/site/config.ts; then
   [ "$found" -eq 0 ] || exit 1
   echo "Bundle holds back the full stage detail (SHOW_STAGE_DETAIL is false)."
 fi
+
+# Held-back cohort results (src/site/cohort-results-content.ts). While SHOW_COHORT_RESULTS is false in
+# src/site/config.ts, no figure or sentence from that module may reach the published files.
+if grep -q '^export const SHOW_COHORT_RESULTS = false;' src/site/config.ts; then
+  held_back=(
+    "Tested on a live cohort before it became a product."
+    "nine startups were assessed at the start and at the end"
+    "IPTIF EIR 2026"
+    "written permission to be named and to publish these figures"
+    "Average stage across the cohort"
+    "Dimension scores advanced"
+    "Startups advanced on Customer, the largest move"
+    "Dimensions that declined for any startup"
+    "31 of 54"
+    "2.61 → 3.39"
+  )
+  found=0
+  for text in "${held_back[@]}"; do
+    if grep -rlF --include='*.js' --include='*.css' --include='*.html' --include='*.json' --include='*.txt' --include='*.svg' "$text" dist; then
+      echo "Held-back cohort result found in the built bundle: \"$text\"" >&2
+      found=1
+    fi
+  done
+  [ "$found" -eq 0 ] || exit 1
+  echo "Bundle holds back the cohort results (SHOW_COHORT_RESULTS is false)."
+fi
