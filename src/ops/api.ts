@@ -1,3 +1,4 @@
+import { functionHeaders } from "@/lib/function-region";
 import { SUPABASE_URL, supabase } from "@/lib/supabase";
 import type { CheckpointSetup, CheckpointStatus, CheckpointType, Window } from "@/founder/api";
 import { profilesBlock } from "@/reports/retention";
@@ -21,7 +22,7 @@ export async function paveCall<T>(action: string, body: Record<string, unknown>)
   const { data: session } = await db().auth.getSession();
   const res = await fetch(`${SUPABASE_URL}/functions/v1/pave`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.session?.access_token ?? ""}` },
+    headers: functionHeaders({ "Content-Type": "application/json", Authorization: `Bearer ${session.session?.access_token ?? ""}` }),
     body: JSON.stringify({ action, ...body }),
   });
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
@@ -296,6 +297,17 @@ export async function exportStartup(startupId: string, name: string): Promise<vo
   a.download = `${name.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase()}-pave-export.json`;
   a.click();
   URL.revokeObjectURL(a.href);
+}
+
+/**
+ * Removes one founder from one startup (public.remove_founder) and returns how many founders are
+ * left. Their account, and everything the startup holds, stays. The database refuses the last
+ * founder and anyone who is not a manager of the startup's program or its customer admin.
+ */
+export async function removeFounder(startupId: string, founderId: string): Promise<number> {
+  const { data, error } = await db().rpc("remove_founder", { _startup: startupId, _founder: founderId });
+  fail(error);
+  return Number(data);
 }
 
 /**

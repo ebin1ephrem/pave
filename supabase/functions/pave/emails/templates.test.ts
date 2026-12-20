@@ -62,6 +62,29 @@ describe("reminder email", () => {
 
 const FOOTER = "PAVE, the Venture Progression Assessment tool by Merstra.";
 const ALL = ["invitation", "checkpoint_opened", "reminder", "evidence_requested", "checkpoint_reopened"];
+
+describe("the Stop these reminders line", () => {
+  const STOP = "https://app.example.org/unsubscribe#token=abc.def";
+
+  it("is in every kind of reminder, just above the PAVE footer, when the link is given", () => {
+    for (const kind of ["due_in_7", "due_in_3", "overdue"]) {
+      const r = reminder({ kind, unsubscribe: STOP });
+      expect(r.text).toContain(`\n\nStop these reminders: ${STOP}\n\nPAVE, the Venture Progression Assessment tool by Merstra.`);
+    }
+  });
+
+  it("is left out of a reminder sent without a link (the secret is missing)", () => {
+    for (const unsubscribe of [undefined, null, "", "  "]) expect(reminder({ unsubscribe }).text).not.toContain("Stop these reminders");
+  });
+
+  it("is never in any other email, even if a link were given", () => {
+    for (const t of ALL.filter((x) => x !== "reminder")) {
+      const r = render(t, { ...base, link: "https://auth.example.org/once", unsubscribe: STOP }, undefined)!;
+      expect(r.text).not.toContain("Stop these reminders");
+      expect(r.text).not.toContain("unsubscribe");
+    }
+  });
+});
 const invitation = (extra: Record<string, string | null> = {}) =>
   render(
     "invitation",
@@ -110,10 +133,40 @@ describe("invitation email", () => {
     for (const name of [null, "", "   "]) expect(invitation({ name }).text.startsWith("Hello,\n\n")).toBe(true);
   });
 
-  it("says what to do if the link has expired or does not work", () => {
-    expect(invitation().text).toContain("If the link has expired or does not work, ask Ravi Menon to send you a new invitation.");
-    expect(invitation({ inviter: null }).text).toContain("ask the person who invited you to send you a new invitation.");
-    expect(invitation({ inviter: " " }).text).toContain("ask the person who invited you to send you a new invitation.");
+  it("says the link works for 1 hour and how to get a new one from the sign-in page", () => {
+    expect(invitation().text).toContain(
+      "The sign-in link works for 1 hour. If it has expired, open the PAVE sign-in page at https://app.example.org/sign-in, enter this email address and press Send sign-in link.",
+    );
+    expect(invitation().text).not.toContain("send you a new invitation");
+  });
+
+  it("names the sign-in page in plain text, with no link, when the site address is missing", () => {
+    for (const site of [null, "", "  ", undefined]) {
+      const text = invitation(site === undefined ? { site: null } : { site }).text;
+      const lines = text.split("\n");
+      expect(lines).toContain("After that, sign in any time on the PAVE sign-in page with this email address.");
+      expect(lines).toContain(
+        "The sign-in link works for 1 hour. If it has expired, open the PAVE sign-in page, enter this email address and press Send sign-in link.",
+      );
+      expect(text).not.toContain("undefined");
+      expect(text).not.toContain("null");
+      expect(text).not.toMatch(/ at \/sign-in/);
+    }
+    const noSite = render("invitation", { name: "Asha Rao", role: "founder", inviter: "Ravi Menon", link: "https://auth.example.org/once" }, undefined)!;
+    expect(noSite.text).not.toContain("undefined");
+    expect(noSite.text).toContain("After that, sign in any time on the PAVE sign-in page with this email address.");
+  });
+
+  it("says how long the link lasts once, and keeps the paragraph in order", () => {
+    const text = invitation().text;
+    expect(text).toContain(
+      "Open this link to sign in:\nhttps://auth.example.org/once\n\n" +
+        "After that, sign in any time on the PAVE sign-in page at https://app.example.org/sign-in with this email address.\n\n" +
+        "The sign-in link works for 1 hour.",
+    );
+    expect(text.match(/1 hour/g)).toHaveLength(1);
+    expect(text).not.toContain("short time");
+    expect(text).not.toContain("works once");
   });
 
   it("is the same for founders and managers, and keeps its subject and links", () => {
@@ -121,8 +174,8 @@ describe("invitation email", () => {
       const r = invitation({ role });
       expect(r.subject).toBe("You have been invited to PAVE: Sample Venture");
       expect(r.text).toContain("https://auth.example.org/once");
-      expect(r.text).toContain("sign in any time at https://app.example.org/sign-in");
-      expect(r.text).toContain("send you a new invitation.");
+      expect(r.text).toContain("sign in any time on the PAVE sign-in page at https://app.example.org/sign-in");
+      expect(r.text).toContain("press Send sign-in link.");
     }
   });
 });

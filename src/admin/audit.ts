@@ -117,6 +117,7 @@ export const ACTION_OPTIONS = [
   "UPDATE",
   "DELETE",
   "delete_startup",
+  "remove_founder",
   "export_startup",
   "export_cohort_csv",
   "export_delta_csv",
@@ -167,6 +168,7 @@ export function describeAudit(row: AuditRow, names: Names): string {
   if (row.action === "report_download") return end(`${actor} downloaded a stored PDF report from ${program ?? "a program"}${inT}`);
   if (row.action === "export_startup") return end(`${actor} exported all data of ${startup ?? "a startup"}${inT}`);
   if (row.action === "delete_startup") return end(`${actor} deleted ${startupLabel}${inT}`);
+  if (row.action === "remove_founder") return end(`${actor} removed ${person} as a founder of ${startup ?? "a startup"} (Remove founder)${inT}`);
 
   const verb = row.action === "INSERT" ? "created" : row.action === "UPDATE" ? "changed" : row.action === "DELETE" ? "deleted" : row.action;
   switch (row.table_name) {

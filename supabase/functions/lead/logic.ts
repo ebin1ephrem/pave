@@ -131,7 +131,7 @@ export function parseLead(body: unknown): LeadInput {
 
 /**
  * Field errors. A demo request uses the site's own validateDemoRequest; the shorter forms need a
- * valid email and consent (contact also needs a message). Every kind then gets the server-only
+ * valid email and consent (contact and the footer question also need a message). Every kind then gets the server-only
  * email checks: format, disposable domains and common typos.
  */
 export function validateLead(input: LeadInput): DemoErrors {
@@ -142,7 +142,7 @@ export function validateLead(input: LeadInput): DemoErrors {
     e = {};
     if (r.fullName.length > MAX_LENGTH.fullName) e.fullName = "Please shorten this.";
     if (r.consent !== true) e.consent = "This field is required.";
-    if (input.kind === "contact" && !r.message.trim()) e.message = "This field is required.";
+    if ((input.kind === "contact" || input.kind === "footer") && !r.message.trim()) e.message = "This field is required.";
     if (r.message.length > MAX_LENGTH.message) e.message = "Please shorten this.";
   }
   if (!e.workEmail) {
@@ -176,8 +176,18 @@ export function toRow(input: LeadInput, ipHash: string, now: Date): LeadRow {
 }
 
 /**
+ * True when the bot check's token was made by the form this request claims to come from: each
+ * form renders Turnstile with its kind as the action ("demo", "footer", ...), so a token from one
+ * form cannot be used to send another. A request with an unknown kind is left to validation.
+ */
+export function actionMatches(verdict: TurnstileVerdict & { ok: true }, body: unknown): boolean {
+  const kind = parseLead(body).kind;
+  return kind === null || verdict.action === kind;
+}
+
+/**
  * Runs one submission through the pipeline, in this order:
- * bot check (Turnstile) -> count the IP (5 an hour) -> honeypot -> validation -> count the email
+ * bot check (Turnstile, including its action) -> count the IP (5 an hour) -> honeypot -> validation -> count the email
  * (3 a day) -> duplicate check (same email and kind within 24 hours) -> daily email cap -> store.
  * The bot check comes first, so a request without a valid token writes nothing at all.
  * A refused bot check (403, REFUSED), an IP over its limit (429) and invalid fields (400) are told
@@ -187,6 +197,7 @@ export function toRow(input: LeadInput, ipHash: string, now: Date): LeadRow {
 export async function processLead(body: unknown, ipHash: string, deps: LeadDeps, now = new Date()): Promise<LeadResult> {
   const verdict = await deps.verify(tokenFrom(body));
   if (!verdict.ok) return { status: REFUSED_STATUS, body: { ...REFUSED }, outcome: "unverified", refusal: verdict.reason };
+  if (!actionMatches(verdict, body)) return { status: REFUSED_STATUS, body: { ...REFUSED }, outcome: "unverified", refusal: "wrong_action" };
   if (!(await deps.hit(`${LEAD_PER_IP.name}:${ipHash}`, LEAD_PER_IP.limit, LEAD_PER_IP.windowSeconds))) {
     return { status: 429, body: { ...TOO_MANY }, outcome: "ip_limited" };
   }
@@ -240,7 +251,7 @@ export async function reserveEmails(count: number, cap: number, hit: Hit): Promi
 const KIND_LABEL: Record<LeadKind, string> = {
   demo: "Demo request",
   sample: "Sample request",
-  footer: "Website sign-up",
+  footer: "Website question",
   contact: "Contact message",
 };
 const footer = "\n\nPAVE, the Venture Progression Assessment tool by Merstra.";

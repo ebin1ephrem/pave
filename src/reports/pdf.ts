@@ -34,7 +34,15 @@ export interface Meta {
   frameworkVersion: string;
   /** Tenant logo as a data URL, for co-branding the cover. */
   logo?: { dataUrl: string; format: "PNG" | "JPEG"; width: number; height: number } | null;
+  /** The public sample: every page's footer starts with SAMPLE_LABEL. Real profiles leave this unset. */
+  sample?: boolean;
 }
+
+/** Printed in the footer of every page of a sample profile. */
+export const SAMPLE_LABEL = "Sample data";
+
+/** Printed in the footer of every page of every PDF, real and sample: the PDFs are confidential. */
+export const CONFIDENTIAL_LINE = "Confidential, VPAF © Merstra";
 
 let fontData: Promise<Record<string, string>> | null = null;
 
@@ -376,9 +384,21 @@ function brand(l: Layout, x: number, y: number) {
 
 /** The right-hand footer on page `page` of `pages`. Exported so tests can read it: the PDF bytes are compressed. */
 export function footerText(meta: Meta, page: number, pages: number): string {
-  return `${versionLabel(meta.frameworkVersion)} · Report ${meta.code} · Generated ${fmtDate(meta.generatedAt)} · Page ${page} of ${pages}`;
+  const line = `${versionLabel(meta.frameworkVersion)} · Report ${meta.code} · Generated ${fmtDate(meta.generatedAt)} · Page ${page} of ${pages}`;
+  return meta.sample ? `${SAMPLE_LABEL} · ${line}` : line;
 }
 
+/** Footer baselines, measured up from the page's bottom edge: two lines below the rule at 13 mm. */
+const FOOTER_LINE_1 = 8.5;
+const FOOTER_LINE_2 = 5.2;
+/** Smallest gap between the left footer block and the right-hand footer text. */
+const FOOTER_GAP = 6;
+
+/**
+ * Every page's footer, below the rule (content never goes below it): on the left "Merstra 2026"
+ * with the confidential line under it; on the right the report line. If the report line is ever
+ * too long for the space beside the left block, it wraps onto the second line, right-aligned.
+ */
 function footers(doc: JsPDF, meta: Meta) {
   const n = doc.getNumberOfPages();
   const w = doc.internal.pageSize.getWidth();
@@ -391,8 +411,12 @@ function footers(doc: JsPDF, meta: Meta) {
     doc.setFont("Inter", "normal");
     doc.setFontSize(7.5);
     doc.setTextColor(C.muted);
-    doc.text(FOOTER, 18, h - 8.5);
-    doc.text(footerText(meta, i, n), w - 18, h - 8.5, { align: "right" });
+    doc.text(FOOTER, 18, h - FOOTER_LINE_1);
+    doc.text(CONFIDENTIAL_LINE, 18, h - FOOTER_LINE_2);
+    const left = Math.max(doc.getTextWidth(FOOTER), doc.getTextWidth(CONFIDENTIAL_LINE));
+    const room = w - 36 - left - FOOTER_GAP;
+    const right = doc.splitTextToSize(footerText(meta, i, n), room) as string[];
+    right.slice(0, 2).forEach((line, k) => doc.text(line, w - 18, h - (k === 0 ? FOOTER_LINE_1 : FOOTER_LINE_2), { align: "right" }));
   }
 }
 

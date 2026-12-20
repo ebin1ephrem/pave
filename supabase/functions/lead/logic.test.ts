@@ -40,15 +40,17 @@ const demo = {
 };
 
 /**
- * A stand-in for Cloudflare's siteverify endpoint: "valid-token" passes, "expired-token" has timed
- * out, anything else is invalid. No request leaves the test.
+ * A stand-in for Cloudflare's siteverify endpoint. "valid-token" passes as a token from the demo
+ * form (action "demo"); "valid-token-<action>" passes as one from that form; "expired-token" has
+ * timed out; anything else is invalid. No request leaves the test.
  */
 const cloudflare = () =>
   vi.fn(async (_url: string, init: RequestInit) => {
-    const token = (init.body as URLSearchParams).get("response");
+    const token = (init.body as URLSearchParams).get("response") ?? "";
+    const action = token === "valid-token" ? "demo" : token.startsWith("valid-token-") ? token.slice("valid-token-".length) : null;
     const body =
-      token === "valid-token"
-        ? { success: true, "error-codes": [] }
+      action !== null
+        ? { success: true, "error-codes": [], action }
         : { success: false, "error-codes": [token === "expired-token" ? "timeout-or-duplicate" : "invalid-input-response"] };
     return new Response(JSON.stringify(body), { status: 200 });
   });
@@ -95,6 +97,8 @@ function memory(clock: { now: Date }, opts: { secret?: string | null; cap?: numb
 }
 
 const at = (iso: string) => ({ now: new Date(iso) });
+/** A valid token from the form of this kind (its Turnstile action). */
+const tokenFor = (kind: string) => `valid-token-${kind}`;
 const run = (body: unknown, m: ReturnType<typeof memory>, clock: { now: Date }, ip = "ip-a") => processLead(body, ip, m.deps, clock.now);
 
 describe("validation", () => {
@@ -124,8 +128,13 @@ describe("validation", () => {
     expect(validateLead(parseLead({ ...demo, workEmail: "person@mailinator.com" })).workEmail).toMatch(/disposable/);
     expect(validateLead(parseLead({ ...demo, workEmail: "not-an-email" })).workEmail).toBe("Please enter your work email.");
   });
-  it("needs only email and consent for the shorter forms; contact also needs a message", () => {
-    expect(validateLead(parseLead({ kind: "footer", workEmail: "a@example.org", consent: true }))).toEqual({});
+  it("needs only email and consent for the shorter forms; contact and footer also need a message", () => {
+    expect(validateLead(parseLead({ kind: "footer", workEmail: "a@example.org", message: "A question", consent: true }))).toEqual({});
+    expect(validateLead(parseLead({ kind: "footer", workEmail: "a@example.org", consent: true }))).toEqual({ message: "This field is required." });
+    expect(validateLead(parseLead({ kind: "footer", workEmail: "a@example.org", message: "   ", consent: true }))).toEqual({ message: "This field is required." });
+    expect(validateLead(parseLead({ kind: "footer", workEmail: "a@example.org", message: "x".repeat(5000), consent: true }))).toEqual({});
+    expect(validateLead(parseLead({ kind: "footer", workEmail: "a@example.org", message: "x".repeat(5001), consent: true }))).toEqual({ message: "Please shorten this." });
+    expect(validateLead(parseLead({ kind: "sample", workEmail: "a@example.org", consent: true }))).toEqual({});
     expect(validateLead(parseLead({ kind: "sample", workEmail: "a@example.org", consent: false }))).toEqual({ consent: "This field is required." });
     expect(validateLead(parseLead({ kind: "contact", workEmail: "a@example.org", consent: true }))).toEqual({ message: "This field is required." });
   });
@@ -160,6 +169,15 @@ describe("processLead", () => {
     const r = await run({ ...demo, website: "http://spam.test" }, m, clock);
     expect(r).toMatchObject({ status: 200, body: GENERIC_SUCCESS, outcome: "honeypot" });
     expect(m.rows).toHaveLength(0);
+  });
+
+  it("refuses a footer question with no question: the same 400 answer as other field errors, nothing stored", async () => {
+    const clock = at("2026-12-13T10:00:00Z");
+    const m = memory(clock);
+    const r = await run({ kind: "footer", workEmail: "person@example.org", message: " ", consent: true, turnstileToken: tokenFor("footer") }, m, clock);
+    expect(r).toEqual({ status: 400, body: { errors: { message: "This field is required." } }, outcome: "invalid" });
+    expect(m.rows).toHaveLength(0);
+    expect(m.calls).not.toContain("insert");
   });
 
   it("returns field errors with 400 and stores nothing", async () => {
@@ -197,10 +215,10 @@ describe("processLead", () => {
       const m = memory(clock);
       const kinds = ["demo", "sample", "contact"] as const;
       for (const [i, kind] of kinds.entries()) {
-        const r = await run({ ...demo, kind, message: "hi" }, m, clock, `ip-${i}`);
+        const r = await run({ ...demo, kind, message: "hi", turnstileToken: tokenFor(kind) }, m, clock, `ip-${i}`);
         expect(r.outcome).toBe("stored");
       }
-      const over = await run({ ...demo, kind: "footer" }, m, clock, "ip-9");
+      const over = await run({ ...demo, kind: "footer", message: "A question", turnstileToken: tokenFor("footer") }, m, clock, "ip-9");
       expect(over).toMatchObject({ status: 200, body: GENERIC_SUCCESS, outcome: "email_limited" });
       expect(m.rows).toHaveLength(3);
       expect(m.hitLog.every((b) => !b.includes("example.org"))).toBe(true);
@@ -221,7 +239,7 @@ describe("processLead", () => {
       const clock = at("2026-12-13T10:00:00Z");
       const m = memory(clock);
       await run(demo, m, clock);
-      expect((await run({ ...demo, kind: "sample" }, m, clock, "ip-b")).outcome).toBe("stored");
+      expect((await run({ ...demo, kind: "sample", turnstileToken: tokenFor("sample") }, m, clock, "ip-b")).outcome).toBe("stored");
       clock.now = new Date("2026-12-14T10:00:01Z");
       expect((await run(demo, m, clock, "ip-c")).outcome).toBe("stored");
       expect(m.rows).toHaveLength(3);
@@ -305,6 +323,44 @@ describe("bot check (Turnstile)", () => {
       "hit lead:emails-day",
       "insert",
     ]);
+  });
+
+  describe("the token's action must match the request kind", () => {
+    it("accepts a footer request with a token from the footer form", async () => {
+      const c = clock();
+      const m = memory(c);
+      const r = await run({ kind: "footer", workEmail: "person@example.org", message: "A question", consent: true, turnstileToken: tokenFor("footer") }, m, c);
+      expect(r.outcome).toBe("stored");
+      expect(m.rows[0]?.kind).toBe("footer");
+    });
+
+    it("refuses a demo token reused for a footer request, and a footer token for a demo request: same 403, nothing written", async () => {
+      const c = clock();
+      for (const body of [
+        { kind: "footer", workEmail: "person@example.org", message: "A question", consent: true, turnstileToken: "valid-token" },
+        { ...demo, turnstileToken: tokenFor("footer") },
+      ]) {
+        const m = memory(c);
+        const r = await run(body, m, c);
+        expect(r).toEqual({ status: 403, body: REFUSED, outcome: "unverified", refusal: "wrong_action" });
+        expect(m.siteverify).toHaveBeenCalledTimes(1);
+        nothingWritten(m);
+      }
+    });
+
+    it("refuses a valid token whose answer names no action", async () => {
+      const c = clock();
+      const m = memory(c);
+      m.siteverify.mockImplementationOnce(async () => new Response(JSON.stringify({ success: true, "error-codes": [] }), { status: 200 }));
+      expect(await run(demo, m, c)).toMatchObject({ status: 403, body: REFUSED, refusal: "wrong_action" });
+      nothingWritten(m);
+    });
+
+    it("leaves an unknown kind to validation (400), as before", async () => {
+      const c = clock();
+      const m = memory(c);
+      expect((await run({ ...demo, kind: "newsletter" }, m, c)).status).toBe(400);
+    });
   });
 
   it("does not count refused requests against the IP limit", async () => {
@@ -399,6 +455,9 @@ describe("emails", () => {
   it("tells staff everything they need, without the IP hash", () => {
     const n = staffNotification(row);
     expect(n.subject).toBe("Demo request: Sample incubator");
+    expect(staffNotification({ ...row, kind: "footer", organisation: null }).subject).toBe("Website question: Sample Person");
+    expect(staffNotification({ ...row, kind: "sample" }).subject).toBe("Sample request: Sample incubator");
+    expect(staffNotification({ ...row, kind: "contact" }).subject).toBe("Contact message: Sample incubator");
     expect(n.text).toContain("Email: person@example.org");
     expect(n.text).toContain("utm_source=newsletter");
     expect(n.text).not.toContain("Startups per year");

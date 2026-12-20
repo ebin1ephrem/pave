@@ -24,6 +24,11 @@ describe("describeAudit", () => {
       "Gangothri deleted startup Startup A in Sample incubator.",
     );
   });
+  it("describes Remove founder from its ids alone", () => {
+    const r = row({ action: "remove_founder", table_name: "startup_members", row_id: PERSON, new_row: { ids: { startup_id: STARTUP, user_id: PERSON } } });
+    expect(describeAudit(r, names)).toBe("Gangothri removed Priya as a founder of Startup A (Remove founder) in Sample incubator.");
+    expect(idsToResolve([r])).toMatchObject({ people: [ADMIN, PERSON], startups: [STARTUP] });
+  });
   it("records invitations by person, with the outcome, never an address", () => {
     const text = describeAudit(row({ action: "invite_founder_sent", table_name: "profiles", row_id: PERSON }), names);
     expect(text).toBe("Gangothri invited Priya as a founder in Sample incubator; the email was sent.");

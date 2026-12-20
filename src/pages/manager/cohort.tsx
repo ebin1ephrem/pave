@@ -1,5 +1,5 @@
 import { Download, Grid3x3 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { DIMENSIONS } from "../../../framework/schema";
 import { useSession } from "@/auth/session";
@@ -19,7 +19,8 @@ import { useCheckpoints } from "@/lib/checkpoints";
 import { recordedDownload } from "@/ops/api";
 import { useLoad } from "@/lib/use-load";
 import { cn } from "@/lib/utils";
-import { averageStage, bottleneckOf, latestSubmitted } from "@/manager/compute";
+import { cohortView, filterCohort, NoMatchesStatus } from "@/manager/cohort-filters";
+import { bottleneckOf, latestSubmitted } from "@/manager/compute";
 import { loadResults, type StartupResult } from "@/manager/results";
 import { DIMENSION_NAME, defaultCheckpoint, useCanManage } from "@/manager/shared";
 import { reportedDelta } from "@/scoring/engine";
@@ -46,12 +47,16 @@ export default function Cohort() {
     [startups],
   );
 
-  const rows = startups.filter((s) => {
-    const dims = s.checkpoints[type]?.dims;
-    if (bands.length && (!dims || !bands.includes(bandOf(Math.round(averageStage(dims)))))) return false;
-    if (sectors.length && !sectors.includes(s.sector?.trim().toLowerCase() ?? "")) return false;
-    return true;
-  });
+  const rows = filterCohort(startups, type, bands, sectors);
+  const view = cohortView(startups.length, rows.length);
+  const filtersRef = useRef<HTMLDivElement>(null);
+  const clearFilters = () => {
+    setCheckpoint(null);
+    setBands([]);
+    setSectors([]);
+    // The button goes away with the message; keep keyboard focus on the page, at the filters.
+    filtersRef.current?.focus();
+  };
 
   const submittedRows = rows.filter((s) => s.checkpoints[type]?.dims);
   const cells = submittedRows.flatMap((s) => DIMENSIONS.map((d) => s.checkpoints[type]!.dims![d.code].finalStage));
@@ -101,7 +106,7 @@ export default function Cohort() {
           <EmptyState icon={Grid3x3} title="No program selected" body="Choose a program in the bar above, or ask to be assigned to one." />
         ) : (
           <LoadState loading={loading} error={error}>
-            {startups.length === 0 ? (
+            {view === "no-startups" ? (
               <EmptyState
                 icon={Grid3x3}
                 title="No startups in this program"
@@ -110,7 +115,7 @@ export default function Cohort() {
               />
             ) : (
               <>
-                <div className="grid gap-3">
+                <div ref={filtersRef} tabIndex={-1} role="group" aria-label="Filters" className="grid gap-3">
                   <Filter label="Checkpoint">
                     <FilterChips label="Checkpoint" options={cpOptions} selected={[type]} onChange={(v) => v.length && setCheckpoint(v)} />
                   </Filter>
@@ -139,28 +144,34 @@ export default function Cohort() {
                   ]}
                 />
 
-                <Card className="overflow-x-auto">
-                  <table className="w-full min-w-[860px] border-collapse text-left text-[13.5px]">
-                    <caption className="sr-only">Final stage per startup and dimension at {cpLabel(type)}</caption>
-                    <thead>
-                      <tr className="border-b border-line text-[11.5px] tracking-[0.07em] text-muted uppercase">
-                        <th scope="col" className="sticky left-0 bg-canvas px-4 py-3 font-semibold">Startup</th>
-                        {DIMENSIONS.map((d) => <th key={d.code} scope="col" className="px-2 py-3 font-semibold">{d.name}</th>)}
-                        <th scope="col" className="px-4 py-3 font-semibold">Bottleneck</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((s) => <GridRow key={s.enrollmentId} startup={s} type={type} />)}
-                    </tbody>
-                  </table>
-                </Card>
-                <p className="-mt-3 text-[12.5px] text-muted">
-                  The dot shows confidence: green high, amber medium, red low. “adj.” marks a manager override. Select a stage to see its
-                  rationale and evidence.
-                </p>
+                <NoMatchesStatus show={view === "no-matches"} onClear={clearFilters} />
 
-                {/* An Evaluation-only program has no Endline, so there is no change to report. */}
-                {reportsChange(setup) ? <DeltaTable startups={rows} programId={programId!} /> : null}
+                {view === "grid" ? (
+                  <>
+                    <Card className="overflow-x-auto">
+                      <table className="w-full min-w-[860px] border-collapse text-left text-[13.5px]">
+                        <caption className="sr-only">Final stage per startup and dimension at {cpLabel(type)}</caption>
+                        <thead>
+                          <tr className="border-b border-line text-[11.5px] tracking-[0.07em] text-muted uppercase">
+                            <th scope="col" className="sticky left-0 bg-canvas px-4 py-3 font-semibold">Startup</th>
+                            {DIMENSIONS.map((d) => <th key={d.code} scope="col" className="px-2 py-3 font-semibold">{d.name}</th>)}
+                            <th scope="col" className="px-4 py-3 font-semibold">Bottleneck</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((s) => <GridRow key={s.enrollmentId} startup={s} type={type} />)}
+                        </tbody>
+                      </table>
+                    </Card>
+                    <p className="-mt-3 text-[12.5px] text-muted">
+                      The dot shows confidence: green high, amber medium, red low. “adj.” marks a manager override. Select a stage to see its
+                      rationale and evidence.
+                    </p>
+
+                    {/* An Evaluation-only program has no Endline, so there is no change to report. */}
+                    {reportsChange(setup) ? <DeltaTable startups={rows} programId={programId!} /> : null}
+                  </>
+                ) : null}
               </>
             )}
           </LoadState>

@@ -89,6 +89,7 @@ Keep working on `launch`. When it is ready, open a pull request from `launch` in
 ## Before the merged site goes live
 
 - **Build variables.** The built-in Supabase URL and key were removed, so `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` must be set wherever the build runs. Without them sign-in shows "Sign-in is not configured".
+  - `VITE_FUNCTION_REGION` is optional and not secret: the Supabase region code of the project's database (for example `eu-west-1`). When set, calls to the `pave` and `lead` functions run in that region, next to the database, which makes invites and forms noticeably faster. Leave it empty to keep the default.
 - **Edge functions.** Deploy the updated `pave` function and the new `lead` function. Production currently runs the `pave` function from `main`, which adds the "Evaluation" label to checkpoint emails (`labelFor` in `supabase/functions/pave/index.ts`, `cp()` in `emails/templates.ts`). Keep that in the merged version.
 - **Secrets.** Set the dispatch secret for the scheduled email job, plus the Brevo, Resend and Turnstile keys the enquiry form needs.
 - **Hosting.** Upload the new `dist/`, including `.htaccess`, to Hostinger.

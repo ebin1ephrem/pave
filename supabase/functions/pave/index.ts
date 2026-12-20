@@ -7,11 +7,16 @@ import { corsHeaders, isAllowedOrigin, parseOrigins } from "../_shared/cors.ts";
 import { checkEmail, isReservedAddress, RESERVED_DETAIL } from "../_shared/email-check.ts";
 import { MAX_FOUNDERS_PER_CALL, planFounders, readFounderBatch, REPLACED_DETAIL } from "../_shared/founder-invites.ts";
 import { FOUNDER_LIMIT_MESSAGE, founderLimitError, isSharedMailbox, SHARED_MAILBOX_WARNING } from "../_shared/founders.ts";
+import { headersFor, ONE_CLICK_ACTION, oneClickUrl } from "../_shared/mail-headers.ts";
 import { type MailSettings, NO_PROVIDER, providerOf, sendMail } from "../_shared/mailer.ts";
 import { redactEmails } from "../_shared/redact.ts";
-import { actionChecks, type Check, clientIp, hashIp, publicChecks, withinLimits } from "../_shared/ratelimit.ts";
+import { actionChecks, type Check, clientIp, hashIp, oneClickChecks, publicChecks, unsubscribeChecks, withinLimits } from "../_shared/ratelimit.ts";
 import { safeEqual } from "../_shared/secret.ts";
 import { siteFromEnv } from "../_shared/site.ts";
+import { makeUnsubscribeToken, unsubscribeLink } from "../_shared/unsubscribe-token.ts";
+import { prepareFounderInvite } from "./invite-steps.ts";
+import { Refused } from "./refused.ts";
+import { oneClickUnsubscribe, pageFor, unsubscribeReminders } from "./unsubscribe.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -24,6 +29,9 @@ const MAIL: MailSettings = {
 };
 // Shared with the daily job through Supabase Vault. When it is unset, dispatch is refused.
 const DISPATCH_SECRET = Deno.env.get("DISPATCH_SECRET");
+// Signs the "Stop these reminders" link in reminder emails. When it is unset, reminders still go
+// out, without that link, and the unsubscribe action refuses every link.
+const UNSUBSCRIBE_SECRET = Deno.env.get("UNSUBSCRIBE_SECRET");
 
 // Browsers may call this function only from these sites (comma-separated, exact origins).
 const ALLOWED_ORIGINS = parseOrigins(Deno.env.get("ALLOWED_ORIGINS"));
@@ -32,12 +40,6 @@ const json = (cors: Record<string, string>, body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-class Refused extends Error {
-  constructor(message: string, public status = 400) {
-    super(message);
-  }
-}
 
 const admin = createClient(URL_, SERVICE, { auth: { persistSession: false } });
 
@@ -74,13 +76,49 @@ function siteOf(): string {
   }
 }
 
+/** This function's own address, for the one-click link in reminder headers. */
+const FUNCTION_URL = `${URL_}/functions/v1/pave`;
+
+/**
+ * The signed token for a reminder's "Stop these reminders" links, made now and never stored. Null
+ * (and a log line with no address in it) when the secret is not set or the person cannot be found:
+ * the reminder is then sent without the line and with the mailto header. Never throws.
+ */
+async function stopTokenFor(email: string): Promise<string | null> {
+  try {
+    if (!UNSUBSCRIBE_SECRET?.trim()) {
+      console.warn("UNSUBSCRIBE_SECRET is not set: reminder sent without its Stop these reminders link.");
+      return null;
+    }
+    const { data } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
+    if (!data?.id) {
+      console.warn("Reminder sent without its Stop these reminders link: no account for [address].");
+      return null;
+    }
+    return await makeUnsubscribeToken(data.id, UNSUBSCRIBE_SECRET);
+  } catch (e) {
+    console.warn("Reminder sent without its Stop these reminders link:", redactEmails(e instanceof Error ? e.message : String(e)));
+    return null;
+  }
+}
+
+/** What one delivery left in the outbox row: the status and detail as stored. */
+type Delivered = { to_email: string; status: string; detail: string | null };
+
 /**
  * Sends one queued email through the shared adapter. Without an email provider only invitations
- * go out, through Supabase's own mail.
+ * go out, through Supabase's own mail. Returns what it stored for the row, so the caller does not
+ * have to read it back: if storing the result failed, the row is still as it was inserted
+ * (queued, no detail), and that is what is returned.
  */
-async function deliver(row: { id: string; to_email: string; template: string; payload: Record<string, string> }) {
-  const done = (status: string, detail: string) =>
-    admin.from("email_outbox").update({ status, detail, sent_at: status === "sent" ? new Date().toISOString() : null }).eq("id", row.id);
+async function deliver(row: { id: string; to_email: string; template: string; payload: Record<string, string> }): Promise<Delivered> {
+  const done = async (status: string, detail: string): Promise<Delivered> => {
+    const { error } = await admin
+      .from("email_outbox")
+      .update({ status, detail, sent_at: status === "sent" ? new Date().toISOString() : null })
+      .eq("id", row.id);
+    return error ? { to_email: row.to_email, status: "queued", detail: null } : { to_email: row.to_email, status, detail };
+  };
   try {
     const site = row.payload.site;
     // Reserved domains (RFC 2606) can never receive mail. Sample and test accounts use them.
@@ -96,9 +134,17 @@ async function deliver(row: { id: string; to_email: string; template: string; pa
         if (error) throw error;
         payload.link = data.properties.action_link;
       }
+      // Reminders: the page link in the text (token after #) and the one-click link in the header
+      // (token as a query value). Every other email gets the mailto header (headersFor).
+      let oneClick: string | null = null;
+      if (row.template === "reminder") {
+        const token = await stopTokenFor(row.to_email);
+        if (token && site) payload.unsubscribe = unsubscribeLink(site, token);
+        if (token) oneClick = oneClickUrl(FUNCTION_URL, token);
+      }
       const mail = render(row.template, payload);
       if (!mail) return await done("failed", `Unknown template ${row.template}`);
-      const sent = await sendMail({ to: row.to_email, subject: mail.subject, text: mail.text }, MAIL);
+      const sent = await sendMail({ to: row.to_email, subject: mail.subject, text: mail.text, headers: headersFor(row.template, oneClick) }, MAIL);
       return await done(sent.status, sent.detail);
     }
     if (row.template === "invitation") {
@@ -130,15 +176,24 @@ async function queue(rows: { tenant_id: string | null; to_email: string; templat
   if (rows.length === 0) return [];
   const { data, error } = await admin.from("email_outbox").insert(rows).select("id, to_email, template, payload");
   if (error) throw error;
-  for (const row of data) await deliver(row);
-  const { data: after } = await admin.from("email_outbox").select("to_email, status, detail").in("id", data.map((r) => r.id));
-  return after ?? [];
+  // Each delivery returns what it stored, so the rows are not read back afterwards.
+  const out: Delivered[] = [];
+  for (const row of data) out.push(await deliver(row));
+  return out;
+}
+
+/** The account for an email, or null. */
+async function findUser(email: string): Promise<string | null> {
+  const { data: found } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
+  return found ? found.id : null;
 }
 
 /** Finds the account for an email, or creates one. Accounts exist only by invitation. */
 async function ensureUser(email: string, fullName: string | null): Promise<string> {
-  const { data: found } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
-  if (found) return found.id;
+  return (await findUser(email)) ?? (await createUser(email, fullName));
+}
+
+async function createUser(email: string, fullName: string | null): Promise<string> {
   const { data, error } = await admin.auth.admin.createUser({
     email,
     email_confirm: true,
@@ -247,12 +302,12 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
     }
     case "invite_founder": {
       const startup = text("startup_id");
-      if (!((await can("is_merstra_admin")) || (await can("manages_startup", { _startup: startup })))) {
-        throw new Refused("You do not manage this startup.", 403);
-      }
-      const site = siteOf(), email = emailOf();
-      const s = await startupOf(startup);
-      const user = await ensureUser(email, text("full_name") || null);
+      // The permission checks, the startup read and the account lookup run together; refusals
+      // come in the same order, with the same messages, as before (invite-steps.ts).
+      const { site, email, startup: s, user } = await prepareFounderInvite(
+        { startupId: startup, email: body.email, fullName: text("full_name") || null },
+        { can, site: siteOf, checkEmail, startup: startupOf, findUser, createUser },
+      );
       const linked = await admin.from("startup_members").upsert({ startup_id: startup, user_id: user });
       if (linked.error) throw linked.error.code === "23514" ? new Refused(FOUNDER_LIMIT_MESSAGE) : linked.error;
       return { emails: await inviteFounder(s, email, user, site) };
@@ -436,6 +491,36 @@ Deno.serve(async (req) => {
   // A request from a site that is not on the list is refused outright.
   if (origin !== null && !isAllowedOrigin(origin, ALLOWED_ORIGINS)) return json(cors, { error: "Origin not allowed." }, 403);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+
+  // The one-click link in a reminder's List-Unsubscribe header. The mail provider posts it with a
+  // form body and no sign-in; the token is in the query. A GET goes on to the /unsubscribe page.
+  const query = new URL(req.url).searchParams;
+  if (query.get("action") === ONE_CLICK_ACTION) {
+    try {
+      await enforce(publicChecks(await ipHashOf(req)));
+      let site: string | null = null;
+      try {
+        site = siteOf();
+      } catch {
+        site = null;
+      }
+      const r = await oneClickUnsubscribe(req.method, new URL(req.url), {
+        secret: UNSUBSCRIBE_SECRET,
+        unsubscribe: async (userId) => await admin.rpc("unsubscribe_reminders", { _user: userId }),
+        page: pageFor(site),
+        allow: (userId) => enforce(oneClickChecks(userId)),
+      });
+      return new Response(r.body, { status: r.status, headers: { ...cors, "Content-Type": "text/plain; charset=utf-8", ...r.headers } });
+    } catch (e) {
+      const status = e instanceof Refused ? e.status : 500;
+      if (!(e instanceof Refused)) console.error(redactEmails(e instanceof Error ? e.message : String(e)));
+      return new Response(e instanceof Refused ? e.message : "Something went wrong. Try again.", {
+        status,
+        headers: { ...cors, "Content-Type": "text/plain; charset=utf-8" },
+      });
+    }
+  }
+
   if (req.method !== "POST") return json(cors, { error: "Use POST." }, 405);
   try {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -443,6 +528,17 @@ Deno.serve(async (req) => {
     // Every call is counted per IP hash before anything else runs, including the secret and sign-in checks.
     const ipHash = await ipHashOf(req);
     await enforce(publicChecks(ipHash));
+
+    // The "Stop these reminders" link: no sign-in, the signed token is the proof. Counted per IP
+    // on top of the public limit; the answer never says whether the account exists.
+    if (body.action === "unsubscribe_reminders") {
+      await enforce(unsubscribeChecks(ipHash));
+      const r = await unsubscribeReminders(body, {
+        secret: UNSUBSCRIBE_SECRET,
+        unsubscribe: async (userId) => await admin.rpc("unsubscribe_reminders", { _user: userId }),
+      });
+      return json(cors, r.body, r.status);
+    }
 
     // The daily job calls this with no sign-in, so it must prove itself with the shared secret.
     // It can only send mail that is already queued.
@@ -455,8 +551,12 @@ Deno.serve(async (req) => {
     const caller = createClient(URL_, ANON, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const { data: who } = await caller.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
     if (!who?.user) return json(cors, { error: "Sign in first." }, 401);
-    await enforce(actionChecks(body.action, who.user.id, ipHash));
-    const { data: me } = await admin.from("profiles").select("full_name").eq("id", who.user.id).maybeSingle();
+    // The caller's name is read while the action's limits are counted; a refusal still wins.
+    // The limits themselves stay one after another: a second bucket is counted only if the first passed.
+    const [, { data: me }] = await Promise.all([
+      enforce(actionChecks(body.action, who.user.id, ipHash)),
+      admin.from("profiles").select("full_name").eq("id", who.user.id).maybeSingle(),
+    ]);
     return json(cors, await handle(body, caller, me?.full_name || who.user.email || "Your program", who.user.id));
   } catch (e) {
     if (e instanceof Refused) return json(cors, { error: e.message }, e.status);

@@ -3,8 +3,10 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { PROOF_ONLY_LINE, SHOW_STAGE_DETAIL } from "@/site/config";
 import { CheckList, Eyebrow, PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
 import { CohortGridPreview, ProfilePreview, QuestionPreview } from "@/site/components/visuals";
+import { PRODUCT_SCORING_RULES } from "@/site/stage-detail-content";
 
 function Block({
   id,
@@ -102,10 +104,7 @@ export default function Product() {
       <Block id="scoring" index={2} title="Scores you can explain to a funder." tone="subtle">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {[
-            "The highest stage with proof is awarded.",
-            "Weak proof scores one stage lower.",
-            "Where two stages are arguable, the lower one is taken.",
-            "Contradictory answers are not counted.",
+            ...(SHOW_STAGE_DETAIL ? PRODUCT_SCORING_RULES : [PROOF_ONLY_LINE]),
             "Every score comes with a short reason, the evidence used and the evidence missing.",
             "Managers can override any score with a written justification. Both scores stay on record.",
           ].map((rule, i) => (

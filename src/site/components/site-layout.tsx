@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { SITE, contactFor } from "@/site/config";
 import { useReveal } from "@/site/reveal";
 import { CookieNotice, openCookieSettings } from "./cookie-notice";
+import { FooterQuestionForm } from "./footer-question";
 import { Pending } from "./primitives";
 import { BackToTop, ScrollProgress, useInert, useScrollChrome } from "./scroll-chrome";
 
@@ -237,6 +238,7 @@ function SiteFooter() {
                 </a>
               </p>
             ) : null}
+            <FooterQuestionForm />
           </div>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
             {FOOTER.map((col) => (

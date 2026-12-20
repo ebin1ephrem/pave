@@ -8,6 +8,25 @@ import { assertPdf } from "./bulk";
 import { cohortSummary, startupProfile, type StartupProfile } from "./content";
 import type { Meta } from "./pdf";
 
+// Records the text the renderer draws, with its page: the PDF bytes are compressed, so footers are
+// checked through this.
+const drawn = vi.hoisted(() => [] as { page: number; text: string }[]);
+vi.mock("jspdf", async (importOriginal) => {
+  const real = await importOriginal<typeof import("jspdf")>();
+  class Recording extends real.jsPDF {
+    constructor(...args: ConstructorParameters<typeof real.jsPDF>) {
+      super(...args);
+      const text = this.text.bind(this);
+      this.text = ((value: string | string[], ...rest: unknown[]) => {
+        const page = this.getCurrentPageInfo().pageNumber;
+        for (const t of Array.isArray(value) ? value : [value]) drawn.push({ page, text: String(t) });
+        return (text as (...a: unknown[]) => unknown)(value, ...rest);
+      }) as typeof this.text;
+    }
+  }
+  return { ...real, jsPDF: Recording, default: Recording };
+});
+
 // Draws real PDFs with jsPDF in Node. Fonts are read from disk in place of fetch.
 beforeAll(() => {
   vi.stubGlobal("fetch", async (url: string) => new Response(readFileSync(join(__dirname, "..", "..", url.replace(/^\//, "")))));
@@ -135,5 +154,21 @@ describe("the footer names the framework version (docs/version-retention-spec.md
     const { footerText } = await pdf();
     expect(footerText(meta(), 1, 3)).toBe("VPAF 1.1 · Report VPP-2026-AAAAAA · Generated 14 December 2026 · Page 1 of 3");
     expect(footerText({ ...meta(), frameworkVersion: "1" }, 2, 2)).toMatch(/^VPAF 1 · Report /);
+  });
+
+  it("prints the confidential line on every page of a profile and of a cohort summary, and never Sample data", async () => {
+    const { renderStartupProfile, renderCohortSummary, CONFIDENTIAL_LINE, SAMPLE_LABEL } = await pdf();
+    const render = [
+      () => renderStartupProfile(heavy("Confidential venture"), meta()),
+      () => renderCohortSummary(cohortSummary([result("A"), result("B")], "benchmark", "Rehearsal cohort (placeholder)", null), meta()),
+    ];
+    for (const draw of render) {
+      drawn.length = 0;
+      await assertPdf(await draw());
+      const pages = new Set(drawn.map((d) => d.page));
+      expect(pages.size).toBeGreaterThanOrEqual(1);
+      expect(new Set(drawn.filter((d) => d.text === CONFIDENTIAL_LINE).map((d) => d.page))).toEqual(pages);
+      expect(drawn.some((d) => d.text.includes(SAMPLE_LABEL))).toBe(false);
+    }
   });
 });

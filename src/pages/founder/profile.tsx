@@ -29,6 +29,7 @@ import { describeEmails } from "@/ops/api";
 import { contactFor } from "@/site/config";
 import { MAX_FOUNDERS_PER_STARTUP } from "../../../supabase/functions/_shared/founders";
 import { useEnrollment } from "./assessment";
+import { EmailSettings } from "./email-settings";
 
 /** "Ask your program manager, or email us at x." The address comes only from SITE.contactEmail. */
 function WhoToContact() {
@@ -350,6 +351,12 @@ export default function FounderProfile() {
               <SectionHeader eyebrow="Team" title="Founders" />
               <div className="mt-4">
                 <Founders startupId={startup.id} />
+              </div>
+            </section>
+            <section>
+              <SectionHeader eyebrow="You" title="Email settings" />
+              <div className="mt-4">
+                <EmailSettings preview={user?.preview} />
               </div>
             </section>
           </div>

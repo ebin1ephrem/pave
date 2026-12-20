@@ -80,5 +80,16 @@ export const SITE = {
   signInLinkMinutes: null as number | null,
 } as const;
 
+/**
+ * Full stage detail on the public site: stage statements, typical evidence and scoring rules
+ * (src/site/stage-detail-content.ts). Held back until the framework text has had an independent
+ * IP review; set to true afterwards. A plain constant, fixed at build time, so the bundler drops
+ * the held-back text from the published JavaScript. scripts/check-bundle.sh checks it is gone.
+ */
+export const SHOW_STAGE_DETAIL = false;
+
+/** Shown in place of held-back scoring rules. */
+export const PROOF_ONLY_LINE = "Each stage is awarded only with proof.";
+
 export const contactFor = (kind: "general" | "partnerships") =>
   kind === "partnerships" ? (SITE.partnershipsEmail ?? SITE.contactEmail) : SITE.contactEmail;
