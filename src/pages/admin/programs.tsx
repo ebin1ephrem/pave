@@ -1,5 +1,6 @@
 import { Layers } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
@@ -187,7 +188,7 @@ export default function AdminPrograms() {
     setResult(
       mismatch
         ? { tone: "error", text: `Program “${form.name.trim()}” was created, but ${mismatch[0]!.toLowerCase()}${mismatch.slice(1)}${invited}` }
-        : { tone: "ok", text: `Program “${form.name.trim()}” created, ${formatIsoDate(saved.start_date)} to ${formatIsoDate(saved.end_date)}.${invited}` },
+        : { tone: "ok", text: `Program “${form.name.trim()}” created, ${formatIsoDate(saved.start_date)} to ${formatIsoDate(saved.end_date)}.${invited} Reload the page to see it in the program bar.` },
     );
     setForm({ ...EMPTY, tenantId: form.tenantId });
     setBusy(false);
@@ -208,6 +209,11 @@ export default function AdminPrograms() {
                 <option value="">{tenants.loading ? "Loading…" : "Choose an organisation"}</option>
                 {(tenants.data ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </Select>
+              {tenants.data && tenants.data.length === 0 ? (
+                <Hint className="mt-1.5">
+                  Create an organisation on <Link to="/admin" className="text-ink underline underline-offset-2">Tenants</Link> first.
+                </Hint>
+              ) : null}
               <FieldError id="ap-tenantId-error" text={errors.tenantId} />
               {tenants.error ? (
                 <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -266,6 +272,9 @@ export default function AdminPrograms() {
           ) : null}
         </Card>
 
+        {!form.tenantId ? (
+          <p className="text-[13.5px] text-muted">Choose an organisation to see its programs.</p>
+        ) : null}
         {form.tenantId ? (
           <LoadState loading={programs.loading} error={programs.error} onRetry={programs.reload}>
             {programs.data && programs.data.length === 0 ? (

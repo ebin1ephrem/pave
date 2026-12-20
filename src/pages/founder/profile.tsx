@@ -5,6 +5,7 @@ import { useSession } from "@/auth/session";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Notice } from "@/components/patterns/notice";
 import { SectionHeader } from "@/components/patterns/section-header";
+import { WhoToContact } from "@/components/patterns/who-to-contact";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,29 +27,9 @@ import {
   type FounderStartup,
 } from "@/founder/profile";
 import { describeEmails } from "@/ops/api";
-import { contactFor } from "@/site/config";
 import { MAX_FOUNDERS_PER_STARTUP } from "../../../supabase/functions/_shared/founders";
 import { useEnrollment } from "./assessment";
 import { EmailSettings } from "./email-settings";
-
-/** "Ask your program manager, or email us at x." The address comes only from SITE.contactEmail. */
-function WhoToContact() {
-  const email = contactFor("general");
-  return (
-    <>
-      Ask your program manager
-      {email ? (
-        <>
-          , or email us at{" "}
-          <a href={`mailto:${email}`} className="underline underline-offset-2 hover:text-ink">
-            {email}
-          </a>
-        </>
-      ) : null}
-      .
-    </>
-  );
-}
 
 function NextStepCard({ enrollment }: { enrollment: Enrollment | null }) {
   const step = nextStep(enrollment);

@@ -1,7 +1,7 @@
 import { CalendarClock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSession } from "@/auth/session";
-import { EmptyState } from "@/components/patterns/empty-state";
+import { NoProgram } from "@/components/patterns/no-program";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
@@ -28,7 +28,7 @@ export default function ManagerCheckpoints() {
       />
       <PageBody>
         {!key ? (
-          <EmptyState icon={CalendarClock} title="No program selected" body="You are not assigned to a program yet." />
+          <NoProgram icon={CalendarClock} />
         ) : (
           <LoadState loading={loading} error={error} onRetry={reload}>
             <SetupCard programId={key} onSaved={reload} />

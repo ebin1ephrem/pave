@@ -5,6 +5,7 @@ import { DIMENSIONS } from "../../../framework/schema";
 import { useSession } from "@/auth/session";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterChips } from "@/components/patterns/filter-chips";
+import { CheckpointOpenHint, NoProgram } from "@/components/patterns/no-program";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { SectionHeader } from "@/components/patterns/section-header";
 import { bandOf, StageBadge, type Band } from "@/components/patterns/stage-badge";
@@ -103,14 +104,14 @@ export default function Cohort() {
       <PageBody className="grid gap-6">
         {exportError ? <Notice tone="error">{exportError}</Notice> : null}
         {!key ? (
-          <EmptyState icon={Grid3x3} title="No program selected" body="Choose a program in the bar above, or ask to be assigned to one." />
+          <NoProgram icon={Grid3x3} />
         ) : (
           <LoadState loading={loading} error={error} onRetry={reload}>
             {view === "no-startups" ? (
               <EmptyState
                 icon={Grid3x3}
                 title="No startups in this program"
-                body="Add startups and invite their founders. The grid fills in as they submit."
+                body={canManage ? "Add startups and invite their founders. The grid fills in as they submit." : "The program's managers add startups. The grid fills in as founders submit."}
                 action={canManage ? <Button asChild size="sm"><Link to="/manager/startups">Add startups</Link></Button> : undefined}
               />
             ) : (
@@ -143,6 +144,7 @@ export default function Cohort() {
                     },
                   ]}
                 />
+                {canManage && submittedRows.length === 0 ? <CheckpointOpenHint /> : null}
 
                 <NoMatchesStatus show={view === "no-matches"} onClear={clearFilters} />
 

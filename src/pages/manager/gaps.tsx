@@ -5,6 +5,7 @@ import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
 import { useSession } from "@/auth/session";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterChips } from "@/components/patterns/filter-chips";
+import { NoProgram } from "@/components/patterns/no-program";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
@@ -80,7 +81,7 @@ export default function EvidenceGaps() {
       <PageBody className="grid gap-5">
         {exportError ? <Notice tone="error">{exportError}</Notice> : null}
         {!key ? (
-          <EmptyState icon={FileSearch} title="No program selected" body="Choose a program in the bar above." />
+          <NoProgram icon={FileSearch} />
         ) : (
           <LoadState loading={loading} error={error} onRetry={reload}>
             <div className="grid gap-3">

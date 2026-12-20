@@ -49,7 +49,7 @@ async function ipHashOf(req: Request): Promise<string> {
     return await hashIp(clientIp(req.headers), Deno.env.get("RATE_LIMIT_SALT") ?? "");
   } catch (e) {
     console.error(e instanceof Error ? e.message : e);
-    throw new Refused("This service is not configured. Contact Merstra.", 503);
+    throw new Refused("PAVE's server setup is incomplete.", 503);
   }
 }
 
@@ -72,7 +72,7 @@ function siteOf(): string {
     return siteFromEnv(Deno.env.get("SITE_URL"));
   } catch (e) {
     console.error(e instanceof Error ? e.message : e);
-    throw new Refused("The site address is not configured. Contact Merstra.", 500);
+    throw new Refused("PAVE's email setup is incomplete.", 500);
   }
 }
 

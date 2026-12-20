@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FRAMEWORK_VERSION } from "@/scoring/framework";
+import { emailUsSentence } from "@/site/config";
 import { canDeleteProfiles, deletedOne, profilesBlock, reportInsert, versionLabel } from "./retention";
 
 // docs/version-retention-spec.md section 3: profiles are never lost.
@@ -51,10 +52,10 @@ describe("a startup with stored profiles cannot be deleted", () => {
   it("says why and who can clear the way, before anything is removed", () => {
     expect(profilesBlock(0)).toBeNull();
     expect(profilesBlock(1)).toBe(
-      "This startup has 1 stored profile. A Merstra admin must delete it on the Profiles page before the startup can be deleted. Nothing was deleted.",
+      `This startup has 1 stored profile. A Merstra admin must delete it on the Profiles page before the startup can be deleted. Nothing was deleted. ${emailUsSentence()}`.trimEnd(),
     );
     expect(profilesBlock(3)).toBe(
-      "This startup has 3 stored profiles. A Merstra admin must delete them on the Profiles page before the startup can be deleted. Nothing was deleted.",
+      `This startup has 3 stored profiles. A Merstra admin must delete them on the Profiles page before the startup can be deleted. Nothing was deleted. ${emailUsSentence()}`.trimEnd(),
     );
   });
 });

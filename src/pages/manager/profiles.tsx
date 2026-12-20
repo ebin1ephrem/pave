@@ -6,6 +6,7 @@ import { BulkRun } from "@/components/reports/bulk-run";
 import { StoredReportLine } from "@/components/reports/stored-report-line";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterChips } from "@/components/patterns/filter-chips";
+import { NoProgram } from "@/components/patterns/no-program";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { Pager, SearchField } from "@/components/patterns/pager";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
@@ -143,7 +144,7 @@ export default function Profiles() {
       />
       <PageBody className="grid gap-6">
         {!key ? (
-          <EmptyState icon={FileText} title="No program selected" body="Choose a program in the bar above, or ask to be assigned to one." />
+          <NoProgram icon={FileText} />
         ) : (
           <LoadState loading={loading} error={error} onRetry={reload}>
             {startups.length === 0 ? (

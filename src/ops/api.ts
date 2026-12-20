@@ -2,6 +2,7 @@ import { functionHeaders } from "@/lib/function-region";
 import { SUPABASE_URL, supabase } from "@/lib/supabase";
 import type { CheckpointSetup, CheckpointStatus, CheckpointType, Window } from "@/founder/api";
 import { profilesBlock } from "@/reports/retention";
+import { emailUsSentence } from "@/site/config";
 
 function db() {
   if (!supabase) throw new Error("PAVE is not connected to its database.");
@@ -77,12 +78,12 @@ export function describeEmails(emails: EmailResult[]): string {
   const parts = [];
   if (sent) parts.push(`${sent} email${sent > 1 ? "s" : ""} sent`);
   const skippedRow = emails.find((e) => e.status === "skipped");
-  if (skippedRow) {
-    const why = /reserved/i.test(skippedRow.detail ?? "") ? "the address is a reserved test address" : "no email provider is set up";
-    parts.push(`${skipped} not sent because ${why}`);
-  }
+  const noProvider = !!skippedRow && !/reserved/i.test(skippedRow.detail ?? "");
+  if (skippedRow) parts.push(`${skipped} not sent because ${noProvider ? "no email provider is set up" : "the address is a reserved test address"}`);
   if (failed.length) parts.push(`${failed.length} failed (${failed[0]!.detail ?? "unknown reason"})`);
-  return parts.join("; ") + ".";
+  // Nobody hears about it by email, so say how they get in anyway and who can fix the email.
+  const next = noProvider ? ` They were not emailed. They can sign in at /sign-in with this address. ${emailUsSentence()}`.trimEnd() : "";
+  return parts.join("; ") + "." + next;
 }
 
 export interface Person {

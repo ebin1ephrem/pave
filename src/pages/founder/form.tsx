@@ -6,6 +6,7 @@ import { useSession } from "@/auth/session";
 import { CommentThread } from "@/components/collab/comment-thread";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { ProgressMeter } from "@/components/patterns/progress-meter";
+import { WhoToContact } from "@/components/patterns/who-to-contact";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -72,7 +73,9 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
   // Founders can only write while their manager has the checkpoint open. Managers are not bound by the window.
   const windowOpen = asManager || (checkpointType ? enrollment?.windows[checkpointType]?.is_open === true : false);
   const locked = submitted || !windowOpen;
-  const home = asManager ? "/manager/startups" : "/founder";
+  // A Merstra admin cannot open the Startups list, so their way back is the startup's own page.
+  const adminView = asManager && user?.role === "merstra_admin";
+  const home = adminView ? `/manager/startups/${enrollmentId}` : asManager ? "/manager/startups" : "/founder";
 
   useEffect(() => {
     if (!checkpointType || (asManager ? !enrollmentId : !programId)) return;
@@ -176,7 +179,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
     setFocusQuestion(null);
   }, [focusQuestion, step]);
 
-  const listPath = asManager ? "/manager/startups" : "/founder/assessment";
+  const listPath = adminView ? `/manager/startups/${enrollmentId}` : asManager ? "/manager/startups" : "/founder/assessment";
   if (!checkpointType || user?.preview) return <Navigate to={listPath} replace />;
 
   const title = `${cpLabel(checkpointType)} assessment`;
@@ -200,7 +203,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
     );
   }
   if (loadState === "missing" || !checkpoint || !enrollment) {
-    return shell(<EmptyState title="No assessment found" body={asManager ? "This startup is not in a program you manage." : "Your startup is not enrolled in this program. Ask your program manager to check your invitation."} />);
+    return shell(<EmptyState title="No assessment found" body={adminView ? "This startup could not be found. It may have been deleted." : asManager ? "This startup is not in a program you manage." : <>Your startup is not enrolled in this program. <WhoToContact ask="Ask your program manager to check your invitation" /></>} />);
   }
   if (blocked) {
     return shell(
@@ -418,7 +421,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
               Next: {DIMENSIONS[step + 1]!.name} <ArrowRight className="size-4" aria-hidden="true" />
             </Button>
           ) : locked ? (
-            <Button asChild><Link to={home}>{asManager ? "Back to startups" : submitted ? "View your profile" : "Back to overview"}</Link></Button>
+            <Button asChild><Link to={home}>{adminView ? "Back to startup" : asManager ? "Back to startups" : submitted ? "View your profile" : "Back to overview"}</Link></Button>
           ) : confirming ? (
             <span className="flex flex-wrap items-center gap-2">
               <span className="text-[13px] text-muted">Submit and lock?</span>

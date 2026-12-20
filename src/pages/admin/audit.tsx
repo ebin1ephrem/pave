@@ -163,7 +163,8 @@ export default function AdminAudit() {
         ) : loading && !data ? (
           <p className="text-[14px] text-muted" aria-busy="true">Loading…</p>
         ) : !data || data.rows.length === 0 ? (
-          <EmptyState icon={ScrollText} title="Nothing to show" body="No rows match these filters." />
+          // With no filters set, an empty list means nothing has happened yet, not a filter miss.
+          <EmptyState icon={ScrollText} title="Nothing to show" body={Object.values(applied).every((v) => !v.trim()) ? "Nothing has been recorded yet." : "No rows match these filters."} />
         ) : (
           <>
             <ol className={cn("divide-y divide-line rounded-[12px] border border-line bg-canvas", loading && "opacity-60")} aria-busy={loading}>

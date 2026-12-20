@@ -224,26 +224,11 @@ export const NAV: Record<Role, NavSection[]> = {
             body: "Anonymised results across tenants appear here once checkpoints have been submitted.",
           },
         },
-        {
-          label: "Audit",
-          href: "/admin/audit",
-          icon: ScrollText,
-          empty: { title: "Nothing recorded yet", body: "Changes, invitations, exports and admin access appear here as they happen." },
-        },
       ],
     },
     {
       title: "Governance",
       items: [
-        {
-          label: "Framework",
-          href: "/admin/framework",
-          icon: Grid3x3,
-          empty: {
-            title: "Framework viewer not built yet",
-            body: "The six dimensions and nine stages of the current framework version will be shown here.",
-          },
-        },
         {
           label: "Audit log",
           href: "/admin/audit",

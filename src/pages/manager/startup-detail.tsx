@@ -1,4 +1,4 @@
-import { ExternalLink, FileText, Link2, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, FileText, Link2, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
@@ -7,6 +7,7 @@ import { PlanEditor } from "@/components/collab/plan-editor";
 import { ReviewControls } from "@/components/collab/review-controls";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterChips } from "@/components/patterns/filter-chips";
+import { CheckpointOpenHint } from "@/components/patterns/no-program";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { StageBadge } from "@/components/patterns/stage-badge";
 import { StatStrip } from "@/components/patterns/stat-tile";
@@ -95,9 +96,12 @@ export default function StartupDetail() {
         }
       />
       <PageBody className="grid gap-6">
+        <Link to="/manager" className="inline-flex w-fit items-center gap-1.5 text-[13px] text-muted underline-offset-2 hover:text-ink hover:underline">
+          <ArrowLeft className="size-3.5" aria-hidden="true" /> Back to cohort
+        </Link>
         <LoadState loading={loading} error={error} onRetry={reload}>
           {!startup || !type ? (
-            <EmptyState title="Startup not found" body="It may have been deleted, or it is not in a program you can see." />
+            <EmptyState title="Startup not found" body="It may have been deleted, or it is not in a program you can see." action={<Button asChild size="sm" variant="secondary"><Link to="/manager">Back to cohort</Link></Button>} />
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-3">
@@ -120,7 +124,7 @@ export default function StartupDetail() {
                   <PlanEditor plan={data!.plans[result.checkpoint.id] ?? null} checkpoint={result.checkpoint} dims={result.dims} canManage={canManage} onChanged={reload} />
                 </>
               ) : (
-                <Unscored gaps={result?.gaps ?? []} status={result?.checkpoint.status ?? "not_started"} />
+                <Unscored gaps={result?.gaps ?? []} status={result?.checkpoint.status ?? "not_started"} canManage={canManage} />
               )}
             </>
           )}
@@ -141,12 +145,13 @@ export default function StartupDetail() {
   );
 }
 
-function Unscored({ gaps, status }: { gaps: Gap[]; status: string }) {
+function Unscored({ gaps, status, canManage }: { gaps: Gap[]; status: string; canManage: boolean }) {
   return (
     <div className="grid gap-4">
       <Notice tone="info">
         {status === "not_started" ? "Not started yet." : "In progress."} Scores appear once the checkpoint is submitted.
       </Notice>
+      {canManage ? <CheckpointOpenHint /> : null}
       {gaps.length ? (
         <Card className="p-5">
           <h2 className="text-[17px] font-medium tracking-[-0.02em]">Claims without proof so far</h2>

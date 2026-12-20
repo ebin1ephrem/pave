@@ -102,3 +102,9 @@ export const PROOF_ONLY_LINE = "Each stage is awarded only with proof.";
 
 export const contactFor = (kind: "general" | "partnerships") =>
   kind === "partnerships" ? (SITE.partnershipsEmail ?? SITE.contactEmail) : SITE.contactEmail;
+
+/** "Email us at x." for the end of a plain-text message, or "" when no address is configured. */
+export const emailUsSentence = (): string => {
+  const email = contactFor("general");
+  return email ? `Email us at ${email}.` : "";
+};

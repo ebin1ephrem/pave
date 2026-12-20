@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { Link } from "react-router-dom";
 import { useSession } from "@/auth/session";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { NoProgram } from "@/components/patterns/no-program";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -116,7 +117,7 @@ export default function ManagerStartups() {
       />
       <PageBody className="grid gap-6">
         {!key ? (
-          <EmptyState icon={Users} title="No program selected" body="You are not assigned to a program yet. Ask your administrator to assign you." />
+          <NoProgram icon={Users} />
         ) : (
           <>
             <AddOne programId={key} onAdded={reloadAll} />

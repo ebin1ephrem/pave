@@ -113,9 +113,9 @@ export { SHARED_MAILBOX_WARNING };
  */
 export function noAccessMessage(signedInAs: string, contactEmail: string | null): string {
   const ask = contactEmail
-    ? `Ask your program manager to invite you, or email us at ${contactEmail}.`
-    : "Ask your program manager to invite you.";
-  return `${signedInAs} is signed in but is not linked to a startup or a program yet. ${ask}`;
+    ? `Ask your program manager to add you again, or email us at ${contactEmail}.`
+    : "Ask your program manager to add you again.";
+  return `${signedInAs} is signed in but is no longer linked to a startup or a program. ${ask}`;
 }
 
 // Data -----------------------------------------------------------------------

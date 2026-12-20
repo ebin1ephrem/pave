@@ -69,9 +69,15 @@ export function AdminAccessGate({ children }: { children: ReactNode }) {
         {state === "loading" ? (
           <p className="text-[14px] text-muted" aria-busy="true">Loading…</p>
         ) : state === "missing" ? (
-          <Notice tone="info">This startup no longer exists.</Notice>
+          <div className="grid justify-items-start gap-3">
+            <Notice tone="info">This startup no longer exists.</Notice>
+            <Button asChild size="sm" variant="secondary"><Link to="/manager">Back to cohort</Link></Button>
+          </div>
         ) : state === "error" ? (
-          <Notice tone="error">The startup could not be loaded. Reload the page.</Notice>
+          <div className="grid justify-items-start gap-3">
+            <Notice tone="error">The startup could not be loaded. Reload the page.</Notice>
+            <Button asChild size="sm" variant="secondary"><Link to="/manager">Back to cohort</Link></Button>
+          </div>
         ) : (
           <form onSubmit={onSubmit} noValidate className="max-w-[560px] rounded-[12px] border border-line bg-canvas p-6">
             <p className="flex items-center gap-2 text-[15px] font-medium">
