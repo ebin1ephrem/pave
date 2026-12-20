@@ -47,7 +47,7 @@ export function changedColumns(row: AuditRow): string[] {
   return Array.isArray(c) ? c.filter((x): x is string => typeof x === "string") : [];
 }
 
-const PERSON_TABLES = new Set(["tenant_members", "program_managers", "startup_members", "platform_admins", "consents"]);
+const PERSON_TABLES = new Set(["tenant_members", "program_managers", "startup_members", "platform_admins", "consents", "consent_events"]);
 
 /** The person a row is about: the member, admin, consent-giver or invited user. */
 export function subjectPerson(row: AuditRow): string | null {
@@ -107,6 +107,7 @@ const TABLE_NOUN: Record<string, string> = {
   plan_actions: "a plan action",
   reports: "a stored report",
   consents: "a consent record",
+  consent_events: "a consent choice",
   platform_admins: "Merstra admin access",
 };
 
@@ -197,6 +198,10 @@ export function describeAudit(row: AuditRow, names: Names): string {
     case "consents":
       if (row.action === "DELETE") return end(`The consent record of ${person} was removed`);
       return end(`${person} ${row.action === "INSERT" ? "gave" : "updated"} their consent`);
+    case "consent_events":
+      // The audit row keeps ids only; which purpose, and yes or no, is in the consent history itself.
+      if (row.action === "DELETE") return end(`The consent history of ${person} was removed`);
+      return end(`${person} recorded a consent choice`);
     case "checkpoint_windows":
       if (row.action === "UPDATE" && columns.includes("is_open")) return end(`${actor} opened or closed a checkpoint for ${program ?? "a program"}${inT}`);
       return end(`${actor} ${verb} a checkpoint window for ${program ?? "a program"}${inT}${what}`);

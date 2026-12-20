@@ -67,6 +67,11 @@ describe("describeAudit", () => {
   it("describes consent by the person it belongs to", () => {
     expect(describeAudit(row({ actor: PERSON, table_name: "consents", tenant_id: null, row_id: PERSON }), names)).toBe("Priya gave their consent.");
   });
+  it("describes a consent history row by its person, without saying which choice (the audit row keeps ids only)", () => {
+    const event = row({ actor: PERSON, table_name: "consent_events", tenant_id: null, row_id: U(90), new_row: { ids: { id: U(90), user_id: PERSON } } });
+    expect(describeAudit(event, names)).toBe("Priya recorded a consent choice.");
+    expect(describeAudit({ ...event, action: "DELETE" }, names)).toBe("The consent history of Priya was removed.");
+  });
   it("falls back to plain words for deleted things and server actions", () => {
     expect(describeAudit(row({ actor: null, action: "DELETE", row_id: U(77), tenant_id: U(78) }), emptyNames())).toBe(
       "PAVE deleted a deleted program in a deleted organisation.",
