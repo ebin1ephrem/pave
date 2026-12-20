@@ -20,6 +20,15 @@ export default function Legal({ kind }: { kind: "privacy" | "terms" }) {
           <p className="mt-4 text-[15px] leading-relaxed text-muted">
             If you have a question about how PAVE handles data in the meantime, contact the Merstra team.
           </p>
+          {kind === "privacy" ? (
+            <p className="mt-4 text-[15px] leading-relaxed text-muted">
+              To see, correct, download or delete your data, or to withdraw your consent, send a{" "}
+              <Link to="/privacy-request" className="underline underline-offset-2 hover:text-ink">
+                privacy request
+              </Link>
+              .
+            </p>
+          ) : null}
           <Button asChild variant="secondary" className="mt-8">
             <Link to="/demo">Contact us</Link>
           </Button>

@@ -51,12 +51,16 @@ describe("Turnstile script placement", () => {
     expect(hits(/challenges\.cloudflare\.com/)).toEqual(["src/site/turnstile.ts"]);
   });
 
-  it("is rendered only by pages with a form: the demo page and the footer's question form", () => {
-    expect(hits(/<TurnstileWidget\b/)).toEqual(["src/site/components/footer-question.tsx", "src/site/pages/demo.tsx"]);
+  it("is rendered only by pages with a form: the demo page, the footer's question form and the privacy request form", () => {
+    expect(hits(/<TurnstileWidget\b/)).toEqual([
+      "src/site/components/footer-question.tsx",
+      "src/site/pages/demo.tsx",
+      "src/site/pages/privacy-request.tsx",
+    ]);
   });
 
-  it("is rendered only with the actions \"demo\" and \"footer\"", () => {
+  it("is rendered only with the actions \"demo\", \"footer\" and \"privacy_request\"", () => {
     const actions = files.flatMap((f) => [...f.text.matchAll(/<TurnstileWidget\b[^>]*?\baction=(?:"([^"]*)"|\{([^}]*)\})/g)].map((m) => m[1] ?? `{${m[2]}}`));
-    expect(actions.sort()).toEqual(["demo", "footer"]);
+    expect(actions.sort()).toEqual(["demo", "footer", "privacy_request"]);
   });
 });

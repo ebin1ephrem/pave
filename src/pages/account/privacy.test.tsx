@@ -89,8 +89,8 @@ describe("the Privacy page", () => {
       expect(html).not.toContain('role="alert"');
       expect(html).not.toContain(SAVE_ERROR);
       expect(html).toContain(NOT_A_FOUNDER);
-      // The same contact line as "Your data": an address or "ask your program manager".
-      const tail = /href="mailto:[^"]+"/.test(html) ? "email" : "ask your program manager.";
+      // The same contact line as "Your data": an address, or the privacy request form.
+      const tail = /href="mailto:[^"]+"/.test(html) ? "email" : "use the ";
       expect(html).toContain(`${NOT_A_FOUNDER} ${tail}`);
     }
   });
@@ -130,7 +130,9 @@ describe("the Privacy page", () => {
     expect(html).toContain("To download or delete your data,");
     const mailto = /href="mailto:([^"]+)"/.exec(html)?.[1];
     if (mailto) expect(mailto.split("@")[0]).toMatch(/^(privacy|dpo|data|legal|hello|info|contact|support|help|team|office|enquiries|inquiries|admin|pave|merstra)$/);
-    else expect(html).toContain("ask your program manager");
+    else expect(html).toMatch(/To download or delete your data, use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>\./);
+    expect(html.match(/href="\/privacy-request"/g)?.length).toBeGreaterThanOrEqual(1);
+    expect(html).not.toContain("ask your program manager");
     expect(html).toContain('href="/privacy"');
     expect(html).toContain(">Privacy Policy<");
   });

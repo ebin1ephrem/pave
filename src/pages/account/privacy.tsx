@@ -119,21 +119,26 @@ export function PrivacyView({
 }
 
 /**
- * "email <privacy contact>." or, with no shareable address, "ask your program manager.". Used by
- * "Your data" and by the line non-founders see instead of the switches.
+ * "email <privacy contact>, or use the privacy request form." or, with no shareable address, "use the
+ * privacy request form.". Used by "Your data" and by the line non-founders see instead of the switches.
  */
 function ContactLine() {
   const contact = privacyContact();
+  const form = (
+    <Link to="/privacy-request" className="underline underline-offset-2 hover:text-ink">
+      privacy request form
+    </Link>
+  );
   return contact ? (
     <>
       email{" "}
       <a href={`mailto:${contact}`} className="underline underline-offset-2 hover:text-ink">
         {contact}
       </a>
-      .
+      , or use the {form}.
     </>
   ) : (
-    <>ask your program manager.</>
+    <>use the {form}.</>
   );
 }
 

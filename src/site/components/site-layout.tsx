@@ -17,7 +17,7 @@ const NAV = [
   { to: "/about", label: "About" },
 ];
 
-const FOOTER: { title: string; links: { to: string; label: string }[] }[] = [
+export const FOOTER: { title: string; links: { to: string; label: string }[] }[] = [
   {
     title: "Product",
     links: [
@@ -53,6 +53,7 @@ const FOOTER: { title: string; links: { to: string; label: string }[] }[] = [
       { to: "/demo", label: "Contact" },
       { to: "/faq", label: "FAQ" },
       { to: "/privacy", label: "Privacy" },
+      { to: "/privacy-request", label: "Privacy request" },
       { to: "/terms", label: "Terms" },
       { to: "/sign-in", label: "Sign in" },
     ],

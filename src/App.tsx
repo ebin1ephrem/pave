@@ -32,6 +32,7 @@ import Faq from "@/site/pages/faq";
 import Framework from "@/site/pages/framework";
 import Home from "@/site/pages/home";
 import Legal from "@/site/pages/legal";
+import PrivacyRequestPage from "@/site/pages/privacy-request";
 import Pricing from "@/site/pages/pricing";
 import Product from "@/site/pages/product";
 import Unsubscribe from "@/site/pages/unsubscribe";
@@ -57,6 +58,7 @@ export default function App() {
             <Route path="/contact" element={<Demo />} />
             <Route path="/faq" element={<Faq />} />
             <Route path="/privacy" element={<Legal kind="privacy" />} />
+            <Route path="/privacy-request" element={<PrivacyRequestPage />} />
             <Route path="/terms" element={<Legal kind="terms" />} />
             <Route path="/unsubscribe" element={<Unsubscribe />} />
           </Route>

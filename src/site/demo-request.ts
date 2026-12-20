@@ -47,7 +47,7 @@ export interface SubmitExtras {
   turnstileToken: string;
 }
 
-export type SubmitResult = { ok: true } | { ok: false; errors?: DemoErrors };
+export type SubmitResult<E = DemoErrors> = { ok: true } | { ok: false; errors?: E };
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -55,18 +55,18 @@ type Fetch = (input: string, init: RequestInit) => Promise<Response>;
  * The lead function's request kinds that the site sends. Each form renders Turnstile with its kind
  * as the action, and the server refuses a token whose action does not match the kind.
  */
-export type SiteLeadKind = "demo" | "footer" | "sample";
+export type SiteLeadKind = "demo" | "footer" | "sample" | "privacy_request";
 
 /**
  * Posts one form to the lead function. ok is true on a 2xx answer. A 400 carries the server's
  * field errors so the form can show them; anything else is a plain failure.
  */
-export async function submitLead(
+export async function submitLead<E = DemoErrors>(
   kind: SiteLeadKind,
-  fields: Partial<DemoRequest>,
+  fields: Partial<DemoRequest> | Record<string, string>,
   extras: SubmitExtras,
   fetchFn: Fetch = fetch,
-): Promise<SubmitResult> {
+): Promise<SubmitResult<E>> {
   try {
     const res = await fetchFn(leadEndpoint(), {
       method: "POST",
@@ -82,8 +82,8 @@ export async function submitLead(
     });
     if (res.ok) return { ok: true };
     if (res.status === 400) {
-      const data = (await res.json().catch(() => ({}))) as { errors?: DemoErrors };
-      return data.errors && Object.keys(data.errors).length ? { ok: false, errors: data.errors } : { ok: false };
+      const data = (await res.json().catch(() => ({}))) as { errors?: E };
+      return data.errors && Object.keys(data.errors as object).length ? { ok: false, errors: data.errors } : { ok: false };
     }
     return { ok: false };
   } catch {

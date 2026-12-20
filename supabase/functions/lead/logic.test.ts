@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { saltedHash } from "../_shared/ratelimit";
 import { turnstileVerifier } from "../_shared/turnstile";
+import { PRIVACY_REQUEST_NOTICE_VERSION } from "../_shared/privacy-request";
 import {
+  addsToCrm,
+  capExempt,
+  duplicateKey,
   CONSENT_VERSION,
   DEFAULT_DAILY_EMAIL_CAP,
   dailyEmailCap,
@@ -17,6 +21,7 @@ import {
   processLead,
   REFUSED,
   reserveEmails,
+  staffAddress,
   staffNotification,
   validateLead,
   visitorConfirmation,
@@ -81,9 +86,11 @@ function memory(clock: { now: Date }, opts: { secret?: string | null; cap?: numb
     },
     hit,
     hashEmail: (email) => saltedHash(email, "test-salt"),
-    hasRecent: async (email: string, kind: LeadKind, since: Date) => {
+    hasRecent: async (email: string, kind: LeadKind, since: Date, requestType?: string) => {
       calls.push("duplicate check");
-      return rows.some((r) => r.work_email === email && r.kind === kind && new Date(r.consent_at) >= since);
+      return rows.some(
+        (r) => r.work_email === email && r.kind === kind && new Date(r.consent_at) >= since && (requestType === undefined || r.request_type === requestType),
+      );
     },
     insert: async (row) => {
       calls.push("insert");
@@ -448,7 +455,7 @@ describe("daily email cap", () => {
 describe("emails", () => {
   const row: LeadRow = {
     kind: "demo", full_name: "Sample Person", work_email: "person@example.org", organisation: "Sample incubator",
-    role: "Program manager", org_type: "Incubator", country: "India", volume: null, message: "Hello",
+    role: "Program manager", org_type: "Incubator", country: "India", volume: null, message: "Hello", request_type: null,
     language: "en", utm: { utm_source: "newsletter" }, consent_version: CONSENT_VERSION, consent_at: "2026-12-13T10:00:00.000Z", ip_hash: "h",
     status: "new",
   };
@@ -468,5 +475,176 @@ describe("emails", () => {
     expect(visitorConfirmation({ ...row, kind: "sample" })?.subject).toBe("We have your PAVE sample request");
     expect(visitorConfirmation({ ...row, kind: "footer" })).toBeNull();
     expect(visitorConfirmation({ ...row, kind: "contact" })).toBeNull();
+  });
+});
+
+describe("privacy requests", () => {
+  const privacy = {
+    kind: "privacy_request",
+    fullName: "Sample Person",
+    workEmail: "Person@Example.org",
+    requestType: "delete",
+    details: "Please delete everything you hold about me.",
+    website: "",
+    language: "en-GB",
+    utm: { utm_source: "newsletter" },
+    turnstileToken: tokenFor("privacy_request"),
+  };
+
+  it("stores the request type, the details and the notice version, with no consent box and no campaign tags", async () => {
+    const c = at("2026-12-21T10:00:00Z");
+    const m = memory(c);
+    const r = await run(privacy, m, c);
+    expect(r).toMatchObject({ status: 200, body: GENERIC_SUCCESS, outcome: "stored" });
+    expect(m.rows[0]).toMatchObject({
+      kind: "privacy_request",
+      request_type: "delete",
+      full_name: "Sample Person",
+      work_email: "person@example.org",
+      message: "Please delete everything you hold about me.",
+      consent_version: PRIVACY_REQUEST_NOTICE_VERSION,
+      consent_at: "2026-12-21T10:00:00.000Z",
+      utm: {},
+      status: "new",
+    });
+  });
+
+  it("accepts every request type, with or without a name or details", () => {
+    for (const requestType of ["access", "correct", "download", "delete", "withdraw_consent"]) {
+      expect(validateLead(parseLead({ ...privacy, requestType, fullName: "", details: "" }))).toEqual({});
+    }
+  });
+
+  it("needs a known request type and a valid email, and limits details to 5,000 characters", () => {
+    expect(validateLead(parseLead({ ...privacy, requestType: "" })).requestType).toBeTruthy();
+    expect(validateLead(parseLead({ ...privacy, requestType: "sell_my_data" })).requestType).toBeTruthy();
+    expect(validateLead(parseLead({ ...privacy, workEmail: "nope" })).workEmail).toBeTruthy();
+    expect(validateLead(parseLead({ ...privacy, details: "x".repeat(5000) })).details).toBeUndefined();
+    expect(validateLead(parseLead({ ...privacy, details: "x".repeat(5001) })).details).toBe("Please shorten this.");
+    expect(validateLead(parseLead({ ...privacy, fullName: "x".repeat(201) })).fullName).toBe("Please shorten this.");
+  });
+
+  it("returns field errors with 400 and stores nothing", async () => {
+    const c = at("2026-12-21T10:00:00Z");
+    const m = memory(c);
+    const r = await run({ ...privacy, requestType: "other" }, m, c);
+    expect(r.status).toBe(400);
+    expect(r.body).toHaveProperty("errors.requestType");
+    expect(m.rows).toHaveLength(0);
+  });
+
+  it("never takes a request type from another kind of form", () => {
+    const row = parseLead({ ...privacy, kind: "contact", message: "Hi", consent: true });
+    expect(row.requestType).toBe("");
+  });
+
+  it("refuses a token from another form: the action must be privacy_request", async () => {
+    const c = at("2026-12-21T10:00:00Z");
+    const m = memory(c);
+    const r = await run({ ...privacy, turnstileToken: tokenFor("footer") }, m, c);
+    expect(r).toMatchObject({ status: 403, body: REFUSED, outcome: "unverified", refusal: "wrong_action" });
+    expect(m.rows).toHaveLength(0);
+  });
+
+  it("keeps the rate limits and the 24-hour duplicate rule", async () => {
+    const c = at("2026-12-21T10:00:00Z");
+    const m = memory(c);
+    expect((await run(privacy, m, c, "ip-1")).outcome).toBe("stored");
+    expect((await run(privacy, m, c, "ip-2")).outcome).toBe("duplicate");
+    expect(m.hitLog.filter((b) => b.startsWith(`${LEAD_PER_IP.name}:`))).toHaveLength(2);
+    expect(m.hitLog.filter((b) => b.startsWith(`${LEAD_PER_EMAIL.name}:`))).toHaveLength(2);
+    c.now = new Date("2026-12-22T10:00:01Z");
+    expect((await run(privacy, m, c, "ip-3")).outcome).toBe("stored");
+    // Five an hour from one IP, as for every form.
+    const m2 = memory(c);
+    const outcomes = [];
+    for (let i = 0; i < 6; i++) outcomes.push((await run({ ...privacy, workEmail: `p${i}@example.org` }, m2, c, "ip-same")).outcome);
+    expect(outcomes.at(-1)).toBe("ip_limited");
+  });
+
+  it("treats the same email and the same request type within 24 hours as a duplicate", async () => {
+    const c = at("2026-12-21T10:00:00Z");
+    const m = memory(c);
+    expect((await run({ ...privacy, requestType: "download" }, m, c, "ip-1")).outcome).toBe("stored");
+    c.now = new Date("2026-12-21T20:00:00Z");
+    const again = await run({ ...privacy, requestType: "download", details: "Second try" }, m, c, "ip-2");
+    expect(again).toMatchObject({ status: 200, body: GENERIC_SUCCESS, outcome: "duplicate" });
+    expect(again.stored).toBeUndefined();
+    expect(m.rows).toHaveLength(1);
+  });
+
+  it("stores and notifies a different request type from the same email within 24 hours", async () => {
+    const c = at("2026-12-21T10:00:00Z");
+    const m = memory(c);
+    const first = await run({ ...privacy, requestType: "download" }, m, c, "ip-1");
+    const second = await run({ ...privacy, requestType: "delete" }, m, c, "ip-2");
+    expect([first.outcome, second.outcome]).toEqual(["stored", "stored"]);
+    // Stored means the caller sends the staff notification (sendEmails true, never capped).
+    expect([first.stored?.sendEmails, second.stored?.sendEmails]).toEqual([true, true]);
+    expect(m.rows.map((r) => r.request_type)).toEqual(["download", "delete"]);
+    expect(staffNotification(m.rows[1]).subject).toBe("Privacy request (delete): Sample Person");
+  });
+
+  it("keeps the shared limit of 3 a day per email, whatever the request types", async () => {
+    const c = at("2026-12-21T10:00:00Z");
+    const m = memory(c);
+    const outcomes = [];
+    for (const [i, requestType] of ["access", "download", "delete", "correct"].entries()) {
+      outcomes.push((await run({ ...privacy, requestType }, m, c, `ip-${i}`)).outcome);
+    }
+    expect(outcomes).toEqual(["stored", "stored", "stored", "email_limited"]);
+    expect(m.rows).toHaveLength(3);
+  });
+
+  it("leaves the duplicate rule for other kinds on email and kind only", async () => {
+    expect(duplicateKey({ kind: "privacy_request", request_type: "delete" })).toBe("delete");
+    for (const kind of ["demo", "sample", "footer", "contact"] as LeadKind[]) expect(duplicateKey({ kind, request_type: null })).toBeUndefined();
+    const c = at("2026-12-21T10:00:00Z");
+    const m = memory(c);
+    expect((await run({ ...demo, workEmail: "same@example.org" }, m, c, "ip-1")).outcome).toBe("stored");
+    expect((await run({ ...demo, workEmail: "same@example.org", message: "Different text" }, m, c, "ip-2")).outcome).toBe("duplicate");
+    // A privacy request from the same address is a different kind, so it is still stored.
+    expect((await run({ ...privacy, workEmail: "same@example.org" }, m, c, "ip-3")).outcome).toBe("stored");
+  });
+
+  it("is never held back by the daily email cap, and does not use it up", async () => {
+    const c = at("2026-12-21T10:00:00Z");
+    const m = memory(c, { cap: 0 });
+    const r = await run(privacy, m, c);
+    expect(r.stored?.sendEmails).toBe(true);
+    expect(m.rows[0].status).toBe("new");
+    expect(m.hitLog.some((b) => b === LEAD_EMAILS_PER_DAY.name)).toBe(false);
+    expect(capExempt("privacy_request")).toBe(true);
+    for (const k of ["demo", "sample", "footer", "contact"] as LeadKind[]) expect(capExempt(k)).toBe(false);
+  });
+
+  it("is never added to the CRM and sends the requester no email", () => {
+    expect(addsToCrm("privacy_request")).toBe(false);
+    for (const k of ["demo", "sample", "footer", "contact"] as LeadKind[]) expect(addsToCrm(k)).toBe(true);
+    expect(visitorConfirmation({ kind: "privacy_request" } as LeadRow)).toBeNull();
+  });
+
+  it("notifies PRIVACY_NOTIFY_TO, falling back to NOTIFY_TO; other kinds still go to NOTIFY_TO", () => {
+    expect(staffAddress("privacy_request", "staff@example.org", "privacy@example.org")).toBe("privacy@example.org");
+    expect(staffAddress("privacy_request", "staff@example.org", null)).toBe("staff@example.org");
+    expect(staffAddress("privacy_request", "staff@example.org", "  ")).toBe("staff@example.org");
+    expect(staffAddress("privacy_request", null, null)).toBeNull();
+    expect(staffAddress("demo", "staff@example.org", "privacy@example.org")).toBe("staff@example.org");
+  });
+
+  it("names the request type and the requester in the subject, and gives staff the details", async () => {
+    const c = at("2026-12-21T10:00:00Z");
+    const m = memory(c);
+    await run(privacy, m, c);
+    const row = m.rows[0];
+    const n = staffNotification(row);
+    expect(n.subject).toBe("Privacy request (delete): Sample Person");
+    expect(staffNotification({ ...row, full_name: null }).subject).toBe("Privacy request (delete): person@example.org");
+    expect(staffNotification({ ...row, request_type: "withdraw_consent" }).subject).toBe("Privacy request (withdraw consent): Sample Person");
+    expect(n.text).toContain("Request: Delete my data");
+    expect(n.text).toContain("Email: person@example.org");
+    expect(n.text).toContain("Please delete everything you hold about me.");
+    expect(n.text).toContain(PRIVACY_REQUEST_NOTICE_VERSION);
+    expect(n.text).not.toContain(row.ip_hash);
   });
 });

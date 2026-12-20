@@ -15,6 +15,7 @@ declare
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; ok2 boolean; s text;
   sr uuid; er uuid; rf_out uuid; sq uuid; who uuid; sm2 uuid; em2 uuid; cm2 uuid;
   cu1 uuid := gen_random_uuid(); cu2 uuid := gen_random_uuid(); n3 int; ghost uuid := gen_random_uuid();
+  lead_pr uuid; lead_demo uuid;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
                       {"line":3,"name":"Imported B","founded_year":null}]';
 begin
@@ -1185,6 +1186,72 @@ begin
     perform set_config('role', 'none', true);
     names := names || 'consent: visitors cannot record or read consent'::text;
     oks := oks || (ok and ok2); notes := notes || ('record refused: ' || ok || ', read refused: ' || ok2);
+
+    -- Privacy requests (leads.kind = privacy_request) --------------------------
+    -- Written here with the privileged role, as the lead function does with the service role.
+    insert into public.leads (kind, full_name, work_email, message, request_type, consent_version, consent_at)
+    values ('privacy_request', 'RLS test', 'rls-test-privacy@example.org', 'Please delete my data.', 'delete', 'test', now())
+    returning id into lead_pr;
+    insert into public.leads (kind, work_email, consent_version, consent_at)
+    values ('demo', 'rls-test-demo@example.org', 'test', now()) returning id into lead_demo;
+    select count(*) into n from public.leads where id in (lead_pr, lead_demo) and handled_at is null;
+    names := names || 'privacy request: stored with its type; other kinds still need none; handled_at starts empty'::text;
+    oks := oks || (lead_pr is not null and lead_demo is not null and n = 2); notes := notes || ('open rows: ' || n);
+
+    ok := false; s := null; begin
+      insert into public.leads (kind, work_email, consent_version, consent_at)
+      values ('privacy_request', 'rls-test-privacy@example.org', 'test', now());
+    exception when check_violation then ok := true; s := sqlerrm; end;
+    ok2 := false; begin
+      insert into public.leads (kind, work_email, request_type, consent_version, consent_at)
+      values ('contact', 'rls-test-demo@example.org', 'access', 'test', now());
+    exception when check_violation then ok2 := true; end;
+    names := names || 'privacy request: the type is required for privacy requests and refused on any other kind'::text;
+    oks := oks || (ok and ok2); notes := notes || ('missing type refused: ' || ok || ', type on contact refused: ' || ok2);
+
+    ok := false; begin
+      insert into public.leads (kind, work_email, request_type, consent_version, consent_at)
+      values ('privacy_request', 'rls-test-privacy@example.org', 'sell', 'test', now());
+    exception when check_violation then ok := true; end;
+    ok2 := false; begin
+      insert into public.leads (kind, work_email, consent_version, consent_at)
+      values ('newsletter', 'rls-test-privacy@example.org', 'test', now());
+    exception when check_violation then ok2 := true; end;
+    names := names || 'privacy request: unknown request types and unknown kinds are refused'::text;
+    oks := oks || (ok and ok2); notes := notes || ('unknown type refused: ' || ok || ', unknown kind refused: ' || ok2);
+
+    -- Visitors can neither read nor write leads.
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    perform set_config('role', 'anon', true);
+    ok := false; begin
+      perform 1 from public.leads limit 1;
+    exception when insufficient_privilege then ok := true; end;
+    ok2 := false; begin
+      insert into public.leads (kind, work_email, request_type, consent_version, consent_at)
+      values ('privacy_request', 'rls-test-anon@example.org', 'access', 'test', now());
+    exception when insufficient_privilege then ok2 := true; end;
+    perform set_config('role', 'none', true);
+    names := names || 'privacy request: visitors cannot read or write leads'::text;
+    oks := oks || (ok and ok2); notes := notes || ('read refused: ' || ok || ', insert refused: ' || ok2);
+
+    -- Signed in: only a Merstra admin sees the request; nobody signed in can write or mark it handled.
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
+    select count(*) into n from public.leads where id = lead_pr;
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    select n + count(*) into n from public.leads where id = lead_pr;
+    perform set_config('request.jwt.claims', json_build_object('sub', ta1, 'role', 'authenticated')::text, true);
+    select n + count(*) into n from public.leads where id = lead_pr;
+    perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true);
+    select count(*) into n2 from public.leads where id = lead_pr;
+    ok := false; begin
+      update public.leads set handled_at = now() where id = lead_pr;
+    exception when insufficient_privilege then ok := true; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n3 from public.leads where id = lead_pr and handled_at is null;
+    names := names || 'privacy request: only a Merstra admin can read it, and nobody signed in can change it'::text;
+    oks := oks || (n = 0 and n2 = 1 and ok and n3 = 1);
+    notes := notes || ('seen by founder, manager, customer admin: ' || n || ', by admin: ' || n2 || ', admin update refused: ' || ok || ', still open: ' || n3);
 
     raise exception 'ROLLBACK_FIXTURES';
   exception when others then

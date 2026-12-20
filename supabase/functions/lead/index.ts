@@ -1,11 +1,14 @@
-// Public enquiries from the website (demo, sample, footer, contact). No sign-in: deploy with
+// Public enquiries from the website (demo, sample, footer, contact, privacy_request). No sign-in: deploy with
 // --no-verify-jwt. The pipeline itself is in logic.ts; this file connects it to the database,
 // the rate limiter, email and the CRM.
 //
 // Settings (function secrets): ALLOWED_ORIGINS, RATE_LIMIT_SALT, TURNSTILE_SECRET_KEY,
-// LEAD_DAILY_EMAIL_CAP (optional, default 100), NOTIFY_TO (staff address), EMAIL_FROM (sender),
+// LEAD_DAILY_EMAIL_CAP (optional, default 100), NOTIFY_TO (staff address), PRIVACY_NOTIFY_TO
+// (optional: where privacy requests go; falls back to NOTIFY_TO), EMAIL_FROM (sender),
 // BREVO_API_KEY or RESEND_API_KEY. NOTIFY_TO and EMAIL_FROM are separate settings; neither falls
 // back to the other. Without TURNSTILE_SECRET_KEY every request is refused (fail closed).
+// Privacy requests are never added to the CRM, never send the requester an email, and are not held
+// back by the daily email cap.
 // Logs never contain secrets, Turnstile tokens or full visitor addresses.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { corsHeaders, isAllowedOrigin, parseOrigins } from "../_shared/cors.ts";
@@ -15,6 +18,7 @@ import { maskEmail, redactEmails } from "../_shared/redact.ts";
 import { upsertContact } from "./crm.ts";
 import { turnstileVerifier } from "../_shared/turnstile.ts";
 import {
+  addsToCrm,
   dailyEmailCap,
   emailsFor,
   type LeadRow,
@@ -22,6 +26,7 @@ import {
   REFUSED,
   REFUSED_STATUS,
   reserveEmails,
+  staffAddress,
   staffNotification,
   visitorConfirmation,
 } from "./logic.ts";
@@ -32,6 +37,7 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
 const ALLOWED_ORIGINS = parseOrigins(Deno.env.get("ALLOWED_ORIGINS"));
 const SALT = Deno.env.get("RATE_LIMIT_SALT") ?? "";
 const NOTIFY_TO = Deno.env.get("NOTIFY_TO")?.trim() || null;
+const PRIVACY_NOTIFY_TO = Deno.env.get("PRIVACY_NOTIFY_TO")?.trim() || null;
 const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY")?.trim() || null;
 const MAIL: MailSettings = {
   BREVO_API_KEY: BREVO_API_KEY ?? undefined,
@@ -54,17 +60,22 @@ const log = (msg: string) => console.log(redactEmails(msg));
 async function followUp(id: string, row: LeadRow, sendEmails: boolean) {
   const who = maskEmail(row.work_email);
   const tasks: Promise<void>[] = [];
+  const staff = staffAddress(row.kind, NOTIFY_TO, PRIVACY_NOTIFY_TO);
 
   if (!sendEmails) {
     log(`lead ${id}: daily email cap (${DAILY_EMAIL_CAP}) reached; stored as queued_no_email, no email sent`);
-  } else if (NOTIFY_TO) {
+  } else if (staff) {
     tasks.push(
-      sendMail({ to: NOTIFY_TO, replyTo: row.work_email, ...staffNotification(row) }, MAIL).then((r) =>
+      sendMail({ to: staff, replyTo: row.work_email, ...staffNotification(row) }, MAIL).then((r) =>
         log(`lead ${id}: staff notification ${r.status} (${r.detail})`),
       ),
     );
   } else {
-    log(`lead ${id}: NOTIFY_TO is not set, so no staff notification was sent`);
+    log(
+      row.kind === "privacy_request"
+        ? `lead ${id}: configuration error: neither PRIVACY_NOTIFY_TO nor NOTIFY_TO is set, so this privacy request was stored but nobody was told`
+        : `lead ${id}: NOTIFY_TO is not set, so no staff notification was sent`,
+    );
   }
 
   const confirmation = sendEmails ? visitorConfirmation(row) : null;
@@ -74,7 +85,7 @@ async function followUp(id: string, row: LeadRow, sendEmails: boolean) {
     );
   }
 
-  if (BREVO_API_KEY) {
+  if (BREVO_API_KEY && addsToCrm(row.kind)) {
     tasks.push(
       upsertContact(row.work_email, row.full_name, BREVO_API_KEY).then(async (c) => {
         log(`lead ${id}: CRM ${c.detail}`);
@@ -118,14 +129,16 @@ Deno.serve(async (req) => {
       verify: (token) => verifyToken(token, ip),
       hit,
       hashEmail: (email) => saltedHash(email, SALT),
-      hasRecent: async (email, kind, since) => {
-        const { data, error } = await admin
+      hasRecent: async (email, kind, since, requestType) => {
+        let query = admin
           .from("leads")
           .select("id")
           .eq("work_email", email)
           .eq("kind", kind)
-          .gte("created_at", since.toISOString())
-          .limit(1);
+          .gte("created_at", since.toISOString());
+        // Privacy requests: only the same request type counts as a duplicate.
+        if (requestType) query = query.eq("request_type", requestType);
+        const { data, error } = await query.limit(1);
         if (error) throw new Error(`duplicate check failed: ${error.message}`);
         return (data ?? []).length > 0;
       },

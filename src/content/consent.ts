@@ -87,3 +87,15 @@ export const CONSENT = {
   // [LEGAL]
   decline: "Not now, sign out",
 };
+
+/**
+ * The notice line on the public privacy request form (/privacy-request). It points to the Privacy
+ * Policy and makes no promise of its own. Change it -> bump PRIVACY_REQUEST_NOTICE_VERSION in
+ * supabase/functions/_shared/privacy-request.ts (stored with each request).
+ */
+export const PRIVACY_REQUEST = {
+  // [LEGAL]
+  noticeBefore: "How Merstra handles what you send on this form is set out in our",
+  // [LEGAL]
+  noticeLink: "Privacy Policy",
+};

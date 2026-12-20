@@ -3,10 +3,19 @@
 
 import { type DemoErrors, type DemoRequest, HONEYPOT_FIELD, MAX_LENGTH, validateDemoRequest } from "../_shared/demo-validation.ts";
 import { checkEmail } from "../_shared/email-check.ts";
+import {
+  isRequestType,
+  PRIVACY_REQUEST_NOTICE_VERSION,
+  type PrivacyRequestErrors,
+  REQUEST_TYPE_LABEL,
+  REQUEST_TYPE_SHORT,
+  type RequestType,
+  validatePrivacyRequest,
+} from "../_shared/privacy-request.ts";
 import { type Hit, type Rule } from "../_shared/ratelimit.ts";
 import { tokenFrom, type TurnstileReason, type TurnstileVerdict } from "../_shared/turnstile.ts";
 
-export const LEAD_KINDS = ["demo", "sample", "footer", "contact"] as const;
+export const LEAD_KINDS = ["demo", "sample", "footer", "contact", "privacy_request"] as const;
 export type LeadKind = (typeof LEAD_KINDS)[number];
 
 /** Version of the consent wording the form shows. Change it whenever the consent text or Privacy Policy changes. */
@@ -44,6 +53,8 @@ const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_c
 export interface LeadInput {
   kind: LeadKind | null;
   request: DemoRequest;
+  /** Privacy requests only: what is asked for (checked against REQUEST_TYPES). Empty otherwise. */
+  requestType: string;
   honeypot: string;
   language: string | null;
   utm: Record<string, string>;
@@ -59,6 +70,8 @@ export interface LeadRow {
   country: string | null;
   volume: string | null;
   message: string | null;
+  /** Privacy requests only; null on every other kind (the table enforces both). */
+  request_type: RequestType | null;
   language: string | null;
   utm: Record<string, string>;
   consent_version: string;
@@ -76,8 +89,11 @@ export interface LeadDeps {
   hit: Hit;
   /** Salted hash of the email, so the address never appears in a bucket key. */
   hashEmail(email: string): Promise<string>;
-  /** True if a lead with this email and kind was stored at or after `since`. */
-  hasRecent(email: string, kind: LeadKind, since: Date): Promise<boolean>;
+  /**
+   * True if a lead with this email and kind was stored at or after `since`. When requestType is
+   * given (privacy requests), only a lead with that same request type counts.
+   */
+  hasRecent(email: string, kind: LeadKind, since: Date, requestType?: RequestType): Promise<boolean>;
   /** Stores the row and returns its id. */
   insert(row: LeadRow): Promise<string>;
   /**
@@ -86,6 +102,9 @@ export interface LeadDeps {
    */
   reserveEmails(row: LeadRow): Promise<boolean>;
 }
+
+/** Field errors for any kind: the demo form's keys, plus requestType and details for privacy requests. */
+export type LeadErrors = DemoErrors & PrivacyRequestErrors;
 
 export interface LeadResult {
   status: number;
@@ -103,6 +122,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 export function parseLead(body: unknown): LeadInput {
   const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const kind = (LEAD_KINDS as readonly string[]).includes(str(b.kind)) ? (b.kind as LeadKind) : null;
+  const privacy = kind === "privacy_request";
   const lang = str(b.language).trim();
   const utmIn = b.utm && typeof b.utm === "object" && !Array.isArray(b.utm) ? (b.utm as Record<string, unknown>) : {};
   const utm: Record<string, string> = {};
@@ -120,25 +140,33 @@ export function parseLead(body: unknown): LeadInput {
       orgType: str(b.orgType),
       country: str(b.country),
       volume: str(b.volume),
-      message: str(b.message),
+      // The privacy form calls its free text "details"; it is stored in the message column.
+      message: privacy ? str(b.details) : str(b.message),
       consent: b.consent === true,
     },
+    requestType: privacy ? str(b.requestType) : "",
     honeypot: str(b[HONEYPOT_FIELD]),
     language: /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$/.test(lang) && lang.length <= 35 ? lang : null,
-    utm,
+    // A privacy request is not marketing: campaign tags are not kept with it.
+    utm: privacy ? {} : utm,
   };
 }
 
 /**
- * Field errors. A demo request uses the site's own validateDemoRequest; the shorter forms need a
- * valid email and consent (contact and the footer question also need a message). Every kind then gets the server-only
- * email checks: format, disposable domains and common typos.
+ * Field errors. A demo request uses the site's own validateDemoRequest; a privacy request uses
+ * validatePrivacyRequest (email and request type required, no consent box, details up to 5,000);
+ * the other short forms need a valid email and consent (contact and the footer question also need a
+ * message). Every kind then gets the server-only email checks: format, disposable domains and common typos.
  */
-export function validateLead(input: LeadInput): DemoErrors {
+export function validateLead(input: LeadInput): LeadErrors {
   const r = input.request;
-  let e: DemoErrors;
+  let e: LeadErrors;
   if (input.kind === "demo") e = validateDemoRequest(r);
-  else {
+  else if (input.kind === "privacy_request") {
+    const p = validatePrivacyRequest({ fullName: r.fullName, workEmail: r.workEmail, requestType: input.requestType, details: r.message });
+    // The table limits name to 200 and message to 5,000, the same as the form.
+    e = { ...p };
+  } else {
     e = {};
     if (r.fullName.length > MAX_LENGTH.fullName) e.fullName = "Please shorten this.";
     if (r.consent !== true) e.consent = "This field is required.";
@@ -166,9 +194,11 @@ export function toRow(input: LeadInput, ipHash: string, now: Date): LeadRow {
     country: orNull(r.country),
     volume: orNull(r.volume),
     message: orNull(r.message),
+    request_type: input.kind === "privacy_request" && isRequestType(input.requestType) ? input.requestType : null,
     language: input.language,
     utm: input.utm,
-    consent_version: CONSENT_VERSION,
+    // A privacy request has no consent box: the version of the notice line it showed is stored instead.
+    consent_version: input.kind === "privacy_request" ? PRIVACY_REQUEST_NOTICE_VERSION : CONSENT_VERSION,
     consent_at: now.toISOString(),
     ip_hash: ipHash,
     status: "new",
@@ -188,7 +218,9 @@ export function actionMatches(verdict: TurnstileVerdict & { ok: true }, body: un
 /**
  * Runs one submission through the pipeline, in this order:
  * bot check (Turnstile, including its action) -> count the IP (5 an hour) -> honeypot -> validation -> count the email
- * (3 a day) -> duplicate check (same email and kind within 24 hours) -> daily email cap -> store.
+ * (3 a day) -> duplicate check (same email and kind within 24 hours; for a privacy request, same email
+ * and request type) -> daily email cap -> store.
+ * A privacy request skips the daily email cap: its staff notification always goes out.
  * The bot check comes first, so a request without a valid token writes nothing at all.
  * A refused bot check (403, REFUSED), an IP over its limit (429) and invalid fields (400) are told
  * apart; everything else gets the same generic success, so the response never says whether an
@@ -212,13 +244,43 @@ export async function processLead(body: unknown, ipHash: string, deps: LeadDeps,
   if (!(await deps.hit(`${LEAD_PER_EMAIL.name}:${emailHash}`, LEAD_PER_EMAIL.limit, LEAD_PER_EMAIL.windowSeconds))) {
     return { status: 200, body: { ...GENERIC_SUCCESS }, outcome: "email_limited" };
   }
-  if (await deps.hasRecent(row.work_email, row.kind, new Date(now.getTime() - DUPLICATE_WINDOW_MS))) {
+  if (await deps.hasRecent(row.work_email, row.kind, new Date(now.getTime() - DUPLICATE_WINDOW_MS), duplicateKey(row))) {
     return { status: 200, body: { ...GENERIC_SUCCESS }, outcome: "duplicate" };
   }
-  const sendEmails = await deps.reserveEmails(row);
+  const sendEmails = capExempt(row.kind) ? true : await deps.reserveEmails(row);
   if (!sendEmails) row.status = "queued_no_email";
   const id = await deps.insert(row);
   return { status: 200, body: { ...GENERIC_SUCCESS }, outcome: "stored", stored: { id, row, sendEmails } };
+}
+
+/**
+ * The extra field the 24-hour duplicate check matches on: a privacy request's type, so "download"
+ * then "delete" from one address are both stored. Undefined for every other kind (email and kind only).
+ */
+export function duplicateKey(row: Pick<LeadRow, "kind" | "request_type">): RequestType | undefined {
+  return row.kind === "privacy_request" && row.request_type ? row.request_type : undefined;
+}
+
+/**
+ * Kinds whose staff notification is never held back by the daily email cap, so a request is never
+ * stored without anyone being told. Privacy requests only; they send no email to the requester.
+ */
+export function capExempt(kind: LeadKind): boolean {
+  return kind === "privacy_request";
+}
+
+/** Whether a stored lead is added to the CRM (Brevo). Never for a privacy request. */
+export function addsToCrm(kind: LeadKind): boolean {
+  return kind !== "privacy_request";
+}
+
+/**
+ * Where the staff notification goes: privacy requests to PRIVACY_NOTIFY_TO, falling back to
+ * NOTIFY_TO; every other kind to NOTIFY_TO. Null when nothing is set.
+ */
+export function staffAddress(kind: LeadKind, notifyTo: string | null, privacyNotifyTo: string | null): string | null {
+  const clean = (v: string | null) => v?.trim() || null;
+  return kind === "privacy_request" ? clean(privacyNotifyTo) ?? clean(notifyTo) : clean(notifyTo);
 }
 
 /** LEAD_DAILY_EMAIL_CAP as a whole number of at least 0; anything else gives the default. 0 sends no email. */
@@ -253,12 +315,29 @@ const KIND_LABEL: Record<LeadKind, string> = {
   sample: "Sample request",
   footer: "Website question",
   contact: "Contact message",
+  privacy_request: "Privacy request",
 };
 const footer = "\n\nPAVE, the Venture Progression Assessment tool by Merstra.";
 
 /** The message to the staff address (NOTIFY_TO). Replies go to the visitor. */
 export function staffNotification(row: LeadRow): { subject: string; text: string } {
   const line = (label: string, v: string | null) => (v ? `${label}: ${v}\n` : "");
+  if (row.kind === "privacy_request") {
+    const type = row.request_type;
+    return {
+      subject: `Privacy request (${type ? REQUEST_TYPE_SHORT[type] : "unknown"}): ${row.full_name ?? row.work_email}`,
+      text:
+        `A privacy request came in through the website.\n\n` +
+        line("Request", type ? REQUEST_TYPE_LABEL[type] : null) +
+        line("Name", row.full_name) +
+        line("Email", row.work_email) +
+        line("Language", row.language) +
+        (row.message ? `\nDetails:\n${row.message}\n` : "") +
+        `\nReply to the address above; the requester has not been sent an email.` +
+        `\nNotice shown: ${row.consent_version} at ${row.consent_at}` +
+        footer,
+    };
+  }
   const utm = Object.entries(row.utm).map(([k, v]) => `${k}=${v}`).join(", ");
   return {
     subject: `${KIND_LABEL[row.kind]}: ${row.organisation ?? row.full_name ?? row.work_email}`,
