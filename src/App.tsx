@@ -1,6 +1,8 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { SessionProvider } from "@/auth/session";
+import { PRIVACY_ROLES } from "@/account/privacy";
+import AccountPrivacy from "@/pages/account/privacy";
 import Aggregate from "@/pages/admin/aggregate";
 import AdminAudit from "@/pages/admin/audit";
 import { AdminAccessGate } from "@/components/admin/access-gate";
@@ -93,6 +95,9 @@ export default function App() {
           <Route element={<RequireRole roles={["customer_admin"]} />}>
             <Route path="/customer" element={<CustomerPrograms />} />
             <Route path="/customer/managers" element={<CustomerManagers />} />
+          </Route>
+          <Route element={<RequireRole roles={PRIVACY_ROLES} />}>
+            <Route path="/account/privacy" element={<AccountPrivacy />} />
           </Route>
           <Route element={<RequireRole roles={["merstra_admin"]} />}>
             <Route path="/admin" element={<AdminTenants />} />

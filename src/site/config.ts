@@ -14,6 +14,12 @@ export const SITE = {
   contactEmail: "gangotri@getpave.si" as string | null,
   /** [TBD] Partnerships and research inbox. null falls back to contactEmail. */
   partnershipsEmail: null as string | null,
+  /**
+   * [TBD] Privacy contact, for data copies and deletion (the signed-in Privacy page). null falls back
+   * to contactEmail, but only when that is a role address (privacy@, hello@ and the like), never a
+   * person's own mailbox.
+   */
+  privacyEmail: null as string | null,
 
   /** [CONFIRM] Addresses to show. */
   offices: "Kochi, India · Stockholm, Sweden",
@@ -102,6 +108,24 @@ export const PROOF_ONLY_LINE = "Higher stages need proof a program manager can o
 
 export const contactFor = (kind: "general" | "partnerships") =>
   kind === "partnerships" ? (SITE.partnershipsEmail ?? SITE.contactEmail) : SITE.contactEmail;
+
+/** Local parts of shared role mailboxes. Anything else is treated as a person's own address. */
+const ROLE_MAILBOXES = new Set(["privacy", "dpo", "data", "legal", "hello", "info", "contact", "support", "help", "team", "office", "enquiries", "inquiries", "admin", "pave", "merstra"]);
+
+/** True for a shared role mailbox such as privacy@ or hello@; false for a person's own address. */
+export const isRoleAddress = (email: string | null | undefined): boolean => {
+  const local = email?.trim().toLowerCase().split("@")[0];
+  return !!local && email!.includes("@") && ROLE_MAILBOXES.has(local);
+};
+
+/**
+ * Where to write to download or delete your data: SITE.privacyEmail, else the public contact
+ * address when it is a role mailbox, else null (a person's own address is never shown for this).
+ */
+export const privacyContact = (email: string | null = SITE.privacyEmail, fallback: string | null = contactFor("general")): string | null => {
+  if (email?.trim()) return email.trim();
+  return fallback && isRoleAddress(fallback) ? fallback.trim() : null;
+};
 
 /** "Email us at x." for the end of a plain-text message, or "" when no address is configured. */
 export const emailUsSentence = (): string => {

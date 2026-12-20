@@ -1,11 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { NOTHING_NEEDED, type ConsentNeeds } from "@/auth/consent";
 import { ROLE_HOME, useSession } from "@/auth/session";
 import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
-import { CONSENT, LEGAL_TEXT_PENDING } from "@/content/consent";
-import { Pending } from "@/site/components/primitives";
+import { LegalPending } from "@/components/patterns/legal-pending";
+import { CONSENT } from "@/content/consent";
 
 /** Shown to a founder before anything else, until they have answered every part it asks. */
 export default function Consent() {
@@ -63,7 +63,7 @@ export function ConsentView({
       <div className="mx-auto max-w-[620px]">
         <Brand className="mb-8" />
         <div className="rounded-[12px] border border-line bg-canvas p-6 sm:p-8">
-          <Legal>
+          <LegalPending>
             <h1 className="display-md">{CONSENT.title}</h1>
             <p className="mt-3 text-[15px] text-muted">{CONSENT.intro}</p>
             <dl className="mt-6 grid gap-5">
@@ -93,7 +93,7 @@ export function ConsentView({
                     version and column, only once the product uses analytics. */}
               </fieldset>
             ) : null}
-          </Legal>
+          </LegalPending>
           {error ? <p role="alert" className="mt-4 text-[13px] text-danger">{error}</p> : null}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <button type="button" className="cursor-pointer text-[13px] text-muted underline-offset-2 hover:text-ink hover:underline" onClick={onSignOut}>
@@ -106,19 +106,6 @@ export function ConsentView({
         </div>
       </div>
     </main>
-  );
-}
-
-/**
- * Outlines the wording as pending in development while the lawyer's text is not in. Plain in
- * production: the build drops this branch, note included.
- */
-function Legal({ children }: { children: ReactNode }) {
-  if (!import.meta.env.DEV || !LEGAL_TEXT_PENDING) return <>{children}</>;
-  return (
-    <Pending note="Consent wording: final text from the lawyer" block>
-      {children}
-    </Pending>
   );
 }
 

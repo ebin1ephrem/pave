@@ -1,0 +1,182 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { NOT_A_FOUNDER, PRIVACY_ROLES, SAVE_ERROR, type PrivacyRecord } from "@/account/privacy";
+import { NOTHING_NEEDED } from "@/auth/consent";
+import type { Role, SessionUser } from "@/auth/session";
+import { LOAD_FAILED } from "@/components/patterns/notice";
+import { CONSENT } from "@/content/consent";
+
+// The signed-in person the route guard and the shell see; set per test.
+let current: SessionUser | null = null;
+vi.mock("@/auth/session", async (orig) => ({
+  ...(await orig<typeof import("@/auth/session")>()),
+  useSession: () => ({ loading: false, user: current, programId: null, setProgramId: () => undefined, signOut: async () => undefined }),
+}));
+
+const { default: AccountPrivacy, ChoiceSwitch, PrivacyView } = await import("./privacy");
+const { RequireRole } = await import("../guard");
+
+const RECORD: PrivacyRecord = {
+  hasRecord: true,
+  notice: { version: "2026-12", acceptedAt: "2026-12-01T10:00:00Z" },
+  research: { granted: true, version: "2026-11", decidedAt: "2026-11-20T10:00:00Z" },
+  marketing: { granted: false, version: "2026-12", decidedAt: "2026-12-01T10:00:00Z" },
+};
+const EMPTY: PrivacyRecord = {
+  hasRecord: false,
+  notice: { version: null, acceptedAt: null },
+  research: { granted: false, version: null, decidedAt: null },
+  marketing: { granted: false, version: null, decidedAt: null },
+};
+const save = async () => RECORD.research;
+const view = (record: PrivacyRecord | null, loadError: string | null = null, role: Role | null = "founder") =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <PrivacyView role={role} record={record} loadError={loadError} onReload={() => undefined} save={save} />
+    </MemoryRouter>,
+  );
+const switches = (html: string) => html.match(/<button[^>]*role="switch"[^>]*>/g) ?? [];
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("the Privacy page", () => {
+  it("shows a loading state first", () => {
+    const html = view(null);
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("Loading…");
+    expect(switches(html)).toHaveLength(0);
+  });
+
+  it("shows a load failure with a way to try again", () => {
+    const html = view(null, "Your privacy settings could not be loaded.");
+    expect(html).toContain(LOAD_FAILED);
+    expect(html).toContain("Try again");
+    expect(switches(html)).toHaveLength(0);
+  });
+
+  it("shows the notice read-only with its version, and each choice with its state, version and wording", () => {
+    const html = view(RECORD);
+    expect(html).toContain(CONSENT.purposes.essential.label);
+    expect(html).toContain(CONSENT.purposes.essential.body.replace(/'/g, "&#x27;"));
+    expect(html).toContain("Version 2026-12 · Accepted");
+    expect(html).toContain(CONSENT.purposes.research.label);
+    expect(html).toContain(CONSENT.purposes.marketing.label);
+    const [research, marketing] = switches(html);
+    expect(research).toContain('data-purpose="research"');
+    expect(research).toContain('aria-checked="true"');
+    expect(marketing).toContain('aria-checked="false"');
+    expect(html).toContain("Version 2026-11 · Chosen");
+    // The notice has no switch of its own.
+    expect(switches(html)).toHaveLength(2);
+    expect(html).not.toContain(CONSENT.purposes.analytics.label);
+  });
+
+  it("lets a founder with no rows turn either choice on", () => {
+    const html = view(EMPTY);
+    expect(html).toContain("No acceptance on record");
+    expect(html.match(/Not chosen yet/g)).toHaveLength(2);
+    for (const s of switches(html)) {
+      expect(s).toContain('aria-checked="false"');
+      expect(s).not.toContain("aria-disabled");
+    }
+  });
+
+  it("shows a manager without a record no switches and no error, and says the choices apply to founders", () => {
+    for (const role of ["manager", "customer_admin", "merstra_admin"] as Role[]) {
+      const html = view(EMPTY, null, role);
+      expect(switches(html)).toHaveLength(0);
+      expect(html).not.toContain('role="alert"');
+      expect(html).not.toContain(SAVE_ERROR);
+      expect(html).toContain(NOT_A_FOUNDER);
+      // The same contact line as "Your data": an address or "ask your program manager".
+      const tail = /href="mailto:[^"]+"/.test(html) ? "email" : "ask your program manager.";
+      expect(html).toContain(`${NOT_A_FOUNDER} ${tail}`);
+    }
+  });
+
+  it("still shows a founder both switches, with or without a record", () => {
+    for (const record of [RECORD, EMPTY]) {
+      const html = view(record, null, "founder");
+      expect(switches(html)).toHaveLength(2);
+      expect(html).not.toContain(NOT_A_FOUNDER);
+    }
+  });
+
+  it("shows the switches to another role that does have a record", () => {
+    expect(switches(view(RECORD, null, "manager"))).toHaveLength(2);
+  });
+
+  it("shows the value being saved while it saves", () => {
+    const html = renderToStaticMarkup(
+      <ChoiceSwitch purpose="marketing" initial={RECORD.marketing} save={save} initialSave={{ status: "saving", want: true }} />,
+    );
+    expect(switches(html)[0]).toContain('aria-checked="true"');
+    expect(switches(html)[0]).toContain('aria-busy="true"');
+    expect(html).toContain("Saving…");
+  });
+
+  it("after a failed save shows the stored value again, says it was not saved, and offers Retry", () => {
+    const html = renderToStaticMarkup(
+      <ChoiceSwitch purpose="marketing" initial={RECORD.marketing} save={save} initialSave={{ status: "failed", want: true }} />,
+    );
+    expect(switches(html)[0]).toContain('aria-checked="false"');
+    expect(html).toContain(SAVE_ERROR);
+    expect(html).toContain(">Retry<");
+  });
+
+  it("says where to ask for a copy or deletion, never with a personal address, and links the Privacy Policy", () => {
+    const html = view(RECORD);
+    expect(html).toContain("To download or delete your data,");
+    const mailto = /href="mailto:([^"]+)"/.exec(html)?.[1];
+    if (mailto) expect(mailto.split("@")[0]).toMatch(/^(privacy|dpo|data|legal|hello|info|contact|support|help|team|office|enquiries|inquiries|admin|pave|merstra)$/);
+    else expect(html).toContain("ask your program manager");
+    expect(html).toContain('href="/privacy"');
+    expect(html).toContain(">Privacy Policy<");
+  });
+
+  it("outlines the wording as pending in development only", () => {
+    vi.stubEnv("DEV", true);
+    expect(view(RECORD)).toContain('data-pending="Consent wording: final text from the lawyer"');
+    vi.stubEnv("DEV", false);
+    expect(view(RECORD)).not.toContain("data-pending");
+  });
+});
+
+describe("who can open /account/privacy", () => {
+  const user = (role: Role): SessionUser => ({
+    name: "Sample person",
+    email: "sample@example.org",
+    role,
+    programs: [],
+    tenantId: null,
+    consented: true,
+    consentNeeds: NOTHING_NEEDED,
+    preview: false,
+  });
+  const open = () =>
+    renderToStaticMarkup(
+      <MemoryRouter initialEntries={["/account/privacy"]}>
+        <Routes>
+          <Route element={<RequireRole roles={PRIVACY_ROLES} />}>
+            <Route path="/account/privacy" element={<AccountPrivacy />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  for (const role of ["manager", "merstra_admin", "customer_admin", "founder"] as Role[]) {
+    it(`opens for a ${role}, with the Privacy link in the shell`, () => {
+      current = user(role);
+      const html = open();
+      expect(html).toContain(">Privacy</h1>");
+      expect(html).toContain('href="/account/privacy"');
+      expect(html).toContain("Loading…");
+    });
+  }
+
+  it("sends a signed-out visitor away", () => {
+    current = null;
+    expect(open()).not.toContain(">Privacy</h1>");
+  });
+});
