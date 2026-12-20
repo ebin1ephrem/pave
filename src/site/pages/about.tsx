@@ -35,11 +35,10 @@ export default function About() {
 
       <Section tone="subtle">
         <Eyebrow>What we believe</Eyebrow>
-        <ol className="mt-8 grid gap-4 md:grid-cols-3">
-          {BELIEFS.map((b, i) => (
-            <li key={b} className="rounded-[16px] border border-line bg-canvas p-7">
-              <span className="font-display text-[13px] text-muted tabular-nums">{String(i + 1).padStart(2, "0")}</span>
-              <p className="mt-6 font-display text-[22px] leading-[1.2] tracking-[-0.03em]">{b}</p>
+        <ol className="mt-8 grid gap-8 md:grid-cols-3 md:gap-10">
+          {BELIEFS.map((b) => (
+            <li key={b} className="border-t border-line-strong pt-6">
+              <p className="font-display text-[22px] leading-[1.2] tracking-[-0.03em]">{b}</p>
             </li>
           ))}
         </ol>

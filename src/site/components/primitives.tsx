@@ -74,7 +74,7 @@ export function SectionTitle({
 }) {
   return (
     <div className={cn("max-w-[760px]", className)}>
-      {eyebrow ? <Eyebrow className={H === "h2" ? "section-label" : undefined}>{eyebrow}</Eyebrow> : null}
+      {eyebrow ? <Eyebrow>{eyebrow}</Eyebrow> : null}
       <H className={cn(H === "h1" ? "display-xl" : "display-md", eyebrow && "mt-2.5")}>{title}</H>
       {lede ? <div className="lede mt-5 max-w-[62ch]">{lede}</div> : null}
     </div>

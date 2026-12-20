@@ -2,13 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  ENTER_CLASS,
+  firstRow,
   MAX_STAGGER_STEPS,
+  REVEAL_ATTR,
   REVEAL_CLASS,
   REVEAL_READY_CLASS,
   REVEALED_CLASS,
   STAGGER_MS,
-  sequenceDelays,
   staggerDelays,
   startReveal,
   type CreateObserver,
@@ -67,7 +67,7 @@ function fakeObserver() {
   };
 }
 
-const target = (el: RevealEl, hero = false, delayMs = 0): RevealTarget => ({ el, hero, delayMs });
+const target = (el: RevealEl, delayMs = 0): RevealTarget => ({ el, delayMs });
 
 function run(targets: RevealTarget[], opts: { reducedMotion?: boolean; noObserver?: boolean; seen?: WeakSet<object> } = {}) {
   const root = fakeRoot();
@@ -86,11 +86,11 @@ function run(targets: RevealTarget[], opts: { reducedMotion?: boolean; noObserve
 describe("startReveal", () => {
   it("with reduced motion does nothing at all: nothing hidden, nothing observed, page not marked", () => {
     const below = fakeEl(2000);
-    const hero = fakeEl(100);
-    const { root, io } = run([target(below), target(hero, true)], { reducedMotion: true });
+    const inView = fakeEl(100);
+    const { root, io } = run([target(below), target(inView)], { reducedMotion: true });
     expect(root.classes.size).toBe(0);
     expect(below.classes.size).toBe(0);
-    expect(hero.classes.size).toBe(0);
+    expect(inView.classes.size).toBe(0);
     expect(below.props.size).toBe(0);
     expect(io.observed.size).toBe(0);
   });
@@ -121,7 +121,7 @@ describe("startReveal", () => {
 
   it("hides what is below the fold, then reveals it once when it comes into view", () => {
     const below = fakeEl(1500);
-    const { io } = run([target(below, false, 140)]);
+    const { io } = run([target(below, 140)]);
     expect(below.classes.has(REVEAL_CLASS)).toBe(true);
     expect(below.classes.has(REVEALED_CLASS)).toBe(false);
     expect(below.props.get("--reveal-delay")).toBe("140ms");
@@ -168,20 +168,6 @@ describe("startReveal", () => {
     expect(io.disconnected).toBe(true);
   });
 
-  it("plays the hero's entrance on load, in order, and never hides a hero part that is in view", () => {
-    const parts = [fakeEl(100), fakeEl(200), fakeEl(300)];
-    const delays = sequenceDelays(parts.length);
-    const { io } = run(parts.map((el, i) => target(el, true, delays[i])));
-    parts.forEach((el, i) => {
-      expect(el.classes.has(ENTER_CLASS)).toBe(true);
-      expect(el.classes.has(REVEAL_CLASS)).toBe(false);
-      expect(el.props.get("--reveal-delay")).toBe(`${i * STAGGER_MS}ms`);
-    });
-    expect(io.observed.size).toBe(0);
-    parts[0]!.fire("animationend");
-    expect(parts[0]!.classes.size).toBe(0);
-  });
-
   it("ignores transition ends that bubble up from inside the element", () => {
     const below = fakeEl(1500);
     const { io } = run([target(below)]);
@@ -211,9 +197,10 @@ describe("stagger", () => {
     expect(STAGGER_MS).toBeLessThanOrEqual(80);
   });
 
-  it("orders hero parts one after another, capped the same way", () => {
-    expect(sequenceDelays(3)).toEqual([0, STAGGER_MS, 2 * STAGGER_MS]);
-    expect(Math.max(...sequenceDelays(12))).toBe(MAX_STAGGER_STEPS * STAGGER_MS);
+  it("takes only the first row of a card group: the cards level with the highest one", () => {
+    expect(firstRow([{ top: 400 }, { top: 400 }, { top: 402 }, { top: 700 }, { top: 700 }])).toEqual([0, 1, 2]);
+    expect(firstRow([{ top: 0 }, { top: 300 }, { top: 600 }])).toEqual([0]); // stacked on a phone: one card
+    expect(firstRow([])).toEqual([]);
   });
 });
 
@@ -242,17 +229,20 @@ describe("reveal styles (src/index.css)", () => {
     for (const s of selectors) expect(s.startsWith(`:root.${REVEAL_READY_CLASS} `)).toBe(true);
   });
 
-  it("changes only opacity and transform, using the duration and distance tokens", () => {
+  it("changes only opacity and transform: a short fade over 8 to 12px, about 400ms, easing out", () => {
     const props = [...block.matchAll(/^\s*([a-z-]+):/gm)].map((m) => m[1]);
-    expect(new Set(props)).toEqual(new Set(["transition", "opacity", "transform", "animation"]));
-    expect(block).toContain("var(--reveal-duration)");
+    expect(new Set(props)).toEqual(new Set(["transition", "opacity", "transform"]));
+    expect(block).toContain("var(--reveal-duration) var(--ease-out)");
     expect(block).toContain("translateY(var(--reveal-distance))");
-    expect(css).toMatch(/--reveal-duration: (5|6|7)\d\dms;/);
-    expect(css).toContain("--reveal-distance: 24px;");
+    expect(Number(css.match(/--reveal-duration: (\d+)ms;/)?.[1])).toBeGreaterThanOrEqual(350);
+    expect(Number(css.match(/--reveal-duration: (\d+)ms;/)?.[1])).toBeLessThanOrEqual(450);
+    const distance = Number(css.match(/--reveal-distance: (\d+)px;/)?.[1]);
+    expect(distance).toBeGreaterThanOrEqual(8);
+    expect(distance).toBeLessThanOrEqual(12);
   });
 
-  it("the hero entrance only moves from hidden to its normal state", () => {
-    expect(css).toMatch(/@keyframes site-reveal-enter \{\s*from \{\s*opacity: 0;\s*transform: translateY\(var\(--reveal-enter-distance\)\);\s*\}\s*\}/);
+  it("has no on-load entrance any more", () => {
+    expect(css).not.toMatch(/reveal-enter|@keyframes site-reveal/);
   });
 });
 
@@ -260,5 +250,23 @@ describe("no reveal state in the markup", () => {
   it("no component writes the reveal classes: only reveal.ts adds them, at run time", () => {
     const layout = readFileSync(join(__dirname, "components", "site-layout.tsx"), "utf8");
     expect(layout).not.toMatch(/["' ](reveal|is-revealed|reveal-enter|reveal-ready)["' ]/);
+  });
+
+  it("only large visuals and card groups are marked: never the hero, closing band, footer, headings or text", () => {
+    expect(REVEAL_ATTR).toBe("data-reveal");
+    const read = (f: string) => readFileSync(join(__dirname, f), "utf8");
+    // The layout (hero wrapper, closing band, footer) and the shared hero carry no marks.
+    expect(read("components/site-layout.tsx")).not.toContain(REVEAL_ATTR);
+    expect(read("components/primitives.tsx")).not.toContain(REVEAL_ATTR);
+    const marks = ["pages/home.tsx", "pages/product.tsx", "pages/framework.tsx", "pages/who.tsx", "pages/about.tsx", "pages/faq.tsx", "pages/pricing.tsx", "pages/demo.tsx"]
+      .flatMap((f) => [...read(f).matchAll(/<(\w+) data-reveal(?:="(\w+)")?/g)].map((m) => `${f}: ${m[1]}${m[2] ? ` ${m[2]}` : ""}`));
+    expect(marks).toEqual([
+      "pages/home.tsx: div", // evidence-gap preview
+      "pages/home.tsx: div", // profile preview
+      "pages/home.tsx: div row", // audience cards
+      "pages/product.tsx: div", // each walkthrough block's visual
+      "pages/framework.tsx: div", // the nine-stage chart
+      "pages/who.tsx: div row", // the program cards
+    ]);
   });
 });

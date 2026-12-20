@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PROOF_ONLY_LINE, SHOW_STAGE_DETAIL } from "@/site/config";
-import { CheckList, Eyebrow, PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
+import { CheckList, PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
 import { CohortGridPreview, ProfilePreview, QuestionPreview } from "@/site/components/visuals";
 import { PRODUCT_SCORING_RULES } from "@/site/stage-detail-content";
 
@@ -29,11 +29,18 @@ function Block({
     <Section id={id} tone={tone}>
       <div className={cn("grid items-center gap-12 lg:gap-16", visual && "lg:grid-cols-2")}>
         <div className={cn("min-w-0", reverse && visual && "lg:order-2")}>
-          <Eyebrow>{String(index).padStart(2, "0")}</Eyebrow>
-          <h2 className="display-md mt-2.5 max-w-[20ch]">{title}</h2>
+          {/* The walkthrough's step number sits on the heading's baseline: the page's one numbering. */}
+          <div className="flex items-baseline gap-4">
+            <span className="shrink-0 font-display text-[15px] font-medium text-muted tabular-nums">{String(index).padStart(2, "0")}</span>
+            <h2 className="display-md max-w-[20ch]">{title}</h2>
+          </div>
           <div className="mt-7">{children}</div>
         </div>
-        {visual ? <div className={cn("min-w-0", reverse && "lg:order-1")}>{visual}</div> : null}
+        {visual ? (
+          <div data-reveal className={cn("min-w-0", reverse && "lg:order-1")}>
+            {visual}
+          </div>
+        ) : null}
       </div>
     </Section>
   );
@@ -106,10 +113,9 @@ export default function Product() {
             ...(SHOW_STAGE_DETAIL ? PRODUCT_SCORING_RULES : [PROOF_ONLY_LINE]),
             "Every score comes with a short reason, the evidence used and the evidence missing.",
             "Managers can override any score with a written justification. Both scores stay on record.",
-          ].map((rule, i) => (
+          ].map((rule) => (
             <div key={rule} className="border-t border-line-strong pt-5">
-              <span className="font-display text-[13px] text-muted tabular-nums">{String(i + 1).padStart(2, "0")}</span>
-              <p className="mt-3 text-[15px] leading-relaxed">{rule}</p>
+              <p className="text-[15px] leading-relaxed">{rule}</p>
             </div>
           ))}
         </div>

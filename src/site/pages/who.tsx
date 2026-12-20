@@ -45,7 +45,7 @@ export default function WhoItsFor() {
       <PageHero title="One measure for every kind of startup program." />
 
       <Section>
-        <div className="grid gap-4">
+        <div data-reveal="row" className="grid gap-4">
           {SEGMENTS.map(({ id, icon: Icon, title, problem, pave }) => (
             <article
               key={id}
@@ -62,7 +62,7 @@ export default function WhoItsFor() {
                 <p className="eyebrow">The problem</p>
                 <p className="mt-2.5 text-[15.5px] leading-relaxed text-muted">{problem}</p>
               </div>
-              <div className="rounded-[12px] bg-subtle p-5">
+              <div>
                 <p className="eyebrow text-ink">With PAVE</p>
                 <p className="mt-2.5 text-[15.5px] leading-relaxed">{pave}</p>
               </div>

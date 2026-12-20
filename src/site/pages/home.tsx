@@ -115,7 +115,6 @@ export default function Home() {
       {/* Problem */}
       <Section>
         <SectionTitle
-          eyebrow="The gap"
           title="Programs collect plenty of data. Very little of it shows progress."
           lede="Application forms, mentor notes, quarterly sheets for the funder. Each one is filled in separately, so the picture at intake never connects to the picture at exit."
         />
@@ -132,7 +131,7 @@ export default function Home() {
       {/* What PAVE does */}
       <Section tone="subtle">
         <div className="flex flex-wrap items-end justify-between gap-6">
-          <SectionTitle eyebrow="The product" title="One assessment, repeated three times, with evidence attached." />
+          <SectionTitle title="One assessment, repeated three times, with evidence attached." />
           <Button asChild variant="secondary">
             <Link to="/product">
               See how it works
@@ -151,7 +150,7 @@ export default function Home() {
 
       {/* How it works */}
       <Section>
-        <SectionTitle eyebrow="How it works" title="From invitation to report in five steps." />
+        <SectionTitle title="From invitation to report in five steps." />
         <ol className="mt-12 grid gap-8 sm:grid-cols-2 xl:grid-cols-5 xl:gap-6">
           {STEPS.map((s, i) => (
             <li key={s.title} className="border-t border-line pt-5">
@@ -218,7 +217,9 @@ export default function Home() {
               ]}
             />
           </div>
-          <EvidenceGapPreview />
+          <div data-reveal>
+            <EvidenceGapPreview />
+          </div>
         </div>
       </Section>
 
@@ -227,7 +228,6 @@ export default function Home() {
         <div className="grid items-center gap-14 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
           <div>
             <SectionTitle
-              eyebrow="The output"
               title="The Venture Progression Profile."
               lede="A PDF for each startup at each checkpoint: its stage in all six dimensions, the reasoning, the evidence relied on, the evidence missing, and suggested next actions. A cohort summary shows the change from Benchmark to Endline."
             />
@@ -237,7 +237,9 @@ export default function Home() {
               </Link>
             </Button>
           </div>
-          <ProfilePreview />
+          <div data-reveal>
+            <ProfilePreview />
+          </div>
         </div>
       </Section>
 
@@ -292,8 +294,8 @@ export default function Home() {
 
       {/* Who it's for */}
       <Section tone={TAIL_SWAPPED ? "subtle" : "default"}>
-        <SectionTitle eyebrow="Built for programs" title="For the people who run and fund startup support." />
-        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <SectionTitle title="For the people who run and fund startup support." />
+        <div data-reveal="row" className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {AUDIENCES.map(({ icon: Icon, title, body, anchor }) => (
             <Link
               key={title}
@@ -314,7 +316,7 @@ export default function Home() {
       <Section tone={TAIL_SWAPPED ? "default" : "subtle"}>
         <div className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
           <div>
-            <SectionTitle eyebrow="Questions" title="What programs ask first." />
+            <SectionTitle title="What programs ask first." />
             <Button asChild variant="secondary" className="mt-8">
               <Link to="/faq">
                 <FileStack className="size-4" aria-hidden="true" /> All questions

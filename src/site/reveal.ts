@@ -10,8 +10,13 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 export const REVEAL_READY_CLASS = "reveal-ready";
 export const REVEAL_CLASS = "reveal";
 export const REVEALED_CLASS = "is-revealed";
-export const ENTER_CLASS = "reveal-enter";
-/** Delay between items in the same row, and between the parts of a page's hero. */
+/**
+ * What may reveal is chosen in the markup, never guessed: `data-reveal` on a large visual reveals
+ * it as one piece; `data-reveal="row"` on a group of cards reveals only its first row of cards.
+ * Headings, running text, the hero, the closing band and the footer are never marked.
+ */
+export const REVEAL_ATTR = "data-reveal";
+/** Delay between cards in the same row. */
 export const STAGGER_MS = 70;
 /** At most this many steps of delay, so a long row never waits long. */
 export const MAX_STAGGER_STEPS = 5;
@@ -29,8 +34,6 @@ export interface RevealEl {
 export interface RevealTarget {
   el: RevealEl;
   delayMs: number;
-  /** Part of the page's hero: plays a short entrance on load instead of waiting for scroll. */
-  hero: boolean;
 }
 
 export interface ObserverLike {
@@ -56,13 +59,16 @@ export function staggerDelays(rects: { top: number; left: number }[]): number[] 
   return delays;
 }
 
-/** Delays for parts shown one after another (the hero): 0, 70, 140, ... capped. */
-export const sequenceDelays = (count: number) =>
-  Array.from({ length: count }, (_, i) => Math.min(i, MAX_STAGGER_STEPS) * STAGGER_MS);
+/** The items in the first row: those whose tops are level with the highest one. */
+export function firstRow(rects: { top: number }[]): number[] {
+  if (rects.length === 0) return [];
+  const top = Math.min(...rects.map((r) => r.top));
+  return rects.flatMap((r, i) => (Math.abs(r.top - top) <= ROW_TOLERANCE_PX ? [i] : []));
+}
 
 /**
- * Hides what is below the fold and reveals it once as it comes into view; plays the hero entrance
- * when the hero is in view. Does nothing at all with reduced motion or without IntersectionObserver.
+ * Hides what is below the fold and reveals it once as it comes into view. Anything already on
+ * screen is left alone. Does nothing at all with reduced motion or without IntersectionObserver.
  * `seen` remembers elements already handled, so nothing reveals twice. Returns the cleanup, which
  * shows anything still waiting so nothing can be left hidden.
  */
@@ -80,7 +86,7 @@ export function startReveal(opts: {
 
   const pending = new Set<RevealEl>();
   const settle = (el: RevealEl) => {
-    el.classList.remove(REVEAL_CLASS, REVEALED_CLASS, ENTER_CLASS);
+    el.classList.remove(REVEAL_CLASS, REVEALED_CLASS);
     el.style.removeProperty("--reveal-delay");
   };
   // Once the reveal has played, the element goes back to its own styles (hover, its own transitions).
@@ -88,11 +94,9 @@ export function startReveal(opts: {
     const done = (e: Event) => {
       if ((e.target as unknown) !== el) return;
       el.removeEventListener("transitionend", done);
-      el.removeEventListener("animationend", done);
       settle(el);
     };
     el.addEventListener("transitionend", done);
-    el.addEventListener("animationend", done);
   };
 
   const observer = createObserver((entries) => {
@@ -109,15 +113,7 @@ export function startReveal(opts: {
     if (seen.has(t.el)) continue;
     seen.add(t.el);
     const r = t.el.getBoundingClientRect();
-    const inView = r.top < viewportHeight && r.bottom > 0;
-    if (inView) {
-      if (t.hero) {
-        t.el.style.setProperty("--reveal-delay", `${t.delayMs}ms`);
-        settleWhenDone(t.el);
-        t.el.classList.add(ENTER_CLASS);
-      }
-      continue; // already on screen: never hidden
-    }
+    if (r.top < viewportHeight && r.bottom > 0) continue; // already on screen: never hidden
     t.el.style.setProperty("--reveal-delay", `${t.delayMs}ms`);
     t.el.classList.add(REVEAL_CLASS);
     pending.add(t.el);
@@ -137,11 +133,8 @@ export function startReveal(opts: {
 
 // Choosing what reveals (browser only) ------------------------------------------------------------
 
-const GROUP_TAGS = new Set(["UL", "OL", "DL"]);
-
-/** Decorative layers, positioned overlays, anything already moved by its own styles, and forms stay put. */
+/** Anything hidden, positioned as an overlay, or already moved by its own styles stays put. */
 function skip(el: Element, win: Window): boolean {
-  if (el.getAttribute("aria-hidden") === "true" || el.tagName === "FORM" || el.querySelector("form")) return true;
   const s = win.getComputedStyle(el);
   return (
     s.display === "none" ||
@@ -152,52 +145,26 @@ function skip(el: Element, win: Window): boolean {
   );
 }
 
-function isGroup(el: Element, win: Window): boolean {
-  if (el.childElementCount < 2) return false;
-  return GROUP_TAGS.has(el.tagName) || win.getComputedStyle(el).display === "grid";
-}
-
-/** The pieces of a block that reveal on their own: grid and list items, or the child itself. */
-function leaves(children: Iterable<Element>, win: Window, depth = 0): HTMLElement[] {
-  const out: HTMLElement[] = [];
-  for (const el of children) {
-    if (!(el instanceof HTMLElement) || skip(el, win)) continue;
-    if (depth < 2 && isGroup(el, win)) out.push(...leaves(el.children, win, depth + 1));
-    else out.push(el);
-  }
-  return out;
-}
-
-const shellOf = (el: Element) => el.querySelector<HTMLElement>(":scope > .page-shell") ?? el;
-
 /**
- * The page's hero (main's first child, when it is a header) plays a short entrance, part by part.
- * Every other block in main, and the footer, reveal their headings, text blocks and cards as they
- * scroll into view, items in the same row a little after one another.
+ * The marked visuals in main, and the first row of each marked card group, cards in a row a little
+ * after one another. Nothing inside the page's hero (main's first child, when it is a header).
  */
-export function collectTargets(main: Element | null, footer: Element | null, win: Window): RevealTarget[] {
+export function collectTargets(main: Element | null, win: Window): RevealTarget[] {
+  if (!main) return [];
+  const first = main.firstElementChild;
+  const hero = first?.tagName === "HEADER" ? first : null;
   const out: RevealTarget[] = [];
-  const blocks: Element[] = [];
-  if (main) {
-    const [first, ...rest] = Array.from(main.children);
-    if (first?.tagName === "HEADER") {
-      const parts: HTMLElement[] = [];
-      for (const child of shellOf(first).children) {
-        if (!(child instanceof HTMLElement) || skip(child, win)) continue;
-        if (child.querySelector("h1") && child.childElementCount >= 2) parts.push(...leaves(child.children, win, 2));
-        else parts.push(child);
-      }
-      const delays = sequenceDelays(parts.length);
-      parts.forEach((el, i) => out.push({ el, delayMs: delays[i]!, hero: true }));
-    } else if (first) blocks.push(first);
-    blocks.push(...rest);
-  }
-  if (footer) blocks.push(footer);
-  for (const block of blocks) {
-    if (!(block instanceof HTMLElement) || skip(block, win)) continue;
-    const els = leaves(shellOf(block).children, win);
-    const delays = staggerDelays(els.map((el) => el.getBoundingClientRect()));
-    els.forEach((el, i) => out.push({ el, delayMs: delays[i]!, hero: false }));
+  for (const el of Array.from(main.querySelectorAll<HTMLElement>(`[${REVEAL_ATTR}]`))) {
+    if (hero?.contains(el) || skip(el, win)) continue;
+    if (el.getAttribute(REVEAL_ATTR) !== "row") {
+      out.push({ el, delayMs: 0 });
+      continue;
+    }
+    const cards = Array.from(el.children).filter((c): c is HTMLElement => c instanceof HTMLElement && !skip(c, win));
+    const rects = cards.map((c) => c.getBoundingClientRect());
+    const row = firstRow(rects);
+    const delays = staggerDelays(row.map((i) => rects[i]!));
+    row.forEach((i, k) => out.push({ el: cards[i]!, delayMs: delays[k]! }));
   }
   return out;
 }
@@ -206,7 +173,7 @@ export function collectTargets(main: Element | null, footer: Element | null, win
 const ROOT_MARGIN = "0px 0px -40px 0px";
 
 /**
- * Sets up the reveals for the page inside `siteRef` (its main and footer) each time `pageKey`
+ * Sets up the reveals for the page inside `siteRef` (its main) each time `pageKey`
  * changes. Runs before paint, so nothing in view is ever drawn hidden first.
  */
 export function useReveal(siteRef: RefObject<HTMLElement>, pageKey: string): void {
@@ -219,7 +186,7 @@ export function useReveal(siteRef: RefObject<HTMLElement>, pageKey: string): voi
     if (reducedMotion || !io) return;
     return startReveal({
       root: document.documentElement,
-      targets: collectTargets(site.querySelector(":scope > main"), site.querySelector(":scope > footer"), window),
+      targets: collectTargets(site.querySelector(":scope > main"), window),
       viewportHeight: window.innerHeight,
       reducedMotion,
       createObserver: (onEnter) =>

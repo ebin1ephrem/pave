@@ -90,13 +90,11 @@
     /* The public site's one curve. Site motion: 180ms to 320ms, transform and opacity only. */
     --ease-site: var(--ease-out-soft);
     --site-float-offset: 10px;
-    /* Scroll reveals (src/site/reveal.ts): fade up once as a block comes into view. The stagger
-       between items in a row (70ms, at most 5 steps) lives in reveal.ts as STAGGER_MS. */
-    --reveal-duration: 600ms;
-    --reveal-distance: 24px;
-    /* The hero's on-load entrance: shorter and closer. */
-    --reveal-enter-duration: 500ms;
-    --reveal-enter-distance: 12px;
+    /* Scroll reveals (src/site/reveal.ts): large visuals and the first row of cards fade up a
+       little, once, as they come into view. The stagger between cards in a row (70ms) lives in
+       reveal.ts as STAGGER_MS. */
+    --reveal-duration: 400ms;
+    --reveal-distance: 10px;
     /* Header glass: opaque enough that large text behind it cannot be read, still translucent. */
     --site-glass: rgb(255 255 255 / 0.96);
     --site-glass-blur: 24px;
@@ -387,23 +385,6 @@
     line-height: var(--text-lead--line-height);
   }
 
-  /* Numbered section labels: 01, 02, ... per page, before each section eyebrow. */
-  .site main {
-    counter-reset: site-section;
-  }
-
-  .section-label::before {
-    counter-increment: site-section;
-    content: counter(site-section, decimal-leading-zero);
-    content: counter(site-section, decimal-leading-zero) / "";
-    display: inline-block;
-    margin-right: 10px;
-    padding-right: 10px;
-    border-right: 1px solid var(--color-line-strong);
-    color: var(--color-ink);
-    font-variant-numeric: tabular-nums;
-  }
-
   /* Header: a full-width bar at the top; past 40px it becomes a floating pill. */
   .site-glass {
     background: var(--site-glass);
@@ -511,10 +492,6 @@
       opacity: 0;
       transform: translateY(var(--reveal-distance));
     }
-
-    :root.reveal-ready .reveal-enter {
-      animation: site-reveal-enter var(--reveal-enter-duration) var(--ease-out) var(--reveal-delay, 0ms) both;
-    }
   }
 
   /* Hover and press, public site only ------------------------------------------
@@ -530,8 +507,7 @@
     scale: 0.98;
   }
 
-  .site .card-interactive:active,
-  .site .how-step:active {
+  .site .card-interactive:active {
     transform: translateY(0) scale(0.995);
   }
 
@@ -560,8 +536,7 @@
       translate: none;
     }
 
-    .site .card-interactive:hover:not(:active),
-    .site .how-step:hover:not(:active) {
+    .site .card-interactive:hover:not(:active) {
       transform: none;
       box-shadow: none;
     }
@@ -577,13 +552,6 @@
   }
   .scrollbar-hidden::-webkit-scrollbar {
     display: none;
-  }
-}
-
-@keyframes site-reveal-enter {
-  from {
-    opacity: 0;
-    transform: translateY(var(--reveal-enter-distance));
   }
 }
 
@@ -604,8 +572,7 @@
 
   /* Site buttons and cards keep their colour changes but do not lift or press. */
   .site [data-slot="button"]:is(:hover, :active),
-  .site .card-interactive:active,
-  .site .how-step:active {
+  .site .card-interactive:active {
     translate: none;
     scale: none;
     transform: none;
