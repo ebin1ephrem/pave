@@ -14,6 +14,8 @@ import { actionChecks, type Check, clientIp, hashIp, oneClickChecks, publicCheck
 import { safeEqual } from "../_shared/secret.ts";
 import { siteFromEnv } from "../_shared/site.ts";
 import { makeUnsubscribeToken, unsubscribeLink } from "../_shared/unsubscribe-token.ts";
+import { prepareFounderInvite } from "./invite-steps.ts";
+import { Refused } from "./refused.ts";
 import { oneClickUnsubscribe, pageFor, unsubscribeReminders } from "./unsubscribe.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -38,12 +40,6 @@ const json = (cors: Record<string, string>, body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-class Refused extends Error {
-  constructor(message: string, public status = 400) {
-    super(message);
-  }
-}
 
 const admin = createClient(URL_, SERVICE, { auth: { persistSession: false } });
 
@@ -106,13 +102,23 @@ async function stopTokenFor(email: string): Promise<string | null> {
   }
 }
 
+/** What one delivery left in the outbox row: the status and detail as stored. */
+type Delivered = { to_email: string; status: string; detail: string | null };
+
 /**
  * Sends one queued email through the shared adapter. Without an email provider only invitations
- * go out, through Supabase's own mail.
+ * go out, through Supabase's own mail. Returns what it stored for the row, so the caller does not
+ * have to read it back: if storing the result failed, the row is still as it was inserted
+ * (queued, no detail), and that is what is returned.
  */
-async function deliver(row: { id: string; to_email: string; template: string; payload: Record<string, string> }) {
-  const done = (status: string, detail: string) =>
-    admin.from("email_outbox").update({ status, detail, sent_at: status === "sent" ? new Date().toISOString() : null }).eq("id", row.id);
+async function deliver(row: { id: string; to_email: string; template: string; payload: Record<string, string> }): Promise<Delivered> {
+  const done = async (status: string, detail: string): Promise<Delivered> => {
+    const { error } = await admin
+      .from("email_outbox")
+      .update({ status, detail, sent_at: status === "sent" ? new Date().toISOString() : null })
+      .eq("id", row.id);
+    return error ? { to_email: row.to_email, status: "queued", detail: null } : { to_email: row.to_email, status, detail };
+  };
   try {
     const site = row.payload.site;
     // Reserved domains (RFC 2606) can never receive mail. Sample and test accounts use them.
@@ -170,15 +176,24 @@ async function queue(rows: { tenant_id: string | null; to_email: string; templat
   if (rows.length === 0) return [];
   const { data, error } = await admin.from("email_outbox").insert(rows).select("id, to_email, template, payload");
   if (error) throw error;
-  for (const row of data) await deliver(row);
-  const { data: after } = await admin.from("email_outbox").select("to_email, status, detail").in("id", data.map((r) => r.id));
-  return after ?? [];
+  // Each delivery returns what it stored, so the rows are not read back afterwards.
+  const out: Delivered[] = [];
+  for (const row of data) out.push(await deliver(row));
+  return out;
+}
+
+/** The account for an email, or null. */
+async function findUser(email: string): Promise<string | null> {
+  const { data: found } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
+  return found ? found.id : null;
 }
 
 /** Finds the account for an email, or creates one. Accounts exist only by invitation. */
 async function ensureUser(email: string, fullName: string | null): Promise<string> {
-  const { data: found } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
-  if (found) return found.id;
+  return (await findUser(email)) ?? (await createUser(email, fullName));
+}
+
+async function createUser(email: string, fullName: string | null): Promise<string> {
   const { data, error } = await admin.auth.admin.createUser({
     email,
     email_confirm: true,
@@ -287,12 +302,12 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
     }
     case "invite_founder": {
       const startup = text("startup_id");
-      if (!((await can("is_merstra_admin")) || (await can("manages_startup", { _startup: startup })))) {
-        throw new Refused("You do not manage this startup.", 403);
-      }
-      const site = siteOf(), email = emailOf();
-      const s = await startupOf(startup);
-      const user = await ensureUser(email, text("full_name") || null);
+      // The permission checks, the startup read and the account lookup run together; refusals
+      // come in the same order, with the same messages, as before (invite-steps.ts).
+      const { site, email, startup: s, user } = await prepareFounderInvite(
+        { startupId: startup, email: body.email, fullName: text("full_name") || null },
+        { can, site: siteOf, checkEmail, startup: startupOf, findUser, createUser },
+      );
       const linked = await admin.from("startup_members").upsert({ startup_id: startup, user_id: user });
       if (linked.error) throw linked.error.code === "23514" ? new Refused(FOUNDER_LIMIT_MESSAGE) : linked.error;
       return { emails: await inviteFounder(s, email, user, site) };
@@ -536,8 +551,12 @@ Deno.serve(async (req) => {
     const caller = createClient(URL_, ANON, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const { data: who } = await caller.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
     if (!who?.user) return json(cors, { error: "Sign in first." }, 401);
-    await enforce(actionChecks(body.action, who.user.id, ipHash));
-    const { data: me } = await admin.from("profiles").select("full_name").eq("id", who.user.id).maybeSingle();
+    // The caller's name is read while the action's limits are counted; a refusal still wins.
+    // The limits themselves stay one after another: a second bucket is counted only if the first passed.
+    const [, { data: me }] = await Promise.all([
+      enforce(actionChecks(body.action, who.user.id, ipHash)),
+      admin.from("profiles").select("full_name").eq("id", who.user.id).maybeSingle(),
+    ]);
     return json(cors, await handle(body, caller, me?.full_name || who.user.email || "Your program", who.user.id));
   } catch (e) {
     if (e instanceof Refused) return json(cors, { error: e.message }, e.status);

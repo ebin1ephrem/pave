@@ -1,3 +1,4 @@
+import { functionHeaders } from "@/lib/function-region";
 import { SUPABASE_URL, supabase } from "@/lib/supabase";
 import type { CheckpointSetup, CheckpointStatus, CheckpointType, Window } from "@/founder/api";
 import { profilesBlock } from "@/reports/retention";
@@ -21,7 +22,7 @@ export async function paveCall<T>(action: string, body: Record<string, unknown>)
   const { data: session } = await db().auth.getSession();
   const res = await fetch(`${SUPABASE_URL}/functions/v1/pave`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.session?.access_token ?? ""}` },
+    headers: functionHeaders({ "Content-Type": "application/json", Authorization: `Bearer ${session.session?.access_token ?? ""}` }),
     body: JSON.stringify({ action, ...body }),
   });
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };

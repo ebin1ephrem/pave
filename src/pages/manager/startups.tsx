@@ -40,6 +40,7 @@ import {
   type ImportOutcome,
   type OutcomeStatus,
 } from "@/ops/founder-invites";
+import { afterInvite } from "@/ops/invite-form";
 import { canRemoveFounders, founderLabel, founderPlaces, removeBlockedReason, removeConfirmText, removeResultText } from "@/ops/remove-founder";
 import {
   checkRows,
@@ -564,21 +565,35 @@ function StartupCard({
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>(null);
+  const inviteButton = useRef<HTMLButtonElement>(null);
+  const inviteEmail = useRef<HTMLInputElement>(null);
   const ordered = startup.checkpoints.filter((c) => cpTypes.includes(c.type)).sort((a, b) => CHECKPOINT_ORDER.indexOf(a.type) - CHECKPOINT_ORDER.indexOf(b.type));
   const reopenable = ordered.filter((c) => c.status === "submitted" || c.status === "reviewed");
 
-  const run = async (work: () => Promise<string>) => {
+  const run = async (work: () => Promise<string>, after?: (ok: boolean) => void) => {
     setBusy(true);
     setResult(null);
+    let ok = false;
     try {
       setResult({ tone: "ok", text: await work() });
       setPanel(null);
+      ok = true;
       onChanged();
     } catch (err) {
       setResult({ tone: "error", text: message(err) });
     } finally {
       setBusy(false);
     }
+    after?.(ok);
+  };
+
+  // Clears the invite form after a successful invite and keeps it after a failure (invite-form.ts).
+  const afterInviteSent = (ok: boolean) => {
+    const next = afterInvite(ok, { email, name });
+    setEmail(next.fields.email);
+    setName(next.fields.name);
+    // After the form closes (success) focus returns to its button; after a failure, to the email.
+    setTimeout(() => (next.focus === "invite-button" ? inviteButton.current : inviteEmail.current)?.focus(), 0);
   };
 
   return (
@@ -592,7 +607,7 @@ function StartupCard({
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" variant="secondary" onClick={() => setPanel(panel === "invite" ? null : "invite")}>Invite founder</Button>
+          <Button ref={inviteButton} size="sm" variant="secondary" onClick={() => setPanel(panel === "invite" ? null : "invite")}>Invite founder</Button>
           {reopenable.length ? <Button size="sm" variant="secondary" onClick={() => { setReopenId(reopenable[reopenable.length - 1]!.id); setPanel(panel === "reopen" ? null : "reopen"); }}>Reopen</Button> : null}
           <Button size="sm" variant="ghost" onClick={() => void exportStartup(startup.startupId, startup.name).catch((e) => setResult({ tone: "error", text: message(e) }))}>Export data</Button>
           {canDelete ? <Button size="sm" variant="ghost" onClick={() => setPanel(panel === "delete" ? null : "delete")}>Delete</Button> : null}
@@ -640,9 +655,9 @@ function StartupCard({
       {panel === "invite" ? (
         <form
           className="mt-4 grid gap-2 border-t border-line pt-4 sm:grid-cols-[1fr_1fr_auto]"
-          onSubmit={(e) => { e.preventDefault(); void run(async () => `Founder invited. ${describeEmails(await inviteFounder(startup.startupId, email, name))}`); }}
+          onSubmit={(e) => { e.preventDefault(); void run(async () => `Founder invited. ${describeEmails(await inviteFounder(startup.startupId, email, name))}`, afterInviteSent); }}
         >
-          <Input className="field-sm" type="email" required placeholder="Founder email" aria-label={`Founder email for ${startup.name}`} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input ref={inviteEmail} className="field-sm" type="email" required placeholder="Founder email" aria-label={`Founder email for ${startup.name}`} value={email} onChange={(e) => setEmail(e.target.value)} />
           <Input className="field-sm" placeholder="Name (optional)" aria-label="Founder name" value={name} onChange={(e) => setName(e.target.value)} />
           <Button size="sm" type="submit" disabled={busy || !email.includes("@")}>{busy ? "Inviting…" : "Send invitation"}</Button>
         </form>

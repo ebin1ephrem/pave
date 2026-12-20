@@ -1,4 +1,5 @@
 import { readSupabaseEnv } from "@/lib/config";
+import { functionHeaders } from "@/lib/function-region";
 import { SITE } from "./config";
 
 // The form's validation lives with the server code so the "lead" function runs exactly the same
@@ -69,7 +70,7 @@ export async function submitLead(
   try {
     const res = await fetchFn(leadEndpoint(), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: functionHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         kind,
         ...fields,

@@ -1,7 +1,8 @@
 // CORS: only origins named in ALLOWED_ORIGINS are reflected. No wildcard.
 
 const BASE = {
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-dispatch-secret",
+  // x-region: the browser asks Supabase to run the function in the database's region (VITE_FUNCTION_REGION).
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-dispatch-secret, x-region",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   Vary: "Origin",
 };

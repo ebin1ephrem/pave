@@ -2,6 +2,7 @@
 // to the pave function's public unsubscribe_reminders action. Nothing is stored on the device.
 
 import { readSupabaseEnv } from "@/lib/config";
+import { functionHeaders } from "@/lib/function-region";
 
 /** The pave server function, on the project named by VITE_SUPABASE_URL. */
 export function paveEndpoint(env: Record<string, unknown> = import.meta.env): string {
@@ -31,7 +32,7 @@ export async function stopReminders(token: string, fetchFn: Fetch = fetch, endpo
   try {
     const res = await fetchFn(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: functionHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ action: "unsubscribe_reminders", token }),
     });
     const body = (await res.json().catch(() => ({}))) as { message?: unknown; error?: unknown };
