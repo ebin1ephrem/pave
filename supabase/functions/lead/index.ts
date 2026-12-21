@@ -4,8 +4,10 @@
 //
 // Settings (function secrets): ALLOWED_ORIGINS, RATE_LIMIT_SALT, TURNSTILE_SECRET_KEY,
 // LEAD_DAILY_EMAIL_CAP (optional, default 100), NOTIFY_TO (staff address), PRIVACY_NOTIFY_TO
-// (optional: where privacy requests go; falls back to NOTIFY_TO), EMAIL_FROM (sender),
-// BREVO_API_KEY or RESEND_API_KEY. NOTIFY_TO and EMAIL_FROM are separate settings; neither falls
+// (optional: where privacy requests go; falls back to NOTIFY_TO), EMAIL_FROM (sender, an
+// @getpave.si address), RESEND_API_KEY (sends the emails), EMAIL_PROVIDER (optional: "brevo"
+// switches sending back to Brevo), BREVO_API_KEY (the CRM contact sync, and sending only when
+// EMAIL_PROVIDER is "brevo"). NOTIFY_TO and EMAIL_FROM are separate settings; neither falls
 // back to the other. Without TURNSTILE_SECRET_KEY every request is refused (fail closed).
 // Privacy requests are never added to the CRM, never send the requester an email, and are not held
 // back by the daily email cap.
@@ -42,6 +44,7 @@ const NOTIFY_TO = Deno.env.get("NOTIFY_TO")?.trim() || null;
 const PRIVACY_NOTIFY_TO = Deno.env.get("PRIVACY_NOTIFY_TO")?.trim() || null;
 const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY")?.trim() || null;
 const MAIL: MailSettings = {
+  EMAIL_PROVIDER: Deno.env.get("EMAIL_PROVIDER"),
   BREVO_API_KEY: BREVO_API_KEY ?? undefined,
   RESEND_API_KEY: Deno.env.get("RESEND_API_KEY"),
   EMAIL_FROM: Deno.env.get("EMAIL_FROM"),
@@ -68,7 +71,7 @@ async function followUp(id: string, row: LeadRow, sendEmails: boolean) {
     log(`lead ${id}: daily email cap (${DAILY_EMAIL_CAP}) reached; stored as queued_no_email, no email sent`);
   } else if (staff) {
     tasks.push(
-      sendMail({ to: staff, replyTo: row.work_email, ...staffNotification(row) }, MAIL).then((r) =>
+      sendMail({ to: staff, replyTo: row.work_email, ...staffNotification(row), idempotencyKey: `lead-${id}-staff` }, MAIL).then((r) =>
         log(`lead ${id}: staff notification ${r.status} (${r.detail})`),
       ),
     );
@@ -83,7 +86,7 @@ async function followUp(id: string, row: LeadRow, sendEmails: boolean) {
   const confirmation = sendEmails ? visitorConfirmation(row) : null;
   if (confirmation) {
     tasks.push(
-      sendMail({ to: row.work_email, ...confirmation }, MAIL).then((r) => log(`lead ${id}: confirmation to ${who} ${r.status} (${r.detail})`)),
+      sendMail({ to: row.work_email, ...confirmation, idempotencyKey: `lead-${id}-confirmation` }, MAIL).then((r) => log(`lead ${id}: confirmation to ${who} ${r.status} (${r.detail})`)),
     );
   }
 

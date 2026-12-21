@@ -10,7 +10,11 @@ Work through the steps in order. Do not start a step until the one before it is 
 1. CI is green on the latest `launch` commit: typecheck, tests, `validate:framework`, `check:banned`, build and `check:bundle` (`.github/workflows/ci.yml`).
 2. The pull request from `launch` into `main` is open, reviewed and ready to merge. Do not merge it yet (step 5).
 3. Legal text status is written down. While `LEGAL_TEXT_PENDING` is true in `src/content/consent.ts`, the consent wording, the privacy request notice and the Privacy Policy and Terms pages are placeholders. Either the lawyer's text is in, or Merstra has agreed in writing to launch with the placeholders.
-4. Email sender decided: Brevo or Resend. The functions use Brevo when `BREVO_API_KEY` is set, otherwise Resend. The sender domain in `EMAIL_FROM` is verified with that provider (SPF and DKIM).
+4. Email sender ready: Resend sends every service email (invitations, reminders, evidence requests, lead staff notifications, visitor confirmations, privacy request notifications) and, through Supabase Auth's SMTP setting, the sign-in emails.
+   - `getpave.si` is verified in Resend (SPF and DKIM records added in DNS and shown as verified).
+   - A production Resend API key exists and is stored in the password manager.
+   - Brevo stays for newsletters and for the CRM contact sync of demo and sample leads only. Brevo adds its own Unsubscribe header to anything it sends, and a founder who presses it is blocked from every later email, sign-in included. That is why service email moved to Resend.
+   - Resend's free plan stops at 100 emails a day. Past that, emails fail with `daily_quota_exceeded` in the logs and show as `failed` in the outbox. Check the plan against the expected invitation volume before a large cohort is invited.
 5. Backup:
    1. Confirm the production project's backups in the dashboard (Database → Backups). Note the time of the latest one.
    2. If point-in-time recovery is not on, take a manual dump from a trusted machine, for example `supabase db dump --linked` into a file stored outside git.
@@ -34,8 +38,10 @@ Set these under Edge Functions → Secrets on the production project.
 | `TURNSTILE_SECRET_KEY` | lead | Cloudflare Turnstile server key. Without it, `lead` refuses every form (fail closed). | **NEW**: a production widget for `getpave.si` |
 | `ALLOWED_ORIGINS` | pave, lead | Origins the browser may call from: the production site only. | Production value |
 | `SITE_URL` | pave | Base address for links in emails. | Production value |
-| `EMAIL_FROM` | pave, lead | Sender address on a verified domain. | Production value |
-| `BREVO_API_KEY` or `RESEND_API_KEY` | pave, lead | Sends email. Brevo is used if both are set. `BREVO_API_KEY` also adds demo and contact leads to the Brevo CRM (never privacy requests). | **NEW**: a production key |
+| `EMAIL_FROM` | pave, lead | Sender of every service email. Must be an `@getpave.si` address: with any other address, Resend sending stops and the logs show "Email configuration error". | Production value |
+| `RESEND_API_KEY` | pave, lead | Sends every service email through Resend. Without it no service email goes out (the logs name the missing setting), and invitations fall back to Supabase's own sign-in email. | **NEW**: the production Resend key |
+| `EMAIL_PROVIDER` | pave, lead | Optional. Leave it unset (or `resend`) for Resend. Set it to `brevo` only as an emergency fallback: sending then goes back through Brevo's transactional API, with Brevo's unsubscribe problem. | **NEW**: leave unset |
+| `BREVO_API_KEY` | lead (and pave only when `EMAIL_PROVIDER` is `brevo`) | Adds demo and sample leads to the Brevo CRM (never privacy requests). Sends email only when `EMAIL_PROVIDER` is `brevo`. | Production key |
 | `NOTIFY_TO` | lead | Staff inbox for demo, footer and contact leads. Use a shared mailbox. | Production value |
 | `PRIVACY_NOTIFY_TO` | lead | Optional. Inbox for privacy requests; falls back to `NOTIFY_TO`. | Production value |
 | `LEAD_DAILY_EMAIL_CAP` | lead | Optional. Daily email cap for leads (default 100). Privacy requests are never held back by it. | Optional |
@@ -50,7 +56,22 @@ Also check Authentication → URL configuration:
 - the Site URL is the production site;
 - the redirect URLs include the production `/sign-in`.
 
-**Rollback:** setting a secret changes nothing until a function reads it. To undo, restore the earlier value from the password manager. Do not rotate `UNSUBSCRIBE_SECRET` after reminder emails have gone out.
+Then set up sign-in emails through Resend, by hand in the dashboard (Authentication → Emails → SMTP Settings → enable custom SMTP):
+
+| Field | Value |
+|---|---|
+| Host | `smtp.resend.com` |
+| Port | `465` |
+| Username | `resend` |
+| Password | the production Resend API key, pasted from the password manager. Never write it anywhere else. |
+| Sender email | `hello@getpave.si` |
+| Sender name | `PAVE` |
+
+Save, then send yourself a test sign-in link from the site. It must arrive from `hello@getpave.si` with no List-Unsubscribe header (in Gmail: Show original).
+
+**Emergency fallback to Brevo:** set `EMAIL_PROVIDER` to `brevo` (with `BREVO_API_KEY` set) and service emails go through Brevo again, with no code change. Sign-in emails follow the SMTP setting above, not this switch. Set `EMAIL_PROVIDER` back to unset once Resend works again.
+
+**Rollback:** setting a secret changes nothing until a function reads it. To undo, restore the earlier value from the password manager. Do not rotate `UNSUBSCRIBE_SECRET` after reminder emails have gone out. To undo the SMTP step, turn custom SMTP off again; sign-in emails then come from Supabase's built-in sender, which is rate-limited and not meant for production.
 
 ## 3. Migrations
 
@@ -146,7 +167,7 @@ select count(*) > 0 from pg_proc where pronamespace = 'public'::regnamespace and
 
 ## 4. Edge functions
 
-Deploy from the `launch` commit that will be merged, from a trusted machine. Deploy **both** functions, and only after migration #27:
+Deploy from the `launch` commit that will be merged, from a trusted machine. Deploy **both** functions, and only after migration #27 and after `RESEND_API_KEY` and an `@getpave.si` `EMAIL_FROM` are set (step 2): the new functions send through Resend by default, so without them no service email goes out.
 1. `supabase functions deploy pave --project-ref osgporxbqlmrufqyborv --no-verify-jwt`
 2. `supabase functions deploy lead --project-ref osgporxbqlmrufqyborv --no-verify-jwt`
 
@@ -201,10 +222,10 @@ Check: in the dashboard, both functions show the new deploy time. A `GET` to `/f
 
 Use test accounts and a test inbox only.
 1. **Sign-in:**
-   1. Request a link for the test manager; it arrives from `EMAIL_FROM`.
+   1. Request a link for the test manager; it arrives from `hello@getpave.si` (Resend SMTP, step 2).
    2. The link signs in once; opening it again shows "That link has expired or was already used."
 2. **Founder flow:**
-   1. Invite the test founder.
+   1. Invite the test founder. The invitation arrives from `EMAIL_FROM`, replies go to `hello@getpave.si`, and Show original has no List-Unsubscribe header. The Resend dashboard (Emails) lists it as delivered.
    2. They sign in and see the data notice; Continue records consent.
    3. They fill part of the Benchmark (Saved appears), add one evidence link, submit and see their results.
    4. `/account/privacy` shows the notice and both choices; toggle research on, then off.
@@ -226,7 +247,7 @@ Use test accounts and a test inbox only.
 6. **Reminder test:**
    1. On a test program only, open a window with a due date 3 days ahead.
    2. Wait for the 03:30 UTC run, or check the queue with `select template, status, created_at from public.email_outbox where template = 'reminder' order by created_at desc limit 5;`
-   3. Within the hour, the test founder's reminder shows as `sent` and arrives with a working unsubscribe link.
+   3. Within the hour, the test founder's reminder shows as `sent` and arrives with a working unsubscribe link. Show original has PAVE's own one-click List-Unsubscribe header (pointing at the `pave` function), not a Brevo or Resend one.
    4. Close the test window afterwards.
 7. **PDF:** generate a profile for the test startup. It downloads, opens, and shows the framework version. Generate a cohort summary.
 8. **Logs:** in the Edge Function logs, check for "configuration error" lines and fix any secret they name.
@@ -238,7 +259,7 @@ Use test accounts and a test inbox only.
 | Step | How to undo |
 |---|---|
 | 1 Before | Nothing to undo. |
-| 2 Secrets | Restore earlier values from the password manager. Never rotate `UNSUBSCRIBE_SECRET` once emails are out. |
+| 2 Secrets | Restore earlier values from the password manager. Never rotate `UNSUBSCRIBE_SECRET` once emails are out. If Resend fails, set `EMAIL_PROVIDER` to `brevo` (no redeploy). |
 | 3 Migrations | Forward fix with a new migration. To stop email, unschedule the cron jobs. Restore the backup only as a last resort. |
 | 4 Functions | Redeploy `pave` and `lead` from the `main` commit noted in step 1. Keep `lead` new if #27 is applied. |
 | 5 Hostinger | Revert the merge on `main` through a pull request, or redeploy the noted commit. |

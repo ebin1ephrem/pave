@@ -1,9 +1,11 @@
-// Our own List-Unsubscribe headers, on every email sent through the email provider.
-// Without them Brevo adds its own, and one press of Gmail's "Unsubscribe" button makes Brevo block
-// every later email to that address, invitations included. With ours, the button never reaches
-// Brevo's block list:
-// - reminders: a one-click link to the pave function, which turns off reminder emails only;
-// - everything else: a mailto to the Merstra inbox, so a press sends us a message and blocks nothing.
+// Our own List-Unsubscribe headers.
+// - Reminders: a one-click link to the pave function, which turns off reminder emails only. Sent
+//   with every provider (ownHeadersFor).
+// - Every other email is a service email and carries no List-Unsubscribe header through Resend,
+//   the default provider (mailer.ts).
+// - The Brevo fallback (EMAIL_PROVIDER=brevo) still gives service emails a mailto to the Merstra
+//   inbox (GENERAL_HEADERS). Without it Brevo adds its own, and one press of Gmail's "Unsubscribe"
+//   button makes Brevo block every later email to that address, sign-in included.
 // Plain TypeScript with no Deno globals, so Vitest can test it.
 
 /** Where the "Unsubscribe" button writes for every email except reminders. */
@@ -47,6 +49,15 @@ export function headersFor(template: string, reminderOneClick: string | null): M
     return { "List-Unsubscribe": `<${reminderOneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
   }
   return { ...GENERAL_HEADERS };
+}
+
+/**
+ * The headers PAVE sets itself on one email: a reminder's (headersFor), and nothing for any other
+ * template, so a service email never carries a List-Unsubscribe header through Resend. The Brevo
+ * fallback adds the mailto header to emails without headers (mailer.ts).
+ */
+export function ownHeadersFor(template: string, reminderOneClick: string | null): MailHeaders | undefined {
+  return template === "reminder" ? headersFor(template, reminderOneClick) : undefined;
 }
 
 const NAME = /^[A-Za-z0-9-]{1,64}$/;

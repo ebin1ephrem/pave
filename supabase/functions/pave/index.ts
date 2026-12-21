@@ -7,7 +7,7 @@ import { corsHeaders, isAllowedOrigin, parseOrigins } from "../_shared/cors.ts";
 import { checkEmail, isReservedAddress, RESERVED_DETAIL } from "../_shared/email-check.ts";
 import { MAX_FOUNDERS_PER_CALL, planFounders, readFounderBatch, REPLACED_DETAIL } from "../_shared/founder-invites.ts";
 import { FOUNDER_LIMIT_MESSAGE, founderLimitError, isSharedMailbox, SHARED_MAILBOX_WARNING } from "../_shared/founders.ts";
-import { headersFor, ONE_CLICK_ACTION, oneClickUrl } from "../_shared/mail-headers.ts";
+import { ONE_CLICK_ACTION, oneClickUrl, ownHeadersFor } from "../_shared/mail-headers.ts";
 import { type MailSettings, NO_PROVIDER, providerOf, sendMail } from "../_shared/mailer.ts";
 import { redactEmails } from "../_shared/redact.ts";
 import { actionChecks, type Check, clientIp, hashIp, oneClickChecks, publicChecks, unsubscribeChecks, withinLimits } from "../_shared/ratelimit.ts";
@@ -21,8 +21,9 @@ import { oneClickUnsubscribe, pageFor, unsubscribeReminders } from "./unsubscrib
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-// Email: Brevo if BREVO_API_KEY is set, else Resend if RESEND_API_KEY is set (see _shared/mailer.ts).
+// Email: Resend by default; EMAIL_PROVIDER=brevo switches back to Brevo (see _shared/mailer.ts).
 const MAIL: MailSettings = {
+  EMAIL_PROVIDER: Deno.env.get("EMAIL_PROVIDER"),
   BREVO_API_KEY: Deno.env.get("BREVO_API_KEY"),
   RESEND_API_KEY: Deno.env.get("RESEND_API_KEY"),
   EMAIL_FROM: Deno.env.get("EMAIL_FROM"),
@@ -135,7 +136,8 @@ async function deliver(row: { id: string; to_email: string; template: string; pa
         payload.link = data.properties.action_link;
       }
       // Reminders: the page link in the text (token after #) and the one-click link in the header
-      // (token as a query value). Every other email gets the mailto header (headersFor).
+      // (token as a query value). Every other email is a service email: no List-Unsubscribe header
+      // through Resend (ownHeadersFor; the Brevo fallback adds its mailto one).
       let oneClick: string | null = null;
       if (row.template === "reminder") {
         const token = await stopTokenFor(row.to_email);
@@ -144,7 +146,11 @@ async function deliver(row: { id: string; to_email: string; template: string; pa
       }
       const mail = render(row.template, payload);
       if (!mail) return await done("failed", `Unknown template ${row.template}`);
-      const sent = await sendMail({ to: row.to_email, subject: mail.subject, text: mail.text, headers: headersFor(row.template, oneClick) }, MAIL);
+      // The outbox row id makes the idempotency key: a retry of this row is delivered at most once.
+      const sent = await sendMail(
+        { to: row.to_email, subject: mail.subject, text: mail.text, headers: ownHeadersFor(row.template, oneClick), idempotencyKey: `outbox-${row.id}` },
+        MAIL,
+      );
       return await done(sent.status, sent.detail);
     }
     if (row.template === "invitation") {

@@ -129,14 +129,17 @@ For the Merstra person supporting founders and program managers during a cohort.
 ## 12. A founder stopped getting ALL our emails
 
 - **Who asks:** a founder or a manager. Invitations, sign-in links and reminders all stop arriving, though the badge on Startups may still say Sent.
-- **Why it happens:** the address is on Brevo's block list. Before our own Unsubscribe header was added, one press of Gmail's "Unsubscribe" button on any PAVE email put the address there, and Brevo then blocks every later email to it. Since then, the button on a reminder turns off reminders only, and on any other email it sends a message to hello@merstra.com, so new blocks should not happen. A bounce or a spam complaint can still block an address.
-- **Check:** in Brevo, open the transactional email log and search for the founder's address. Look for "Unsubscribed" or "Blocked" against the latest emails.
+- **Why it happens:** the address is on the email service's block or suppression list. Service emails go through Resend, which adds no Unsubscribe header of its own: the button on a reminder turns off reminders only, and other service emails have no Unsubscribe button. A bounce or a spam complaint can still put an address on Resend's suppression list. Older blocks may still sit in Brevo, from before service email moved off Brevo, and matter again only if `EMAIL_PROVIDER` is switched to `brevo`.
+- **Check:**
+  1. In the Resend dashboard, open Emails and search for the founder's address. Look for "Bounced", "Complained" or "Suppressed" against the latest emails.
+  2. If nothing was sent at all today, look in the Edge Function logs for `daily_quota_exceeded`: Resend's daily limit was reached, and those emails show as failed. Failed emails are not sent again on their own: the next day, the manager presses Resend on Startups for an invitation, and a founder who needs a sign-in link asks for a new one.
+  3. Sign-in links go through Supabase Auth's SMTP setting, which also uses Resend, so the same search covers them.
 - **Fix:**
-  1. Remove the address from Brevo's blocked contacts: Settings, then Transactional, then Emails blocked or unsubscribed contacts, delete the address.
-     This applies only while service emails go through Brevo; if Resend is in use, check the Resend dashboard for suppressed addresses instead.
+  1. Remove the address from Resend's suppression list (in the Resend dashboard, on the email or under Suppressions).
+     Only while `EMAIL_PROVIDER` is `brevo`: also remove it from Brevo's blocked contacts (Settings, then Transactional, then Emails blocked or unsubscribed contacts).
   2. Resend: the manager presses Resend on the founder's line on Startups. For a sign-in link, the founder can also press "Send sign-in link" on the sign-in page.
   3. If they only wanted fewer reminders, point them to case 11 so they can turn reminders off without blocking anything.
-- **Tell them:** "Your address was blocked by our email service after an Unsubscribe click. We have removed the block and sent your email again. To stop only reminder emails, use Email settings on your Profile page."
+- **Tell them:** "Our email service had stopped sending to your address. We have removed the block and sent your email again. To stop only reminder emails, use Email settings on your Profile page."
 
 ## 13. The page says the link expired or was already used
 
