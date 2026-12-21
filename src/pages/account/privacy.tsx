@@ -122,7 +122,7 @@ export type DownloadStatus = { status: "idle" } | { status: "loading" } | { stat
 
 /**
  * "Download my data": fetches the caller's own data (my_data_export) and saves it as
- * pave-my-data-YYYY-MM-DD.json. Deletion is asked for through the privacy request form.
+ * pave-my-data-YYYY-MM-DD.json. Deletion is asked for by email or through the privacy request form.
  */
 export function DownloadMyData({
   download = () => downloadMyData(),
@@ -146,11 +146,7 @@ export function DownloadMyData({
   return (
     <div className="mt-4 grid gap-3" data-download="my-data">
       <p className="text-[14px] leading-relaxed">
-        To download a copy of your data, press Download my data. To have your data deleted, use the{" "}
-        <Link to="/privacy-request" className="underline underline-offset-2 hover:text-ink">
-          privacy request form
-        </Link>
-        .
+        To download a copy of your data, press Download my data. To have your data deleted, <ContactLine />
       </p>
       <div>
         <Button type="button" variant="secondary" onClick={run} disabled={loading} aria-busy={loading || undefined}>
@@ -173,8 +169,9 @@ export function DownloadMyData({
 }
 
 /**
- * "email <privacy contact>, or use the privacy request form." or, with no shareable address, "use the
- * privacy request form.". Used by the line non-founders see instead of the switches.
+ * "write to <privacy contact> or use the privacy request form." or, with no shareable address, "use
+ * the privacy request form.". Used for deletion requests and by the line non-founders see instead of
+ * the switches.
  */
 function ContactLine() {
   const contact = privacyContact();
@@ -185,11 +182,11 @@ function ContactLine() {
   );
   return contact ? (
     <>
-      email{" "}
+      write to{" "}
       <a href={`mailto:${contact}`} className="underline underline-offset-2 hover:text-ink">
         {contact}
-      </a>
-      , or use the {form}.
+      </a>{" "}
+      or use the {form}.
     </>
   ) : (
     <>use the {form}.</>

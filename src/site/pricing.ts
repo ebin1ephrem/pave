@@ -13,6 +13,16 @@ export interface ShownBand {
   price: string;
 }
 
+/**
+ * Whether the launch offer is still shown: true before `endsAt`, false from then on (and for a date
+ * that cannot be read). Checked in the visitor's browser each time the page renders, so the offer
+ * disappears on its own without a new build.
+ */
+export function launchOfferActive(endsAt: string, now: Date = new Date()): boolean {
+  const end = Date.parse(endsAt);
+  return Number.isFinite(end) && now.getTime() < end;
+}
+
 /** A configured price, or "On request" while none is set. */
 export function priceLabel(value: string | null | undefined): string {
   const v = value?.trim();

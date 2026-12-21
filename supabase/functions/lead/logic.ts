@@ -11,7 +11,7 @@ import {
   validPhone,
 } from "../_shared/demo-validation.ts";
 import { checkEmail } from "../_shared/email-check.ts";
-import { emailDate, greetingLine } from "../_shared/email-format.ts";
+import { EMAIL_FOOTER, emailDate, greetingLine } from "../_shared/email-format.ts";
 import {
   isRequestType,
   PRIVACY_REQUEST_NOTICE_VERSION,
@@ -338,7 +338,7 @@ const KIND_LABEL: Record<LeadKind, string> = {
   contact: "Contact message",
   privacy_request: "Privacy request",
 };
-const footer = "\n\nPAVE, the Venture Progression Assessment tool by Merstra.";
+const footer = EMAIL_FOOTER;
 
 /** The message to the staff address (NOTIFY_TO). Replies go to the visitor. */
 export function staffNotification(row: LeadRow): { subject: string; text: string } {

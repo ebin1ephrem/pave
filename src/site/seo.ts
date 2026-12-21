@@ -60,15 +60,14 @@ export function pageMeta(path: PublicPath): PageMeta {
       };
     case "/pricing":
       return {
-        title: "PAVE pricing — priced per evaluation",
-        description:
-          "One evaluation is one startup in one program: its Benchmark and Endline measurement, with the reports. Founders do not pay.",
+        title: "PAVE pricing — per program, per startup, per evaluation",
+        description: "PAVE is priced per program, per startup and per evaluation. The final price is on request. Founders do not pay.",
       };
     case "/about":
       return {
         title: "About PAVE and Merstra",
         description:
-          "PAVE is built by Merstra, a strategy and execution organisation working with startup programs in India and internationally.",
+          "About PAVE: what it measures, how it works and who is behind it.",
       };
     case "/demo":
       return {
@@ -84,9 +83,9 @@ export function pageMeta(path: PublicPath): PageMeta {
           "Answers to common questions about PAVE: who fills in the assessment, what counts as evidence and how scores change.",
       };
     case "/privacy":
-      return { title: "Privacy Policy — PAVE", description: "The Privacy Policy for PAVE, the Venture Progression Assessment tool from Merstra." };
+      return { title: "Privacy Policy — PAVE", description: "The Privacy Policy for PAVE, the Venture Progression Assessment tool." };
     case "/terms":
-      return { title: "Terms of Service — PAVE", description: "The Terms of Service for PAVE, the Venture Progression Assessment tool from Merstra." };
+      return { title: "Terms of Service — PAVE", description: "The Terms of Service for PAVE, the Venture Progression Assessment tool." };
     case "/privacy-request":
       return {
         title: "Privacy request — PAVE",

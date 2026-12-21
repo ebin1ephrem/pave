@@ -89,8 +89,8 @@ describe("the Privacy page", () => {
       expect(html).not.toContain('role="alert"');
       expect(html).not.toContain(SAVE_ERROR);
       expect(html).toContain(NOT_A_FOUNDER);
-      // The same contact line as "Your data": an address, or the privacy request form.
-      const tail = /href="mailto:[^"]+"/.test(html) ? "email" : "use the ";
+      // The same contact line as "Your data": the address or the privacy request form.
+      const tail = /href="mailto:[^"]+"/.test(html) ? "write to" : "use the ";
       expect(html).toContain(`${NOT_A_FOUNDER} ${tail}`);
     }
   });
@@ -125,10 +125,12 @@ describe("the Privacy page", () => {
     expect(html).toContain(">Retry<");
   });
 
-  it("says once how to get a copy (the button) and how to ask for deletion (the form), and links the Privacy Policy", () => {
+  it("says once how to get a copy (the button) and how to ask for deletion (the address or the form), and links the Privacy Policy", () => {
     const html = view(RECORD);
     expect(html.match(/To download a copy of your data, press Download my data\./g)).toHaveLength(1);
-    expect(html.match(/To have your data deleted, use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>\./g)).toHaveLength(1);
+    expect(
+      html.match(/To have your data deleted, write to <a [^>]*href="mailto:hello@getpave\.si"[^>]*>hello@getpave\.si<\/a> or use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>\./g),
+    ).toHaveLength(1);
     expect(html).not.toContain("To download or delete your data");
     expect(html).not.toContain("ask your program manager");
     expect(html).toContain('href="/privacy"');
@@ -201,7 +203,7 @@ describe("Download my data", () => {
     const html = render();
     expect(html).toMatch(/<button[^>]*>Download my data<\/button>/);
     expect(html).toContain("To download a copy of your data, press Download my data.");
-    expect(html).toMatch(/To have your data deleted, use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>/);
+    expect(html).toMatch(/To have your data deleted, write to <a [^>]*href="mailto:hello@getpave\.si"[^>]*>hello@getpave\.si<\/a> or use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>\./);
     expect(html).not.toContain(EXPORT_ERROR);
   });
 

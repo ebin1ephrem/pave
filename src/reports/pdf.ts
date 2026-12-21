@@ -25,7 +25,6 @@ const C = {
 };
 const BAND_FILL: Record<string, string> = { Explore: "#d8d8d8", Validate: C.ink, Scale: C.accent };
 const CONF_COLOR: Record<string, string> = { High: C.ok, Medium: C.warn, Low: C.danger };
-const FOOTER = "Merstra 2026";
 
 export interface Meta {
   code: string;
@@ -41,8 +40,11 @@ export interface Meta {
 /** Printed in the footer of every page of a sample profile. */
 export const SAMPLE_LABEL = "Sample data";
 
-/** Printed in the footer of every page of every PDF, real and sample: the PDFs are confidential. */
-export const CONFIDENTIAL_LINE = "Confidential, VPAF © Merstra";
+/**
+ * Printed in the footer of every page of every PDF, real and sample: the PDFs are confidential, and
+ * Merstra Foundation is named only as the legal owner.
+ */
+export const CONFIDENTIAL_LINE = "Confidential · Venture Progression Assessment Framework · © 2026 Merstra Foundation";
 
 let fontData: Promise<Record<string, string>> | null = null;
 
@@ -391,13 +393,14 @@ export function footerText(meta: Meta, page: number, pages: number): string {
 /** Footer baselines, measured up from the page's bottom edge: two lines below the rule at 13 mm. */
 const FOOTER_LINE_1 = 8.5;
 const FOOTER_LINE_2 = 5.2;
-/** Smallest gap between the left footer block and the right-hand footer text. */
+/** Smallest gap between the confidential line and report text on the same line. */
 const FOOTER_GAP = 6;
 
 /**
- * Every page's footer, below the rule (content never goes below it): on the left "Merstra 2026"
- * with the confidential line under it; on the right the report line. If the report line is ever
- * too long for the space beside the left block, it wraps onto the second line, right-aligned.
+ * Every page's footer, below the rule (content never goes below it): the report line on the first
+ * line, right-aligned, and the confidential line on the second, on the left. If the report line is
+ * ever too long for the first line, the rest goes on the second line, right-aligned, beside the
+ * confidential line.
  */
 function footers(doc: JsPDF, meta: Meta) {
   const n = doc.getNumberOfPages();
@@ -411,12 +414,14 @@ function footers(doc: JsPDF, meta: Meta) {
     doc.setFont("Inter", "normal");
     doc.setFontSize(7.5);
     doc.setTextColor(C.muted);
-    doc.text(FOOTER, 18, h - FOOTER_LINE_1);
     doc.text(CONFIDENTIAL_LINE, 18, h - FOOTER_LINE_2);
-    const left = Math.max(doc.getTextWidth(FOOTER), doc.getTextWidth(CONFIDENTIAL_LINE));
-    const room = w - 36 - left - FOOTER_GAP;
-    const right = doc.splitTextToSize(footerText(meta, i, n), room) as string[];
-    right.slice(0, 2).forEach((line, k) => doc.text(line, w - 18, h - (k === 0 ? FOOTER_LINE_1 : FOOTER_LINE_2), { align: "right" }));
+    const [first = "", ...rest] = doc.splitTextToSize(footerText(meta, i, n), w - 36) as string[];
+    doc.text(first, w - 18, h - FOOTER_LINE_1, { align: "right" });
+    if (rest.length) {
+      const room = w - 36 - doc.getTextWidth(CONFIDENTIAL_LINE) - FOOTER_GAP;
+      const second = (doc.splitTextToSize(rest.join(" "), room) as string[])[0] ?? "";
+      doc.text(second, w - 18, h - FOOTER_LINE_2, { align: "right" });
+    }
   }
 }
 
@@ -435,7 +440,7 @@ export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promi
   const { GState } = await import("jspdf");
   const opacity = (o: number) => doc.setGState(new GState({ opacity: o }));
   const l = new Layout(doc);
-  doc.setProperties({ title: `Venture Progression Profile: ${safe(p.startup)}`, subject: `${p.checkpoint} · ${safe(p.program)}`, author: "PAVE by Merstra", creator: "PAVE" });
+  doc.setProperties({ title: `Venture Progression Profile: ${safe(p.startup)}`, subject: `${p.checkpoint} · ${safe(p.program)}`, author: "PAVE", creator: "PAVE" });
 
   // Cover ----------------------------------------------------------------------------------
   brand(l, l.left, 20);
@@ -593,7 +598,7 @@ export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promi
 export async function renderCohortSummary(c: CohortSummary, meta: Meta): Promise<Blob> {
   const doc = await newDoc("landscape");
   const l = new Layout(doc, 16, 18);
-  doc.setProperties({ title: `Cohort summary: ${safe(c.program)}`, subject: c.checkpoint, author: "PAVE by Merstra", creator: "PAVE" });
+  doc.setProperties({ title: `Cohort summary: ${safe(c.program)}`, subject: c.checkpoint, author: "PAVE", creator: "PAVE" });
 
   brand(l, l.left, 16);
   if (meta.logo) {

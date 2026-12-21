@@ -7,22 +7,16 @@ import {
   COHORT_EYEBROW,
   COHORT_LEDE_NAMED,
   COHORT_LEDE_UNNAMED,
-  COHORT_PERMISSION_NOTE,
   COHORT_RESULTS,
+  COHORT_SOURCE,
   COHORT_TITLE,
 } from "@/site/cohort-results-content";
 import { DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
+import { STATS } from "@/site/stats";
 import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content";
-import { CheckList, Eyebrow, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
+import { CheckList, Eyebrow, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 import { CohortGridPreview, EvidenceGapPreview, ProfilePreview } from "@/site/components/visuals";
 import { FaqList } from "./faq";
-
-const STATS = [
-  { value: "6", label: "dimensions assessed" },
-  { value: "9", label: "stages per dimension" },
-  { value: "3", label: "checkpoints: Benchmark, Midline, Endline" },
-  { value: "1", label: "report per startup: the Venture Progression Profile" },
-];
 
 const PROBLEMS = [
   { icon: ShieldOff, title: "Scores without proof.", body: "A founder says they have customers. Nobody asked to see the invoice." },
@@ -99,7 +93,7 @@ export default function Home() {
       {/* Stat strip */}
       <div className="border-y border-line bg-subtle">
         <div className="page-shell">
-          <dl className="grid grid-cols-2 gap-px bg-line lg:grid-cols-4">
+          <dl className="grid grid-cols-1 gap-px bg-line sm:grid-cols-3">
             {STATS.map((s) => (
               <div key={s.label} className="flex flex-col-reverse justify-end gap-2 bg-subtle px-4 py-8 lg:px-8">
                 <dt className="max-w-[24ch] text-[13.5px] leading-snug text-muted">{s.label}</dt>
@@ -268,15 +262,14 @@ export default function Home() {
         </Section>
       ) : null}
 
-      {/* Proof from the field: held back until the program's written permission (SHOW_COHORT_RESULTS). */}
+      {/* Proof from the field: shown with the program's written permission (SHOW_COHORT_RESULTS). */}
       {SHOW_COHORT_RESULTS ? (
         <Section tone="subtle">
           <div className="grid gap-12 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
             <div>
               <SectionTitle eyebrow={COHORT_EYEBROW} title={COHORT_TITLE} />
-              <Pending note={COHORT_PERMISSION_NOTE} block>
-                <p className="lede mt-5">{SITE.iptifNamed ? COHORT_LEDE_NAMED : COHORT_LEDE_UNNAMED}</p>
-              </Pending>
+              <p className="lede mt-5">{SITE.iptifNamed ? COHORT_LEDE_NAMED : COHORT_LEDE_UNNAMED}</p>
+              <p className="mt-5 text-[13px] leading-relaxed text-muted">{COHORT_SOURCE}</p>
             </div>
             <dl className="grid gap-3 sm:grid-cols-2">
               {COHORT_RESULTS.map((r, i) => (

@@ -3,19 +3,21 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { SITE } from "@/site/config";
 import { PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
-import { priceLabel, shownBands } from "@/site/pricing";
+import { launchOfferActive, priceLabel, shownBands } from "@/site/pricing";
 
-export default function Pricing() {
+/** `now` is for tests; the page itself always checks the offer against the visitor's clock. */
+export default function Pricing({ now }: { now?: Date } = {}) {
   usePageMeta("/pricing");
   const price = priceLabel(SITE.pricing.perEvaluation);
   const bands = shownBands(SITE.pricing.volumeBands);
+  const offer = launchOfferActive(SITE.pricing.launchOffer.endsAt, now);
 
   return (
     <>
       <PageHero
         eyebrow="Pricing"
-        title="Priced per evaluation."
-        lede="One evaluation is one startup in one program: its Benchmark and Endline measurement, with the reports. Founders do not pay."
+        title="Priced per program, per startup, per evaluation."
+        lede="One evaluation is one startup in one program, with its reports. The final price is on request. Founders do not pay."
       />
 
       <Section>
@@ -23,13 +25,15 @@ export default function Pricing() {
           {/* The unit */}
           <div className="on-dark flex flex-col rounded-[16px] border border-ink bg-ink p-7 text-on-dark">
             <div className="flex items-center justify-between">
-              <h2 className="text-[22px] tracking-[-0.03em]">One evaluation</h2>
+              <h2 className="text-[22px] tracking-[-0.03em]">Price</h2>
               <span className="block h-[3px] w-9 rounded-full bg-accent" />
             </div>
-            <p className="mt-1.5 text-[14px] text-on-dark-muted">One startup in one program</p>
-            <p className="mt-8 font-display text-[32px] leading-none font-medium tracking-[-0.035em]">
-              {SITE.pricing.perEvaluation ? price : <Pending note="Price per evaluation">{price}</Pending>}
-            </p>
+            <p className="mt-1.5 text-[14px] text-on-dark-muted">Per program, per startup, per evaluation</p>
+            <p className="mt-8 font-display text-[32px] leading-none font-medium tracking-[-0.035em]">{price}</p>
+            <ul className="mt-6 grid gap-2 text-[14.5px] leading-relaxed">
+              {offer ? <li data-offer="launch">{SITE.pricing.launchOffer.text}</li> : null}
+              <li>{SITE.pricing.freeStartups}</li>
+            </ul>
             <div className="mt-auto pt-8">
               <Button asChild className="w-full" variant="accent">
                 <Link to="/demo">
@@ -40,19 +44,18 @@ export default function Pricing() {
           </div>
 
           {/* What is included */}
-          <Pending note="What one evaluation includes" block>
-            <div className="h-full rounded-[16px] border border-line p-7">
-              <h2 className="text-[22px] tracking-[-0.03em]">What one evaluation includes</h2>
-              <ul className="mt-6 grid gap-2.5 text-[14.5px] text-muted">
-                {SITE.pricing.included.map((item) => (
-                  <li key={item} className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </Pending>
+          <div className="h-full rounded-[16px] border border-line p-7">
+            <h2 className="text-[22px] tracking-[-0.03em]">What one evaluation includes</h2>
+            <ul className="mt-6 grid gap-2.5 text-[14.5px] text-muted">
+              {SITE.pricing.included.map((item) => (
+                <li key={item} className="flex items-start gap-2.5">
+                  <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-6 text-[14.5px] leading-relaxed">{SITE.pricing.midlineRule}</p>
+          </div>
         </div>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-2">

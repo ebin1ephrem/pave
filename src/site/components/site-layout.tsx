@@ -192,7 +192,7 @@ function SiteFooter() {
               <Brand className="text-on-dark" />
             </Link>
             <p className="mt-4 max-w-[34ch] text-[14px] leading-relaxed text-on-dark-muted">
-              PAVE is the Venture Progression Assessment tool from Merstra.
+              PAVE is the Venture Progression Assessment tool.
             </p>
             {email ? (
               <p className="mt-3 text-[13.5px]">
@@ -222,7 +222,7 @@ function SiteFooter() {
         </div>
         <div className="mt-14 flex flex-col gap-2 border-t border-line pt-6 text-[12.5px] text-on-dark-faint sm:flex-row sm:justify-between">
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>© 2026 Merstra. All rights reserved.</span>
+            <span>© 2026 Merstra Foundation</span>
             <button
               type="button"
               onClick={openCookieSettings}

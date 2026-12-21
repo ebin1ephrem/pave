@@ -71,7 +71,7 @@ describe("the sample profile PDF", () => {
 
   it("prints the confidential line in the footer of every page of the sample and of a normal profile", async () => {
     const { renderStartupProfile, CONFIDENTIAL_LINE } = await pdf();
-    expect(CONFIDENTIAL_LINE).toBe("Confidential, VPAF © Merstra");
+    expect(CONFIDENTIAL_LINE).toBe("Confidential · Venture Progression Assessment Framework · © 2026 Merstra Foundation");
     for (const sample of [true, false]) {
       drawn.length = 0;
       await renderStartupProfile(sampleProfile(), meta(sample));
@@ -82,7 +82,7 @@ describe("the sample profile PDF", () => {
     }
   });
 
-  it("the longest footer (sample, confidential line, long code, version and date) fits beside the left block on one line, below all content", async () => {
+  it("the longest footer (sample, long code, version and date) fits on the first line, with the confidential line alone on the second, below all content", async () => {
     const { renderStartupProfile, CONFIDENTIAL_LINE, SAMPLE_LABEL } = await pdf();
     const longest: Meta = { code: "VPP-2026-AAAAAA", generatedAt: new Date("2026-09-30T00:00:00Z"), frameworkVersion: "10.10", sample: true };
     await renderStartupProfile(sampleProfile(), longest);
@@ -94,28 +94,36 @@ describe("the sample profile PDF", () => {
       const report = on.filter((d) => d.text.startsWith(`${SAMPLE_LABEL} · `));
       expect(report).toHaveLength(1);
       expect(report[0]!.text).toMatch(/ · Page \d+ of \d+$/);
-      const leftBlock = on.filter((d) => d.text === "Merstra 2026" || d.text === CONFIDENTIAL_LINE);
-      expect(leftBlock).toHaveLength(2);
-      const leftEnd = Math.max(...leftBlock.map((d) => d.x + d.width));
-      // At least 6 mm between the blocks, with room to spare for two more page-number digits.
-      expect(report[0]!.x - leftEnd).toBeGreaterThan(6 + 4);
+      const leftBlock = on.filter((d) => d.text === CONFIDENTIAL_LINE);
+      expect(leftBlock).toHaveLength(1);
+      // The report line is on the first footer line, the confidential line on the second.
+      expect(report[0]!.y).toBeLessThan(leftBlock[0]!.y);
+      // Both fit inside the margins, with room to spare for two more page-number digits.
+      expect(report[0]!.x).toBeGreaterThan(18 + 4);
       expect(report[0]!.x + report[0]!.width).toBeLessThanOrEqual(210 - 18 + 0.01);
+      expect(leftBlock[0]!.x).toBeCloseTo(18);
+      expect(leftBlock[0]!.x + leftBlock[0]!.width).toBeLessThanOrEqual(210 - 18);
+      // Nothing else is drawn on the confidential line's baseline.
+      expect(on.filter((d) => d.y === leftBlock[0]!.y)).toHaveLength(1);
       // Footer text sits below the rule and inside the page; everything else stays above the rule.
       for (const d of [...report, ...leftBlock]) expect(d.y > RULE && d.y < PAGE_H - 4).toBe(true);
       for (const d of on.filter((x) => !report.includes(x) && !leftBlock.includes(x))) expect(d.y).toBeLessThan(RULE);
     }
   });
 
-  it("wraps a report line too long for one line onto the second line, right-aligned, without touching the left block", async () => {
+  it("wraps a report line too long for one line onto the second line, right-aligned, without touching the confidential line", async () => {
     const { renderStartupProfile, CONFIDENTIAL_LINE } = await pdf();
-    await renderStartupProfile(sampleProfile(), { ...meta(true), code: "X".repeat(60) });
+    await renderStartupProfile(sampleProfile(), { ...meta(true), code: "X".repeat(60) + " " + "Y".repeat(60) });
     const page1 = drawn.filter((d) => d.page === 1 && d.y > 297 - 13);
-    const left = page1.filter((d) => d.text === "Merstra 2026" || d.text === CONFIDENTIAL_LINE);
+    const left = page1.filter((d) => d.text === CONFIDENTIAL_LINE);
     const right = page1.filter((d) => !left.includes(d));
+    expect(left).toHaveLength(1);
     expect(right).toHaveLength(2);
-    const leftEnd = Math.max(...left.map((d) => d.x + d.width));
-    for (const r of right) expect(r.x).toBeGreaterThanOrEqual(leftEnd + 6 - 0.01);
-    expect(right.map((r) => r.y)).toEqual(left.map((l) => l.y));
+    const [first, second] = [...right].sort((a, b) => a.y - b.y);
+    expect(first!.y).toBeLessThan(left[0]!.y);
+    expect(second!.y).toBe(left[0]!.y);
+    expect(second!.x).toBeGreaterThanOrEqual(left[0]!.x + left[0]!.width + 6 - 0.01);
+    for (const r of right) expect(r.x + r.width).toBeLessThanOrEqual(210 - 18 + 0.01);
   });
 
   it("footerText is unchanged when the flag is not set", async () => {

@@ -8,49 +8,63 @@
  */
 export const SITE = {
   /**
-   * Public contact address: the footer, the demo page and the demo form's error message.
-   * This is the only place in the source where the address may be written. null hides it.
+   * The one public address, for general questions, partnerships and privacy requests: the footer,
+   * the demo page, the demo form's error message and the signed-in Privacy page.
+   * This is the only place in the site source where the address may be written. null hides it.
    */
-  contactEmail: "gangotri@getpave.si" as string | null,
-  /** [TBD] Partnerships and research inbox. null falls back to contactEmail. */
+  contactEmail: "hello@getpave.si" as string | null,
+  /**
+   * Partnerships and research inbox. null falls back to contactEmail (hello@getpave.si), the one
+   * public address; set it only if partnerships ever get an address of their own.
+   */
   partnershipsEmail: null as string | null,
   /**
-   * [TBD] Privacy contact, for data copies and deletion (the signed-in Privacy page). null falls back
-   * to contactEmail, but only when that is a role address (privacy@, hello@ and the like), never a
-   * person's own mailbox.
+   * Privacy contact, for data copies, deletion and other privacy requests. Shown as an address only;
+   * if the people behind it are ever named in public, it is only as "PAVE privacy team".
    */
-  privacyEmail: null as string | null,
+  privacyEmail: "hello@getpave.si" as string | null,
 
-  /** [CONFIRM] Addresses to show. */
+  /** Confirmed: the two offices. */
   offices: "Kochi, India · Stockholm, Sweden",
-  officesConfirmed: false,
+  officesConfirmed: true,
 
-  /** [CONFIRM] IPTIF's written permission to be named and to publish the figures. */
-  iptifNamed: false,
+  /** Confirmed: IPTIF's written permission to be named and to publish the figures. */
+  iptifNamed: true,
 
-  /** [CONFIRM] Demo length in minutes. */
+  /** Confirmed: demo length in minutes. */
   demoMinutes: 30,
-  demoMinutesConfirmed: false,
+  demoMinutesConfirmed: true,
 
-  /** [CONFIRM] Reply time for demo requests. */
+  /** Confirmed: reply time for demo requests. */
   responseTime: "two working days",
-  responseTimeConfirmed: false,
+  responseTimeConfirmed: true,
 
   /**
-   * Pricing is per evaluation: one startup in one program, measured at Benchmark and Endline,
-   * with the reports. Do not put a figure here until Merstra confirms it; null renders "On request".
+   * Pricing is per program, per startup and per evaluation (one startup in one program). The final
+   * price is on request: no figure is published. Do not put a figure here until Merstra confirms it;
+   * null renders "On request".
    */
   pricing: {
-    /** [CONFIRM] Price of one evaluation, as it should read on the page. null renders "On request". */
+    /** Price of one evaluation, as it should read on the page. null renders "On request" (decided). */
     perEvaluation: null as string | null,
 
-    /**
-     * [ASK] PLACEHOLDER, NOT SHOWN ON THE SITE: whether Midline is included in one evaluation.
-     * null = not decided. No visible copy says either way until this is answered.
-     */
-    midlineIncluded: null as boolean | null,
+    /** Confirmed: which checkpoints a program gets, by its length. */
+    midlineRule: "Midline is included for programs longer than 5 months. Shorter programs get Benchmark and Endline.",
 
-    /** [CONFIRM] What one evaluation includes. Do not mention Midline here until midlineIncluded is decided. */
+    /**
+     * Confirmed launch offer. Shown until the end of 31 March 2027 in India (IST, the earliest of
+     * the two office time zones), then hidden automatically (launchOfferActive in src/site/pricing.ts).
+     */
+    launchOffer: {
+      text: "Launch offer: 50% off until 31 March 2027.",
+      /** The first moment the offer is no longer shown: 1 April 2027, 00:00 IST. */
+      endsAt: "2027-04-01T00:00:00+05:30",
+    },
+
+    /** Confirmed: free startups per program, given as credit. */
+    freeStartups: "The first 5 startups in each program are free, as credit.",
+
+    /** What one evaluation includes. */
     included: [
       "Benchmark measurement across the six dimensions, with the evidence behind each score",
       "Endline measurement and the change from Benchmark to Endline",
@@ -96,12 +110,11 @@ export const SHOW_STAGE_DETAIL = false;
 
 /**
  * The home page's "In practice" section: results from the cohort PAVE was tested on
- * (src/site/cohort-results-content.ts). Off until the program has given written permission to
- * publish the figures; set to true afterwards (and SITE.iptifNamed if it may also be named). A plain
- * constant, fixed at build time, so the bundler drops the figures from the published JavaScript.
- * scripts/check-bundle.sh checks they are gone.
+ * (src/site/cohort-results-content.ts). On: the program has given written permission to be named
+ * and to publish the figures. A plain constant, fixed at build time; while it is false the bundler
+ * drops the figures and scripts/check-bundle.sh checks they are gone.
  */
-export const SHOW_COHORT_RESULTS = false;
+export const SHOW_COHORT_RESULTS = true;
 
 /** Shown in place of held-back scoring rules. */
 export const PROOF_ONLY_LINE = "Higher stages need proof a program manager can open.";

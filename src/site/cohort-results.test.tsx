@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as cohort from "./cohort-results-content";
-import { SHOW_COHORT_RESULTS } from "./config";
+import { SHOW_COHORT_RESULTS, SHOW_STAGE_DETAIL, SITE } from "./config";
+import * as stageDetail from "./stage-detail-content";
 
 /** Every figure and sentence in the held-back module. */
 const heldBack: string[] = [
@@ -12,6 +13,7 @@ const heldBack: string[] = [
   cohort.COHORT_TITLE,
   cohort.COHORT_LEDE_NAMED,
   cohort.COHORT_LEDE_UNNAMED,
+  cohort.COHORT_SOURCE,
   ...cohort.COHORT_RESULTS.flatMap((r) => [r.value, r.label]).filter((t) => t !== "0"),
 ];
 
@@ -43,8 +45,9 @@ afterEach(() => {
 });
 
 describe("SHOW_COHORT_RESULTS", () => {
-  it("is off until the program's written permission, as a plain constant the bundler can fold", () => {
-    expect(SHOW_COHORT_RESULTS).toBe(false);
+  it("is on, with the program's written permission, as a plain constant the bundler can fold", () => {
+    expect(SHOW_COHORT_RESULTS).toBe(true);
+    expect(SITE.iptifNamed).toBe(true);
     expect(readFileSync(join(__dirname, "config.ts"), "utf8")).toMatch(/^export const SHOW_COHORT_RESULTS = (false|true);$/m);
   });
 
@@ -61,12 +64,11 @@ describe("SHOW_COHORT_RESULTS", () => {
   });
 });
 
-describe("with the cohort results off (now)", () => {
+describe("with the cohort results off (if the flag is ever set back)", () => {
   it("shows none of the figures or their copy, even in development", async () => {
     for (const dev of [false, true]) {
       const { html } = await renderHome({ cohort: false, dev });
       for (const text of heldBack) expect(html.includes(text), `"${text}"`).toBe(false);
-      expect(html).not.toContain(cohort.COHORT_PERMISSION_NOTE);
     }
   });
 
@@ -79,20 +81,34 @@ describe("with the cohort results off (now)", () => {
   });
 });
 
-describe("with the cohort results on", () => {
-  it("shows the section exactly as before: eyebrow, title, unnamed lede and all four figures", async () => {
+describe("with the cohort results on (now)", () => {
+  it("shows the eyebrow, title, named lede, the source line exactly, and the four figures unchanged", async () => {
     const { html } = await renderHome({ cohort: true });
-    for (const text of [cohort.COHORT_EYEBROW, cohort.COHORT_TITLE, cohort.COHORT_LEDE_UNNAMED]) expect(html).toContain(text);
-    expect(html).not.toContain(cohort.COHORT_LEDE_NAMED);
+    for (const text of [cohort.COHORT_EYEBROW, cohort.COHORT_TITLE, cohort.COHORT_LEDE_NAMED]) expect(html).toContain(text);
+    expect(html).not.toContain(cohort.COHORT_LEDE_UNNAMED);
+    expect(cohort.COHORT_SOURCE).toBe("IPTIF EIR 2026 program, IIT Palakkad, nine startups, Benchmark to Endline.");
+    expect(html).toContain(`>${cohort.COHORT_SOURCE}</p>`);
+    expect(cohort.COHORT_RESULTS).toEqual([
+      { value: "2.61 → 3.39", label: "Average stage across the cohort" },
+      { value: "31 of 54", label: "Dimension scores advanced" },
+      { value: "8 of 9", label: "Startups advanced on Customer, the largest move" },
+      { value: "0", label: "Dimensions that declined for any startup" },
+    ]);
     for (const r of cohort.COHORT_RESULTS) {
       expect(html).toContain(`>${r.label}</dt>`);
       expect(html).toContain(r.value);
     }
   });
 
-  it("keeps the pending-permission marker in development, and the grey band between the report and the audiences", async () => {
-    expect((await renderHome({ cohort: true, dev: true })).html).toContain(`data-pending="${cohort.COHORT_PERMISSION_NOTE}"`);
-    expect((await renderHome({ cohort: true, dev: false })).html).not.toContain("data-pending=");
+  it("reveals no stage detail: SHOW_STAGE_DETAIL stays false and none of its text is on the page", async () => {
+    expect(SHOW_STAGE_DETAIL).toBe(false);
+    const { html } = await renderHome({ cohort: true, stage: false });
+    expect(html).not.toContain(stageDetail.HOME_SCORING_LINE);
+    for (const r of stageDetail.CHECKPOINT_RULES) expect(html).not.toContain(r.text);
+  });
+
+  it("has no pending-permission marker any more, and keeps the grey band between the report and the audiences", async () => {
+    for (const dev of [true, false]) expect((await renderHome({ cohort: true, dev })).html).not.toContain("data-pending=");
     const { tones } = await renderHome({ cohort: true });
     // Today's order: problem, product, steps, framework, evidence, report, in practice, audiences, questions.
     expect(tones).toEqual(["white", "grey", "white", "grey", "white", "grey", "grey", "white", "grey"]);

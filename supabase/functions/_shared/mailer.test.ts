@@ -266,7 +266,7 @@ describe("EMAIL_PROVIDER=brevo: the old Brevo path", () => {
     expect(bodyOf(reminder.calls[0]!).headers).toEqual({ "List-Unsubscribe": `<${ONE_CLICK}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
     for (const headers of [ownHeadersFor("invitation", null), ownHeadersFor("checkpoint_opened", ONE_CLICK), ownHeadersFor("evidence_requested", null), undefined]) {
       const r = await send({ ...mail, headers }, BREVO);
-      expect(bodyOf(r.calls[0]!).headers).toEqual({ "List-Unsubscribe": "<mailto:hello@merstra.com?subject=Unsubscribe>" });
+      expect(bodyOf(r.calls[0]!).headers).toEqual({ "List-Unsubscribe": "<mailto:hello@getpave.si?subject=Unsubscribe>" });
     }
   });
 

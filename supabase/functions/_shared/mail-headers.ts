@@ -3,13 +3,14 @@
 //   with every provider (ownHeadersFor).
 // - Every other email is a service email and carries no List-Unsubscribe header through Resend,
 //   the default provider (mailer.ts).
-// - The Brevo fallback (EMAIL_PROVIDER=brevo) still gives service emails a mailto to the Merstra
-//   inbox (GENERAL_HEADERS). Without it Brevo adds its own, and one press of Gmail's "Unsubscribe"
-//   button makes Brevo block every later email to that address, sign-in included.
+// - The Brevo fallback (EMAIL_PROVIDER=brevo) still gives service emails a mailto to the public
+//   inbox, hello@getpave.si (GENERAL_HEADERS). Without it Brevo adds its own, and one press of
+//   Gmail's "Unsubscribe" button makes Brevo block every later email to that address, sign-in
+//   included.
 // Plain TypeScript with no Deno globals, so Vitest can test it.
 
 /** Where the "Unsubscribe" button writes for every email except reminders. */
-export const UNSUBSCRIBE_MAILBOX = "hello@merstra.com";
+export const UNSUBSCRIBE_MAILBOX = "hello@getpave.si";
 export const MAILTO_UNSUBSCRIBE = `mailto:${UNSUBSCRIBE_MAILBOX}?subject=Unsubscribe`;
 
 /** The query value that marks the one-click header link (never the page link). */

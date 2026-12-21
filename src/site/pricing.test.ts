@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SITE } from "./config";
-import { ON_REQUEST, bandRange, priceLabel, shownBands } from "./pricing";
+import { ON_REQUEST, bandRange, launchOfferActive, priceLabel, shownBands } from "./pricing";
 
 describe("priceLabel", () => {
   it("shows a configured price", () => {
@@ -49,17 +49,40 @@ describe("SITE.pricing", () => {
     expect(SITE.pricing.perEvaluation).toBeNull();
     expect(SITE.pricing.volumeBands.every((b) => b.from === null && b.to === null && b.price === null)).toBe(true);
   });
-  it("leaves the Midline question open and out of the visible copy", () => {
-    expect(SITE.pricing.midlineIncluded).toBeNull();
-    const visible = [...SITE.pricing.included, SITE.pricing.pilotNote].join(" ");
-    expect(visible).not.toMatch(/midline/i);
-    const page = readFileSync(join(__dirname, "pages", "pricing.tsx"), "utf8");
-    const pricingSection = page.slice(0, page.indexOf("Emerging Markets Edition"));
-    expect(pricingSection).not.toMatch(/midline/i);
+  it("states the Midline rule: included for programs longer than 5 months, Benchmark and Endline for shorter ones", () => {
+    expect(SITE.pricing.midlineRule).toBe("Midline is included for programs longer than 5 months. Shorter programs get Benchmark and Endline.");
+  });
+  it("gives the first 5 startups in each program free, as credit", () => {
+    expect(SITE.pricing.freeStartups).toBe("The first 5 startups in each program are free, as credit.");
+  });
+  it("keeps the Emerging Markets Edition and the assessment service hidden", () => {
+    expect(SITE.showEmergingMarkets).toBe(false);
+    expect(SITE.showAssessmentService).toBe(false);
   });
   it("includes Benchmark and Endline in one evaluation", () => {
     const text = SITE.pricing.included.join(" ");
     expect(text).toMatch(/Benchmark/);
     expect(text).toMatch(/Endline/);
+  });
+});
+
+describe("launch offer", () => {
+  const ends = SITE.pricing.launchOffer.endsAt;
+
+  it("is 50% off until 31 March 2027", () => {
+    expect(SITE.pricing.launchOffer.text).toBe("Launch offer: 50% off until 31 March 2027.");
+    expect(ends).toBe("2027-04-01T00:00:00+05:30");
+  });
+
+  it("shows through the last minute of 31 March 2027 in India, and is hidden from 1 April", () => {
+    expect(launchOfferActive(ends, new Date("2026-12-21T12:00:00Z"))).toBe(true);
+    expect(launchOfferActive(ends, new Date("2027-03-31T23:59:00+05:30"))).toBe(true);
+    expect(launchOfferActive(ends, new Date("2027-04-01T00:00:00+05:30"))).toBe(false);
+    expect(launchOfferActive(ends, new Date("2027-04-02T00:00:00Z"))).toBe(false);
+    expect(launchOfferActive(ends, new Date("2028-01-01T00:00:00Z"))).toBe(false);
+  });
+
+  it("is hidden when the end date cannot be read", () => {
+    expect(launchOfferActive("not a date", new Date("2026-12-21T12:00:00Z"))).toBe(false);
   });
 });

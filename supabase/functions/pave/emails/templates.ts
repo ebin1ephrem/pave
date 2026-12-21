@@ -1,6 +1,6 @@
 // Every email PAVE sends. One function per template; plain wording, no marketing.
 
-import { emailDate, greetingLine } from "../../_shared/email-format.ts";
+import { EMAIL_FOOTER, emailDate, greetingLine } from "../../_shared/email-format.ts";
 import { parseSender } from "../../_shared/mailer.ts";
 
 export type TemplateName =
@@ -29,7 +29,7 @@ const cp = (p: Payload) => p.label || (CHECKPOINT[p.checkpoint ?? ""] ?? "assess
 /** The due date as "26 Dec 2026"; the payload holds it as a calendar date (2026-12-26). */
 const dueOn = (p: Payload) => emailDate(p.due_date);
 const due = (p: Payload) => (dueOn(p) ? ` It is due on ${dueOn(p)}.` : "");
-const footer = "\n\nPAVE, the Venture Progression Assessment tool by Merstra.";
+const footer = EMAIL_FOOTER;
 
 /**
  * Who to write to when EMAIL_FROM is not set, not a plain address, or a no-reply address.

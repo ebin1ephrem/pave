@@ -10,12 +10,12 @@ describe("List-Unsubscribe headers per email type", () => {
     expect(headersFor("reminder", url)).toEqual({ "List-Unsubscribe": `<${url}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
   });
 
-  it("every other email: the mailto to hello@merstra.com with subject Unsubscribe, and no one-click header", () => {
-    expect(MAILTO_UNSUBSCRIBE).toBe("mailto:hello@merstra.com?subject=Unsubscribe");
+  it("every other email: the mailto to hello@getpave.si with subject Unsubscribe, and no one-click header", () => {
+    expect(MAILTO_UNSUBSCRIBE).toBe("mailto:hello@getpave.si?subject=Unsubscribe");
     for (const t of ["invitation", "checkpoint_opened", "evidence_requested", "checkpoint_reopened", "lead_confirmation", "staff_notification"]) {
-      expect(headersFor(t, oneClickUrl(FN, "abc.def"))).toEqual({ "List-Unsubscribe": "<mailto:hello@merstra.com?subject=Unsubscribe>" });
+      expect(headersFor(t, oneClickUrl(FN, "abc.def"))).toEqual({ "List-Unsubscribe": "<mailto:hello@getpave.si?subject=Unsubscribe>" });
     }
-    expect(GENERAL_HEADERS).toEqual({ "List-Unsubscribe": "<mailto:hello@merstra.com?subject=Unsubscribe>" });
+    expect(GENERAL_HEADERS).toEqual({ "List-Unsubscribe": "<mailto:hello@getpave.si?subject=Unsubscribe>" });
   });
 
   it("a reminder without a one-click link (no secret, or not https) falls back to the mailto", () => {

@@ -55,12 +55,12 @@ describe("reminder email", () => {
     for (const kind of ["due_in_7", "due_in_3", "overdue"]) {
       const r = reminder({ kind });
       expect(r.text.length).toBeLessThan(500);
-      expect(r.text.trimEnd().endsWith("PAVE, the Venture Progression Assessment tool by Merstra.")).toBe(true);
+      expect(r.text.trimEnd().endsWith("PAVE, Venture Progression Assessment Framework\n© 2026 Merstra Foundation")).toBe(true);
     }
   });
 });
 
-const FOOTER = "PAVE, the Venture Progression Assessment tool by Merstra.";
+const FOOTER = "PAVE, Venture Progression Assessment Framework\n© 2026 Merstra Foundation";
 const ALL = ["invitation", "checkpoint_opened", "reminder", "evidence_requested", "checkpoint_reopened"];
 
 describe("the Stop these reminders line", () => {
@@ -69,7 +69,7 @@ describe("the Stop these reminders line", () => {
   it("is in every kind of reminder, just above the PAVE footer, when the link is given", () => {
     for (const kind of ["due_in_7", "due_in_3", "overdue"]) {
       const r = reminder({ kind, unsubscribe: STOP });
-      expect(r.text).toContain(`\n\nStop these reminders: ${STOP}\n\nPAVE, the Venture Progression Assessment tool by Merstra.`);
+      expect(r.text).toContain(`\n\nStop these reminders: ${STOP}\n\n${FOOTER}`);
     }
   });
 
