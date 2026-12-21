@@ -6,6 +6,8 @@ import {
   loadPrivacy,
   noticeMeta,
   NOT_A_FOUNDER,
+  downloadMyData,
+  EXPORT_ERROR,
   saveChoice,
   showsChoices,
   shownValue,
@@ -105,6 +107,7 @@ export function PrivacyView({
 
       <section aria-label="Your data">
         <SectionHeader eyebrow="Your data" title="Copies and deletion" />
+        <DownloadMyData />
         <p className="mt-4 text-[14px] leading-relaxed">
           To download or delete your data, <ContactLine />
         </p>
@@ -114,6 +117,60 @@ export function PrivacyView({
           </Link>
         </p>
       </section>
+    </div>
+  );
+}
+
+export type DownloadStatus = { status: "idle" } | { status: "loading" } | { status: "failed" } | { status: "done"; fileName: string };
+
+/**
+ * "Download my data": fetches the caller's own data (my_data_export) and saves it as
+ * pave-my-data-YYYY-MM-DD.json. Deletion is asked for through the privacy request form.
+ */
+export function DownloadMyData({
+  download = () => downloadMyData(),
+  initial = { status: "idle" },
+}: {
+  download?: () => Promise<string>;
+  /** For tests: the state to render first. */
+  initial?: DownloadStatus;
+}) {
+  const [state, setState] = useState<DownloadStatus>(initial);
+  const run = async () => {
+    if (state.status === "loading") return;
+    setState({ status: "loading" });
+    try {
+      setState({ status: "done", fileName: await download() });
+    } catch {
+      setState({ status: "failed" });
+    }
+  };
+  const loading = state.status === "loading";
+  return (
+    <div className="mt-4 grid gap-3" data-download="my-data">
+      <p className="text-[14px] leading-relaxed">
+        The file contains the data we hold about you. To have your data deleted, use the{" "}
+        <Link to="/privacy-request" className="underline underline-offset-2 hover:text-ink">
+          privacy request form
+        </Link>
+        .
+      </p>
+      <div>
+        <Button type="button" variant="secondary" onClick={run} disabled={loading} aria-busy={loading || undefined}>
+          {loading ? "Preparing your file…" : "Download my data"}
+        </Button>
+      </div>
+      {state.status === "failed" ? (
+        <div className="grid gap-2">
+          <Notice tone="error">{EXPORT_ERROR}</Notice>
+          <div>
+            <Button type="button" variant="secondary" onClick={run}>
+              Try again
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {state.status === "done" ? <Notice tone="ok">Saved as {state.fileName}.</Notice> : null}
     </div>
   );
 }

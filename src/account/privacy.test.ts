@@ -3,6 +3,10 @@ import { MARKETING_VERSION, RESEARCH_VERSION } from "@/content/consent";
 import { isRoleAddress, privacyContact, SITE } from "@/site/config";
 import {
   choiceMeta,
+  downloadMyData,
+  EXPORT_ERROR,
+  exportFileName,
+  fetchMyData,
   choiceReducer,
   loadPrivacy,
   LOAD_ERROR,
@@ -137,5 +141,41 @@ describe("who can open the page and whom to write to", () => {
   it("formats the version and date lines", () => {
     expect(choiceMeta({ granted: true, version: "2026-11", decidedAt: "2026-11-20T10:00:00Z" }, "en-GB")).toBe("Version 2026-11 · Chosen 20 Nov 2026");
     expect(noticeMeta({ version: "2026-12", acceptedAt: "2026-12-01T10:00:00Z" }, "en-GB")).toBe("Version 2026-12 · Accepted 1 Dec 2026");
+  });
+});
+
+describe("download my data", () => {
+  it("names the file pave-my-data-YYYY-MM-DD.json on the person's own day", () => {
+    expect(exportFileName(new Date(2026, 11, 21, 23, 59))).toBe("pave-my-data-2026-12-21.json");
+    expect(exportFileName(new Date(2027, 0, 5, 0, 1))).toBe("pave-my-data-2027-01-05.json");
+  });
+
+  it("asks my_data_export for the caller's own data, passing nothing that could name someone else", async () => {
+    const call = ok({ format: "pave-my-data-1" });
+    expect(await fetchMyData(call)).toEqual({ format: "pave-my-data-1" });
+    expect(call).toHaveBeenCalledWith("my_data_export");
+    expect((call.mock.calls[0] as unknown[]).length).toBe(1);
+  });
+
+  it("reports a refused or empty answer in plain words", async () => {
+    await expect(fetchMyData(failing())).rejects.toThrow(EXPORT_ERROR);
+    await expect(fetchMyData(ok(null))).rejects.toThrow(EXPORT_ERROR);
+  });
+
+  it("saves the document as readable JSON under the dated file name", async () => {
+    const save = vi.fn();
+    const name = await downloadMyData(ok({ profile: { id: "u1" } }), () => new Date(2026, 11, 21), save);
+    expect(name).toBe("pave-my-data-2026-12-21.json");
+    expect(save).toHaveBeenCalledWith(JSON.stringify({ profile: { id: "u1" } }, null, 2), "pave-my-data-2026-12-21.json");
+  });
+
+  it("saves nothing when the download fails, and fails plainly when the browser cannot save", async () => {
+    const save = vi.fn();
+    await expect(downloadMyData(failing(), () => new Date(), save)).rejects.toThrow(EXPORT_ERROR);
+    expect(save).not.toHaveBeenCalled();
+    const blocked = vi.fn(() => {
+      throw new Error("blocked");
+    });
+    await expect(downloadMyData(ok({}), () => new Date(), blocked)).rejects.toThrow(EXPORT_ERROR);
   });
 });

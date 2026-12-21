@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NOT_A_FOUNDER, PRIVACY_ROLES, SAVE_ERROR, type PrivacyRecord } from "@/account/privacy";
+import { EXPORT_ERROR, NOT_A_FOUNDER, PRIVACY_ROLES, SAVE_ERROR, type PrivacyRecord } from "@/account/privacy";
 import { NOTHING_NEEDED } from "@/auth/consent";
 import type { Role, SessionUser } from "@/auth/session";
 import { LOAD_FAILED } from "@/components/patterns/notice";
@@ -14,7 +14,7 @@ vi.mock("@/auth/session", async (orig) => ({
   useSession: () => ({ loading: false, user: current, programId: null, setProgramId: () => undefined, signOut: async () => undefined }),
 }));
 
-const { default: AccountPrivacy, ChoiceSwitch, PrivacyView } = await import("./privacy");
+const { default: AccountPrivacy, ChoiceSwitch, DownloadMyData, PrivacyView } = await import("./privacy");
 const { RequireRole } = await import("../guard");
 
 const RECORD: PrivacyRecord = {
@@ -180,5 +180,47 @@ describe("who can open /account/privacy", () => {
   it("sends a signed-out visitor away", () => {
     current = null;
     expect(open()).not.toContain(">Privacy</h1>");
+  });
+});
+
+describe("Download my data", () => {
+  const download = async () => "pave-my-data-2026-12-21.json";
+  const render = (initial?: Parameters<typeof DownloadMyData>[0]["initial"]) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <DownloadMyData download={download} initial={initial} />
+      </MemoryRouter>,
+    );
+
+  it("offers the button with a line on what the file holds and where to ask for deletion", () => {
+    const html = render();
+    expect(html).toMatch(/<button[^>]*>Download my data<\/button>/);
+    expect(html).toContain("The file contains the data we hold about you.");
+    expect(html).toMatch(/To have your data deleted, use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>/);
+    expect(html).not.toContain(EXPORT_ERROR);
+  });
+
+  it("shows a loading state and cannot be pressed twice", () => {
+    const html = render({ status: "loading" });
+    const button = html.match(/<button[^>]*>[^<]*<\/button>/)?.[0] ?? "";
+    expect(button).toContain("Preparing your file…");
+    expect(button).toContain('aria-busy="true"');
+    expect(button).toContain("disabled");
+  });
+
+  it("shows a failure with Try again", () => {
+    const html = render({ status: "failed" });
+    expect(html).toContain(EXPORT_ERROR);
+    expect(html).toMatch(/<button[^>]*>Try again<\/button>/);
+  });
+
+  it("names the saved file once done", () => {
+    expect(render({ status: "done", fileName: "pave-my-data-2026-12-21.json" })).toContain("Saved as pave-my-data-2026-12-21.json.");
+  });
+
+  it("is on the page for founders and for other roles alike", () => {
+    expect(view(RECORD, null, "founder")).toContain("Download my data");
+    expect(view(EMPTY, null, "manager")).toContain("Download my data");
+    expect(view(EMPTY, null, "merstra_admin")).toContain("Download my data");
   });
 });

@@ -15,7 +15,7 @@ declare
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; ok2 boolean; s text;
   sr uuid; er uuid; rf_out uuid; sq uuid; who uuid; sm2 uuid; em2 uuid; cm2 uuid;
   cu1 uuid := gen_random_uuid(); cu2 uuid := gen_random_uuid(); n3 int; ghost uuid := gen_random_uuid();
-  lead_pr uuid; lead_demo uuid;
+  lead_pr uuid; lead_demo uuid; doc jsonb; doc_text text;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
                       {"line":3,"name":"Imported B","founded_year":null}]';
 begin
@@ -1252,6 +1252,66 @@ begin
     names := names || 'privacy request: only a Merstra admin can read it, and nobody signed in can change it'::text;
     oks := oks || (n = 0 and n2 = 1 and ok and n3 = 1);
     notes := notes || ('seen by founder, manager, customer admin: ' || n || ', by admin: ' || n2 || ', admin update refused: ' || ok || ', still open: ' || n3);
+
+    -- Download my data (my_data_export) -----------------------------------------
+    -- By now startup A's Benchmark (ca) is submitted with scores; startup B's (cb) is submitted too.
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.audit_log where action = 'my_data_export';
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
+    doc := public.my_data_export();
+    doc_text := doc::text;
+    perform set_config('role', 'none', true);
+    names := names || 'my data: a founder gets their own profile, startup, answers, evidence names and submitted scores'::text;
+    oks := oks || (doc #>> '{profile,id}' = fa::text
+                   and jsonb_array_length(doc -> 'startup_memberships') = 1
+                   and doc #>> '{startup_memberships,0,startup_id}' = sa::text
+                   and jsonb_array_length(doc #> '{founder,startups}') = 1
+                   and doc_text like '%' || ca::text || '%'
+                   and doc_text like '%cus.segment_clarity%'
+                   and doc_text like '%https://example.org/a%'
+                   and jsonb_path_exists(doc, '$.founder.startups[*].checkpoints[*] ? (@.checkpoint_id == $c).scores[*]', jsonb_build_object('c', ca::text)));
+    notes := notes || ('memberships: ' || coalesce(jsonb_array_length(doc -> 'startup_memberships'), -1)
+                       || ', startups: ' || coalesce(jsonb_array_length(doc #> '{founder,startups}'), -1));
+
+    names := names || 'my data: nobody else''s data appears (other startups, checkpoints, people), and no storage paths or reviewer ids'::text;
+    oks := oks || (doc_text not like '%' || sb::text || '%' and doc_text not like '%' || sd::text || '%'
+                   and doc_text not like '%' || cb::text || '%' and doc_text not like '%' || cd::text || '%'
+                   and doc_text not like '%' || fb::text || '%' and doc_text not like '%' || m1::text || '%'
+                   and doc_text not like '%' || admin::text || '%'
+                   and doc_text not like '%storage_path%' and doc_text not like '%uploaded_by%'
+                   and doc_text not like '%reviewed_by%' and doc_text not like '%review_note%'
+                   and doc_text not like '%ip_hash%' and doc_text not like '%audit%');
+    notes := notes || ('document length: ' || length(doc_text));
+
+    select count(*) into n2 from public.audit_log
+    where action = 'my_data_export' and actor = fa and table_name = 'profiles' and row_id = fa::text
+      and old_row is null and new_row is null;
+    select count(*) - n into n3 from public.audit_log where action = 'my_data_export';
+    names := names || 'my data: one audit row per download, ids only, no values'::text;
+    oks := oks || (n2 = 1 and n3 = 1); notes := notes || ('rows for founder: ' || n2 || ', new rows: ' || n3);
+
+    -- A manager has no startup: no answers, evidence or scores at all.
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    doc := public.my_data_export();
+    perform set_config('role', 'none', true);
+    names := names || 'my data: a manager gets their own document without any startup answers'::text;
+    oks := oks || (doc #>> '{profile,id}' = m1::text and doc -> 'founder' = 'null'::jsonb
+                   and jsonb_array_length(doc -> 'startup_memberships') = 0
+                   and doc -> 'profile' -> 'roles' ? 'manager'
+                   and doc::text not like '%cus.segment_clarity%' and doc::text not like '%' || sa::text || '%');
+    notes := notes || ('founder part: ' || coalesce(doc ->> 'founder', 'null') || ', roles: ' || coalesce(doc #>> '{profile,roles}', '?'));
+
+    -- Visitors cannot call it.
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    perform set_config('role', 'anon', true);
+    ok := false; begin
+      perform public.my_data_export();
+    exception when insufficient_privilege then ok := true; end;
+    perform set_config('role', 'none', true);
+    names := names || 'my data: visitors are refused'::text;
+    oks := oks || ok; notes := notes || ('refused: ' || ok);
 
     raise exception 'ROLLBACK_FIXTURES';
   exception when others then

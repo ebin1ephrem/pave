@@ -118,3 +118,47 @@ export function noticeMeta(n: PrivacyRecord["notice"], locale?: string): string 
   const day = formatDay(n.acceptedAt, locale);
   return `Version ${n.version}${day ? ` · Accepted ${day}` : ""}`;
 }
+
+// Download my data -------------------------------------------------------------------------------
+
+export const EXPORT_ERROR = "Your data could not be downloaded.";
+
+/** pave-my-data-YYYY-MM-DD.json, on the person's own calendar day. */
+export function exportFileName(now: Date = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `pave-my-data-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}.json`;
+}
+
+/** The caller's own data from my_data_export(). The server finds it from the session; nothing is passed. */
+export async function fetchMyData(call: Rpc = rpc): Promise<unknown> {
+  const { data, error } = await call("my_data_export");
+  if (error || data === null || typeof data !== "object") throw new Error(EXPORT_ERROR);
+  return data;
+}
+
+type SaveFile = (json: string, fileName: string) => void;
+
+/** Saves text as a .json download in the browser. Nothing is kept on the device beyond the file. */
+export const saveJsonFile: SaveFile = (json, fileName) => {
+  const href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = fileName;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 0);
+};
+
+/** Fetches the document and saves it; resolves to the file name. Throws EXPORT_ERROR on failure. */
+export async function downloadMyData(call: Rpc = rpc, now: () => Date = () => new Date(), save: SaveFile = saveJsonFile): Promise<string> {
+  const data = await fetchMyData(call);
+  const name = exportFileName(now());
+  try {
+    save(JSON.stringify(data, null, 2), name);
+  } catch {
+    throw new Error(EXPORT_ERROR);
+  }
+  return name;
+}
