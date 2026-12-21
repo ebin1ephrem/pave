@@ -1,7 +1,15 @@
 // The public-site enquiry pipeline, without Deno or database code so every branch can be tested.
 // index.ts supplies the database, hashing and email through LeadDeps.
 
-import { type DemoErrors, type DemoRequest, HONEYPOT_FIELD, MAX_LENGTH, validateDemoRequest } from "../_shared/demo-validation.ts";
+import {
+  type DemoErrors,
+  type DemoRequest,
+  HONEYPOT_FIELD,
+  MAX_LENGTH,
+  PHONE_INVALID,
+  validateDemoRequest,
+  validPhone,
+} from "../_shared/demo-validation.ts";
 import { checkEmail } from "../_shared/email-check.ts";
 import { emailDate, greetingLine } from "../_shared/email-format.ts";
 import {
@@ -51,6 +59,12 @@ export type LeadStatus = "new" | "queued_no_email";
 
 const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"] as const;
 
+/**
+ * Kinds whose form may carry the optional phone or WhatsApp number: the demo form and a contact
+ * message. A phone sent with any other kind (footer question, sample, privacy request) is ignored.
+ */
+export const PHONE_KINDS: readonly LeadKind[] = ["demo", "contact"];
+
 export interface LeadInput {
   kind: LeadKind | null;
   request: DemoRequest;
@@ -69,6 +83,8 @@ export interface LeadRow {
   role: string | null;
   org_type: string | null;
   country: string | null;
+  /** Optional phone or WhatsApp number (demo and contact only). Stored and shown to staff; never sent to the CRM or the visitor. */
+  phone: string | null;
   volume: string | null;
   message: string | null;
   /** Privacy requests only; null on every other kind (the table enforces both). */
@@ -140,6 +156,7 @@ export function parseLead(body: unknown): LeadInput {
       role: str(b.role),
       orgType: str(b.orgType),
       country: str(b.country),
+      phone: kind !== null && PHONE_KINDS.includes(kind) ? str(b.phone) : "",
       volume: str(b.volume),
       // The privacy form calls its free text "details"; it is stored in the message column.
       message: privacy ? str(b.details) : str(b.message),
@@ -157,7 +174,8 @@ export function parseLead(body: unknown): LeadInput {
  * Field errors. A demo request uses the site's own validateDemoRequest; a privacy request uses
  * validatePrivacyRequest (email and request type required, no consent box, details up to 5,000);
  * the other short forms need a valid email and consent (contact and the footer question also need a
- * message). Every kind then gets the server-only email checks: format, disposable domains and common typos.
+ * message; contact may carry the optional phone, checked like the demo form's). Every kind then gets
+ * the server-only email checks: format, disposable domains and common typos.
  */
 export function validateLead(input: LeadInput): LeadErrors {
   const r = input.request;
@@ -173,6 +191,7 @@ export function validateLead(input: LeadInput): LeadErrors {
     if (r.consent !== true) e.consent = "This field is required.";
     if ((input.kind === "contact" || input.kind === "footer") && !r.message.trim()) e.message = "This field is required.";
     if (r.message.length > MAX_LENGTH.message) e.message = "Please shorten this.";
+    if (!validPhone(r.phone)) e.phone = PHONE_INVALID;
   }
   if (!e.workEmail) {
     const checked = checkEmail(r.workEmail);
@@ -193,6 +212,7 @@ export function toRow(input: LeadInput, ipHash: string, now: Date): LeadRow {
     role: orNull(r.role),
     org_type: orNull(r.orgType),
     country: orNull(r.country),
+    phone: orNull(r.phone),
     volume: orNull(r.volume),
     message: orNull(r.message),
     request_type: input.kind === "privacy_request" && isRequestType(input.requestType) ? input.requestType : null,
@@ -346,6 +366,7 @@ export function staffNotification(row: LeadRow): { subject: string; text: string
       `A new ${KIND_LABEL[row.kind].toLowerCase()} came in through the website.\n\n` +
       line("Name", row.full_name) +
       line("Email", row.work_email) +
+      line("Phone or WhatsApp", row.phone) +
       line("Organisation", row.organisation) +
       line("Role", row.role) +
       line("Type of organisation", row.org_type) +

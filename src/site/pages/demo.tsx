@@ -12,6 +12,7 @@ import {
   HONEYPOT_FIELD,
   leadHost,
   ORG_TYPES,
+  PHONE_HINT,
   submitDemoRequest,
   utmFrom,
   validateDemoRequest,
@@ -53,6 +54,7 @@ export default function Demo() {
     role: "",
     orgType: "",
     country: "",
+    phone: "",
     volume: "",
     message: INTEREST_NOTE[params.get("interest") ?? ""] ?? "",
     consent: false,
@@ -107,10 +109,13 @@ export default function Demo() {
     setStatus("failed");
   };
 
-  const err = (key: keyof DemoRequest) => ({
-    "aria-invalid": errors[key] ? true : undefined,
-    "aria-describedby": errors[key] ? `demo-${key}-error` : undefined,
-  });
+  const err = (key: keyof DemoRequest, hint?: string) => {
+    const describedBy = [hint, errors[key] ? `demo-${key}-error` : undefined].filter(Boolean).join(" ");
+    return {
+      "aria-invalid": errors[key] ? true : undefined,
+      "aria-describedby": describedBy || undefined,
+    };
+  };
 
   return (
     <>
@@ -161,7 +166,7 @@ export default function Demo() {
                 <FieldError id="demo-workEmail-error" message={errors.workEmail} />
               </div>
               <div>
-                <Label htmlFor="demo-organisation">Organisation *</Label>
+                <Label htmlFor="demo-organisation">Incubator or organisation name *</Label>
                 <Input id="demo-organisation" autoComplete="organization" value={form.organisation} onChange={(e) => set("organisation", e.target.value)} {...err("organisation")} />
                 <FieldError id="demo-organisation-error" message={errors.organisation} />
               </div>
@@ -184,6 +189,22 @@ export default function Demo() {
                 <Label htmlFor="demo-country">Country *</Label>
                 <Input id="demo-country" autoComplete="country-name" value={form.country} onChange={(e) => set("country", e.target.value)} {...err("country")} />
                 <FieldError id="demo-country-error" message={errors.country} />
+              </div>
+              <div className="sm:col-span-2">
+                <Label htmlFor="demo-phone">Phone or WhatsApp number (optional)</Label>
+                <Input
+                  id="demo-phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={form.phone}
+                  onChange={(e) => set("phone", e.target.value)}
+                  {...err("phone", "demo-phone-hint")}
+                />
+                <p id="demo-phone-hint" className="mt-1.5 text-[12.5px] text-muted">
+                  {PHONE_HINT}
+                </p>
+                <FieldError id="demo-phone-error" message={errors.phone} />
               </div>
               <div className="sm:col-span-2">
                 <Label htmlFor="demo-volume">Startups supported per year</Label>

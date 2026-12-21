@@ -9,11 +9,17 @@ export {
   type DemoRequest,
   HONEYPOT_FIELD,
   ORG_TYPES,
+  PHONE_INVALID,
+  PHONE_MAX,
   validateDemoRequest,
+  validPhone,
   VOLUMES,
 } from "../../supabase/functions/_shared/demo-validation";
 import { type DemoErrors, type DemoRequest, HONEYPOT_FIELD } from "../../supabase/functions/_shared/demo-validation";
 import { TOKEN_FIELD } from "../../supabase/functions/_shared/turnstile";
+
+/** Helper text under the demo form's optional phone field. */
+export const PHONE_HINT = "Only if you prefer a call or WhatsApp. Email is enough.";
 
 const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"] as const;
 

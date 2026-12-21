@@ -15,7 +15,7 @@ declare
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; ok2 boolean; s text;
   sr uuid; er uuid; rf_out uuid; sq uuid; who uuid; sm2 uuid; em2 uuid; cm2 uuid;
   cu1 uuid := gen_random_uuid(); cu2 uuid := gen_random_uuid(); n3 int; ghost uuid := gen_random_uuid();
-  lead_pr uuid; lead_demo uuid; doc jsonb; doc_text text;
+  lead_pr uuid; lead_demo uuid; lead_ph uuid; doc jsonb; doc_text text;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
                       {"line":3,"name":"Imported B","founded_year":null}]';
 begin
@@ -1252,6 +1252,47 @@ begin
     names := names || 'privacy request: only a Merstra admin can read it, and nobody signed in can change it'::text;
     oks := oks || (n = 0 and n2 = 1 and ok and n3 = 1);
     notes := notes || ('seen by founder, manager, customer admin: ' || n || ', by admin: ' || n2 || ', admin update refused: ' || ok || ', still open: ' || n3);
+
+    -- Phone or WhatsApp number on a lead (leads.phone) ---------------------------
+    -- Written with the privileged role, as the lead function does with the service role.
+    perform set_config('role', 'none', true);
+    insert into public.leads (kind, work_email, phone, consent_version, consent_at)
+    values ('demo', 'rls-test-phone@example.org', '+91 (484) 555-0100', 'test', now()) returning id into lead_ph;
+    select phone into s from public.leads where id = lead_ph;
+    select count(*) into n from public.leads where id = lead_demo and phone is null;
+    names := names || 'lead phone: stored as sent; optional, so a lead without one stays null'::text;
+    oks := oks || (s = '+91 (484) 555-0100' and n = 1); notes := notes || ('stored: ' || coalesce(s, 'null') || ', null on other lead: ' || n);
+
+    ok := false; begin
+      insert into public.leads (kind, work_email, phone, consent_version, consent_at)
+      values ('demo', 'rls-test-phone@example.org', repeat('1', 31), 'test', now());
+    exception when check_violation then ok := true; end;
+    ok2 := true; begin
+      insert into public.leads (kind, work_email, phone, consent_version, consent_at)
+      values ('demo', 'rls-test-phone@example.org', repeat('1', 30), 'test', now());
+    exception when check_violation then ok2 := false; end;
+    names := names || 'lead phone: longer than 30 characters is refused; 30 is accepted'::text;
+    oks := oks || (ok and ok2); notes := notes || ('31 refused: ' || ok || ', 30 accepted: ' || ok2);
+
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    perform set_config('role', 'anon', true);
+    ok := false; begin
+      perform phone from public.leads where id = lead_ph;
+    exception when insufficient_privilege then ok := true; end;
+    perform set_config('role', 'none', true);
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
+    select count(phone) into n from public.leads where id = lead_ph;
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    select n + count(phone) into n from public.leads where id = lead_ph;
+    perform set_config('request.jwt.claims', json_build_object('sub', ta1, 'role', 'authenticated')::text, true);
+    select n + count(phone) into n from public.leads where id = lead_ph;
+    perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true);
+    select count(phone) into n2 from public.leads where id = lead_ph;
+    perform set_config('role', 'none', true);
+    names := names || 'lead phone: visitors cannot read it; only a Merstra admin can'::text;
+    oks := oks || (ok and n = 0 and n2 = 1);
+    notes := notes || ('visitor refused: ' || ok || ', seen by founder, manager, customer admin: ' || n || ', by admin: ' || n2);
 
     -- Download my data (my_data_export) -----------------------------------------
     -- By now startup A's Benchmark (ca) is submitted with scores; startup B's (cb) is submitted too.

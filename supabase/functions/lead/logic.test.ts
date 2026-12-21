@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { PHONE_INVALID } from "../_shared/demo-validation";
+import { upsertContact } from "./crm";
 import { saltedHash } from "../_shared/ratelimit";
 import { turnstileVerifier } from "../_shared/turnstile";
 import { PRIVACY_REQUEST_NOTICE_VERSION } from "../_shared/privacy-request";
@@ -23,6 +27,7 @@ import {
   reserveEmails,
   staffAddress,
   staffNotification,
+  toRow,
   validateLead,
   visitorConfirmation,
 } from "./logic";
@@ -35,6 +40,7 @@ const demo = {
   role: "Program manager",
   orgType: "Incubator",
   country: "India",
+  phone: "",
   volume: "26–100",
   message: "",
   consent: true,
@@ -455,7 +461,7 @@ describe("daily email cap", () => {
 describe("emails", () => {
   const row: LeadRow = {
     kind: "demo", full_name: "Sample Person", work_email: "person@example.org", organisation: "Sample incubator",
-    role: "Program manager", org_type: "Incubator", country: "India", volume: null, message: "Hello", request_type: null,
+    role: "Program manager", org_type: "Incubator", country: "India", phone: null, volume: null, message: "Hello", request_type: null,
     language: "en", utm: { utm_source: "newsletter" }, consent_version: CONSENT_VERSION, consent_at: "2026-12-13T10:00:00.000Z", ip_hash: "h",
     status: "new",
   };
@@ -482,6 +488,85 @@ describe("emails", () => {
     expect(visitorConfirmation({ ...row, kind: "sample" })?.subject).toBe("We have your PAVE sample request");
     expect(visitorConfirmation({ ...row, kind: "footer" })).toBeNull();
     expect(visitorConfirmation({ ...row, kind: "contact" })).toBeNull();
+  });
+});
+
+describe("optional phone or WhatsApp number", () => {
+  const phone = "+91 (484) 555-0100";
+
+  it("is optional: a demo request without one is stored with phone null", async () => {
+    const c = at("2026-12-21T10:00:00Z");
+    const m = memory(c);
+    const { phone: _omitted, ...noPhone } = demo;
+    expect((await run(noPhone, m, c)).outcome).toBe("stored");
+    expect((await run({ ...demo, workEmail: "second@example.org", phone: "   " }, m, c)).outcome).toBe("stored");
+    expect(m.rows.map((r) => r.phone)).toEqual([null, null]);
+  });
+
+  it("is stored, trimmed, on demo and contact leads", async () => {
+    const c = at("2026-12-21T10:00:00Z");
+    const m = memory(c);
+    await run({ ...demo, phone: `  ${phone} ` }, m, c);
+    await run({ kind: "contact", workEmail: "contact@example.org", message: "Hello", consent: true, phone, turnstileToken: tokenFor("contact") }, m, c);
+    expect(m.rows.map((r) => [r.kind, r.phone])).toEqual([
+      ["demo", phone],
+      ["contact", phone],
+    ]);
+  });
+
+  it("refuses a malformed number with a field error (400) and stores nothing; the check is loose", async () => {
+    const c = at("2026-12-21T10:00:00Z");
+    const m = memory(c);
+    for (const bad of ["12345", "1".repeat(21), "call me", "+91 98470 12345 ext 2", "------"]) {
+      expect(validateLead(parseLead({ ...demo, phone: bad })), bad).toEqual({ phone: PHONE_INVALID });
+    }
+    expect(validateLead(parseLead({ kind: "contact", workEmail: "a@example.org", message: "Hi", consent: true, phone: "abc" }))).toEqual({ phone: PHONE_INVALID });
+    for (const ok of ["123456", "+46-8-123 456 78", "(0484) 255-0100", "1".repeat(20)]) {
+      expect(validateLead(parseLead({ ...demo, phone: ok })), ok).toEqual({});
+    }
+    const r = await run({ ...demo, phone: "not a number" }, m, c);
+    expect(r).toMatchObject({ status: 400, outcome: "invalid", body: { errors: { phone: PHONE_INVALID } } });
+    expect(m.rows).toHaveLength(0);
+  });
+
+  it("is ignored on the footer question, sample and privacy request kinds: never validated, never stored", async () => {
+    for (const body of [
+      { kind: "footer", workEmail: "a@example.org", message: "A question", consent: true, phone: "not a number" },
+      { kind: "sample", workEmail: "a@example.org", consent: true, phone },
+      { kind: "privacy_request", workEmail: "a@example.org", requestType: "delete", phone },
+    ]) {
+      const input = parseLead(body);
+      expect(input.request.phone, body.kind).toBe("");
+      expect(validateLead(input), body.kind).toEqual({});
+      expect(toRow(input, "h", new Date()).phone, body.kind).toBeNull();
+    }
+  });
+
+  it("is in the staff notification, and left out when there is none", () => {
+    const row = toRow(parseLead({ ...demo, phone }), "h", new Date("2026-12-21T10:00:00Z"));
+    expect(staffNotification(row).text).toContain(`Email: person@example.org\nPhone or WhatsApp: ${phone}\nOrganisation: Sample incubator`);
+    expect(staffNotification({ ...row, phone: null }).text).not.toContain("Phone or WhatsApp");
+  });
+
+  it("is never in the visitor's confirmation email", () => {
+    const row = toRow(parseLead({ ...demo, phone }), "h", new Date("2026-12-21T10:00:00Z"));
+    const confirmation = visitorConfirmation(row)!;
+    expect(confirmation.subject + confirmation.text).not.toContain(phone);
+    expect(confirmation.text).not.toMatch(/phone|whatsapp/i);
+  });
+
+  it("is never sent to the CRM: the contact carries only the email and the name", async () => {
+    const calls: RequestInit[] = [];
+    const fake = async (_url: string, init: RequestInit) => {
+      calls.push(init);
+      return new Response('{"id":7}', { status: 201 });
+    };
+    await upsertContact("person@example.org", "Sample Person", "test-key", fake);
+    const sent = JSON.parse(calls[0]!.body as string);
+    expect(sent).toEqual({ email: "person@example.org", updateEnabled: true, attributes: { FIRSTNAME: "Sample", LASTNAME: "Person" } });
+    const index = readFileSync(join(__dirname, "index.ts"), "utf8");
+    expect(index).toContain("upsertContact(row.work_email, row.full_name, BREVO_API_KEY)");
+    expect(readFileSync(join(__dirname, "crm.ts"), "utf8")).not.toMatch(/phone|SMS|WHATSAPP/i);
   });
 });
 

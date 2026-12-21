@@ -9,6 +9,8 @@
 // back to the other. Without TURNSTILE_SECRET_KEY every request is refused (fail closed).
 // Privacy requests are never added to the CRM, never send the requester an email, and are not held
 // back by the daily email cap.
+// The optional phone number (demo and contact only) is stored and shown in the staff notification
+// only: it is never sent to the CRM and never put in the visitor's confirmation.
 // Logs never contain secrets, Turnstile tokens or full visitor addresses.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { corsHeaders, isAllowedOrigin, parseOrigins } from "../_shared/cors.ts";

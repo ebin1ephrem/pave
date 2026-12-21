@@ -40,7 +40,7 @@ describe("the function region header (VITE_FUNCTION_REGION)", () => {
       const { stopReminders } = await import("@/site/unsubscribe");
       await paveCall("anything", {});
       await submitDemoRequest(
-        { fullName: "A", workEmail: "a@example.org", organisation: "O", role: "R", orgType: "Incubator", country: "India", volume: "", message: "", consent: true },
+        { fullName: "A", workEmail: "a@example.org", organisation: "O", role: "R", orgType: "Incubator", country: "India", phone: "", volume: "", message: "", consent: true },
         { honeypot: "", language: null, utm: {}, turnstileToken: "x" },
         fake,
       );
