@@ -5,6 +5,7 @@ import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
 import { useSession } from "@/auth/session";
 import { CommentThread } from "@/components/collab/comment-thread";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { LoadState } from "@/components/patterns/notice";
 import { ProgressMeter } from "@/components/patterns/progress-meter";
 import { WhoToContact } from "@/components/patterns/who-to-contact";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
@@ -12,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, Label, Select, Textarea } from "@/components/ui/input";
 import { createAutosave, makeResponseSaver, prepareSubmit, shouldWarnOnLeave, statusText, submitBlockReason } from "@/founder/autosave";
+import { formAccess } from "@/founder/form-access";
 import { computeProgress, isAnswered } from "@/founder/progress";
 import { addFileEvidence, addLinkEvidence, ACCEPTED_FILE_TYPES, CHECKPOINT_ORDER, checkFile, evidenceHref, loadCheckpointData, loadEnrollment, loadEnrollmentById, removeEvidence, saveResponse, submitCheckpoint, type Checkpoint, type CheckpointType, type Enrollment, type EvidenceRow, type ResponseRow } from "@/founder/api";
 import { cn } from "@/lib/utils";
@@ -36,7 +38,14 @@ const blank = (questionId: string): ResponseRow => ({ question_id: questionId, o
 export const NOTHING_ANSWERED = "Answer at least one question to submit.";
 
 /** The six-step assessment. A manager can open it for any startup they manage and fill it in on the founder's behalf. */
-export default function FounderForm({ asManager = false }: { asManager?: boolean }) {
+export default function FounderForm({
+  asManager = false,
+  initialLoadState = "loading",
+}: {
+  asManager?: boolean;
+  /** For tests: the load state to render first. */
+  initialLoadState?: "loading" | "error";
+}) {
   const { label: cpLabel } = useCheckpoints();
   const { type, enrollmentId } = useParams();
   const navigate = useNavigate();
@@ -48,7 +57,9 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
   const [evidence, setEvidence] = useState<EvidenceRow[]>([]);
   const [previous, setPrevious] = useState<{ responses: Record<string, ResponseRow>; evidence: EvidenceRow[] } | null>(null);
   const [step, setStep] = useState(0);
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "missing" | "off" | "error">("loading");
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "missing" | "off" | "error">(initialLoadState);
+  /** Bumped by "Try again" after a failed load, to load again. */
+  const [attempt, setAttempt] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -72,9 +83,11 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
   const submitted = checkpoint ? checkpoint.status === "submitted" || checkpoint.status === "reviewed" : false;
   // Founders can only write while their manager has the checkpoint open. Managers are not bound by the window.
   const windowOpen = asManager || (checkpointType ? enrollment?.windows[checkpointType]?.is_open === true : false);
-  const locked = submitted || !windowOpen;
   // A Merstra admin cannot open the Startups list, so their way back is the startup's own page.
+  // They only read: the database refuses their answers, evidence, comments and submissions.
   const adminView = asManager && user?.role === "merstra_admin";
+  const access = formAccess({ asManager, adminView, submitted, windowOpen });
+  const locked = access.locked;
   const home = adminView ? `/manager/startups/${enrollmentId}` : asManager ? "/manager/startups" : "/founder";
 
   useEffect(() => {
@@ -108,7 +121,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
     return () => {
       cancelled = true;
     };
-  }, [programId, checkpointType, asManager, enrollmentId]);
+  }, [programId, checkpointType, asManager, enrollmentId, attempt]);
 
   // One save queue per checkpoint. It saves choices at once and typing after a pause, one save per
   // question at a time, retries failures, and reports a single status.
@@ -120,7 +133,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
       }),
     [checkpointId, asManager],
   );
-  const save = useSyncExternalStore(queue.subscribe, queue.snapshot);
+  const save = useSyncExternalStore(queue.subscribe, queue.snapshot, queue.snapshot);
 
   // Save anything still waiting when the form closes. Retry when the browser comes back online.
   useEffect(() => {
@@ -192,7 +205,15 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
 
   if (loadState === "loading") return shell(<p className="text-[14px] text-muted" aria-busy="true">Loading your assessment…</p>);
   if (loadState === "error") {
-    return shell(<EmptyState title="We could not load your assessment" body="Check your connection and reload the page. Your saved answers are not affected." />);
+    const retry = () => {
+      setLoadState("loading");
+      setAttempt((n) => n + 1);
+    };
+    return shell(
+      <LoadState loading={false} error="The assessment could not be loaded." onRetry={retry}>
+        {null}
+      </LoadState>,
+    );
   }
   if (loadState === "off") {
     return shell(
@@ -255,22 +276,12 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
       <PageHeader
         eyebrow={enrollment.startupName}
         title={title}
-        description={
-          submitted
-            ? asManager
-              ? "This checkpoint has been submitted and is locked. Reopen it from the Startups page to change it."
-              : "This checkpoint has been submitted and is locked. Only your program manager can reopen it."
-            : !windowOpen
-              ? "This checkpoint is not open. Your program manager opens and closes each checkpoint; you can read your answers but not change them."
-              : asManager
-                ? "You are filling this in on the founder's behalf. Everything you enter is marked as entered by a manager."
-                : "Pick the option that describes where you are today, and attach the proof. You can leave and come back; everything saves as you go."
-        }
+        description={access.description}
         actions={
           locked ? (
             <span className="flex flex-wrap items-center justify-end gap-3">
               {meter}
-              <Badge tone={submitted ? "dark" : "faint"}><Lock className="size-3" aria-hidden="true" /> {submitted ? "Submitted" : "Closed"}</Badge>
+              <Badge tone={submitted ? "dark" : "faint"}><Lock className="size-3" aria-hidden="true" /> {access.badge}</Badge>
             </span>
           ) : (
             <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
@@ -356,7 +367,7 @@ export default function FounderForm({ asManager = false }: { asManager?: boolean
             dimensionName={dimension.name}
             checkpointType={checkpointType}
             comments={comments.filter((c) => c.dimension === dimension.code)}
-            canPost
+            canPost={access.canComment}
             onPosted={reloadComments}
           />
         </div>

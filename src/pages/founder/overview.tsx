@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { DIMENSIONS } from "../../../framework/schema";
 import { CommentThread } from "@/components/collab/comment-thread";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { LoadState } from "@/components/patterns/notice";
 import { StoredProfiles } from "@/components/reports/report-actions";
 import { SectionHeader } from "@/components/patterns/section-header";
 import { bandOf, StageBadge } from "@/components/patterns/stage-badge";
@@ -22,7 +23,7 @@ import { useCheckpoints } from "@/lib/checkpoints";
 
 /** What the founder sees per dimension: the final stage, and the override behind it if there is one. */
 type Shown = DimensionScore & { override: StoredOverride | null };
-import { useEnrollment } from "./assessment";
+import { useEnrollment } from "@/founder/use-enrollment";
 
 const DIMENSION_NAME = new Map(DIMENSIONS.map((d) => [d.code, d.name]));
 const CONFIDENCE_TEXT = { HIGH: "High confidence", MEDIUM: "Medium confidence", LOW: "Low confidence" } as const;
@@ -30,7 +31,7 @@ const BAND_BAR = { Explore: "bg-faint", Validate: "bg-ink", Scale: "bg-accent" }
 
 export default function FounderOverview() {
   const { label: cpLabel } = useCheckpoints();
-  const { status, enrollment } = useEnrollment();
+  const { status, enrollment, reload } = useEnrollment();
   const location = useLocation();
   const justSubmitted = (location.state as { submitted?: string } | null)?.submitted;
   const [profile, setProfile] = useState<{ checkpoint: Checkpoint; scores: Shown[] } | null>(null);
@@ -114,7 +115,16 @@ export default function FounderOverview() {
         {view === "loading" ? (
           <p className="text-[14px] text-muted" aria-busy="true">Loading…</p>
         ) : view === "error" ? (
-          <EmptyState title="We could not load your profile" body="Check your connection and reload the page." />
+          <LoadState
+            loading={false}
+            error="Your profile could not be loaded."
+            onRetry={() => {
+              setFailed(false);
+              reload();
+            }}
+          >
+            {null}
+          </LoadState>
         ) : !profile ? (
           <EmptyState
             icon={LayoutDashboard}

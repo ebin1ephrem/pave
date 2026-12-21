@@ -316,7 +316,41 @@ export async function listProgramInvites(programId: string): Promise<FounderInvi
   }));
 }
 
+/** Shown instead of reopening when founders could not act on it. */
+export const WINDOW_CLOSED = "This checkpoint's window is closed. Open the window on the Checkpoints page first, then reopen.";
+
+/** Thrown before anything changes: the checkpoint's window is closed, so a reopen would help nobody. */
+export class WindowClosed extends Error {
+  constructor() {
+    super(WINDOW_CLOSED);
+    this.name = "WindowClosed";
+  }
+}
+
+/**
+ * Whether the window for this checkpoint's program and type is open. Founders can change a
+ * checkpoint only while it is, so reopening one with the window closed would email them about
+ * something they cannot do. A type with no window row has never been opened.
+ */
+export async function checkpointWindowOpen(checkpointId: string): Promise<boolean> {
+  const cp = await db().from("checkpoints").select("type, enrollments(program_id)").eq("id", checkpointId).maybeSingle();
+  fail(cp.error);
+  const row = cp.data as unknown as { type: CheckpointType; enrollments: { program_id: string } | { program_id: string }[] | null } | null;
+  const enrollment = Array.isArray(row?.enrollments) ? row.enrollments[0] : row?.enrollments;
+  if (!row || !enrollment) throw new Error("That checkpoint could not be found.");
+  const w = await db().from("checkpoint_windows").select("is_open").eq("program_id", enrollment.program_id).eq("type", row.type).maybeSingle();
+  fail(w.error);
+  return (w.data as { is_open?: boolean } | null)?.is_open === true;
+}
+
+/** Throws WindowClosed when the checkpoint's window is closed; nothing has changed at that point. */
+export async function assertWindowOpen(checkpointId: string): Promise<void> {
+  if (!(await checkpointWindowOpen(checkpointId))) throw new WindowClosed();
+}
+
+/** Reopens a submitted checkpoint and emails its founders. Refused (WindowClosed) while its window is closed. */
 export async function reopenCheckpoint(checkpointId: string, note: string): Promise<EmailResult[]> {
+  await assertWindowOpen(checkpointId);
   const { error } = await db().rpc("reopen_checkpoint", { _checkpoint: checkpointId });
   fail(error);
   // Reopened from here on: an email failure must not read as if nothing happened.

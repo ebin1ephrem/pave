@@ -1,16 +1,19 @@
 import { useEffect, useId, useState } from "react";
-import { Notice } from "@/components/patterns/notice";
+import { LoadState, Notice } from "@/components/patterns/notice";
 import { cn } from "@/lib/utils";
 import { loadReminderPreference, REMINDERS_HINT, REMINDERS_LABEL, saveReminderPreference, savedText } from "@/founder/email-settings";
 
 /**
  * "Email settings" in the founder area: one labelled switch for reminder emails. A real button with
  * role="switch", so Space and Enter work; a 44px tap area; no animation.
- * `initial` lets tests and previews render a known state without loading.
+ * `initial` lets tests and previews render a known state without loading; `initialLoadError` lets
+ * tests render a failed load.
  */
-export function EmailSettings({ initial, preview = false }: { initial?: boolean; preview?: boolean }) {
+export function EmailSettings({ initial, preview = false, initialLoadError = null }: { initial?: boolean; preview?: boolean; initialLoadError?: string | null }) {
   const [on, setOn] = useState<boolean | null>(initial ?? (preview ? true : null));
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(initialLoadError);
+  /** Bumped by "Try again" after a failed load, to load again. */
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const id = useId();
@@ -18,13 +21,14 @@ export function EmailSettings({ initial, preview = false }: { initial?: boolean;
   useEffect(() => {
     if (initial !== undefined || preview) return;
     let cancelled = false;
+    setLoadError(null);
     loadReminderPreference()
       .then((v) => !cancelled && setOn(v))
       .catch((e: Error) => !cancelled && setLoadError(e.message));
     return () => {
       cancelled = true;
     };
-  }, [initial, preview]);
+  }, [initial, preview, attempt]);
 
   const onToggle = async () => {
     if (on === null || busy || preview) return;
@@ -41,7 +45,13 @@ export function EmailSettings({ initial, preview = false }: { initial?: boolean;
     }
   };
 
-  if (loadError) return <Notice tone="error">{loadError}</Notice>;
+  if (loadError) {
+    return (
+      <LoadState loading={false} error={loadError} onRetry={() => setAttempt((n) => n + 1)}>
+        {null}
+      </LoadState>
+    );
+  }
   if (on === null) return <p className="text-[14px] text-muted" aria-busy="true">Loading…</p>;
 
   return (

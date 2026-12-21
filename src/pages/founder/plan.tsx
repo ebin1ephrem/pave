@@ -10,11 +10,11 @@ import { ACCEPTED_FILE_TYPES, CHECKPOINT_ORDER, type CheckpointType, type Enroll
 import { useCheckpoints } from "@/lib/checkpoints";
 import { useLoad } from "@/lib/use-load";
 import { completeAction, loadPlans, type PlanAction } from "@/manager/collab";
-import { useEnrollment } from "./assessment";
+import { useEnrollment } from "@/founder/use-enrollment";
 
 export default function FounderPlan() {
   const { label: cpLabel } = useCheckpoints();
-  const { status, enrollment } = useEnrollment();
+  const { status, enrollment, reload: reloadEnrollment } = useEnrollment();
   const submitted = (enrollment?.checkpoints ?? []).filter((c) => c.status === "submitted" || c.status === "reviewed");
   const { data, loading, error, reload } = useLoad(enrollment ? `${enrollment.id}:${submitted.length}` : null, () => loadPlans(submitted.map((c) => c.id)));
   // The next switched-on checkpoint, where completed plan actions count as evidence.
@@ -36,7 +36,7 @@ export default function FounderPlan() {
         description="Agreed with your program manager after each checkpoint. Mark an action done by attaching the proof; it then counts as evidence at your next checkpoint."
       />
       <PageBody className="grid gap-10">
-        <LoadState loading={status === "loading" || loading} error={status === "error" ? "We could not load your plan." : error} onRetry={status === "error" ? undefined : reload}>
+        <LoadState loading={status === "loading" || loading} error={status === "error" ? "We could not load your plan." : error} onRetry={status === "error" ? reloadEnrollment : reload}>
           {plans.length === 0 ? (
             <EmptyState icon={ListChecks} title="No plan yet" body="Your program manager drafts a plan after each checkpoint you submit. It will appear here." />
           ) : (

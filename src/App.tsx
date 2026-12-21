@@ -11,6 +11,7 @@ import AdminTenants from "@/pages/admin/tenants";
 import CustomerManagers from "@/pages/customer/managers";
 import CustomerPrograms from "@/pages/customer/programs";
 import FounderAssessment from "@/pages/founder/assessment";
+import FounderEvidence from "@/pages/founder/evidence";
 import FounderForm from "@/pages/founder/form";
 import FounderOverview from "@/pages/founder/overview";
 import FounderPlan from "@/pages/founder/plan";
@@ -81,6 +82,7 @@ export default function App() {
             <Route path="/founder/assessment" element={<FounderAssessment />} />
             <Route path="/founder/assessment/:type" element={<FounderForm />} />
             <Route path="/founder/plan" element={<FounderPlan />} />
+            <Route path="/founder/evidence" element={<FounderEvidence />} />
             <Route path="/founder/*" element={<SectionPage />} />
           </Route>
           <Route element={<RequireRole roles={["manager", "customer_admin", "merstra_admin"]} />}>

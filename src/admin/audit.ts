@@ -231,3 +231,14 @@ export function dayRange(from: string, to: string): { gte: string | null; lt: st
   if (t) t.setDate(t.getDate() + 1);
   return { gte: f ? f.toISOString() : null, lt: t ? t.toISOString() : null };
 }
+
+/**
+ * What the audit screen loads: the filters in force and a run number. Apply, Clear and "Try again"
+ * each make a new query, so the screen loads again even when the filters did not change.
+ */
+export interface AuditQuery<F> {
+  filters: F;
+  run: number;
+}
+
+export const nextAuditQuery = <F>(q: AuditQuery<F>, filters: F): AuditQuery<F> => ({ filters: { ...filters }, run: q.run + 1 });

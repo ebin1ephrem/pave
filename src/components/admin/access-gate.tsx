@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { checkReason, hasRecentAccess, NOTE_MAX, REASONS, rememberAccess, type ReasonCode } from "@/admin/access";
 import { openStartupAsAdmin, startupOfEnrollment } from "@/admin/audit-api";
 import { useSession } from "@/auth/session";
-import { Notice } from "@/components/patterns/notice";
+import { LoadState, Notice } from "@/components/patterns/notice";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
 import { Label, Textarea } from "@/components/ui/input";
@@ -15,12 +15,21 @@ import { Label, Textarea } from "@/components/ui/input";
  * that startup for 30 minutes in this browser session. Everyone else passes straight through.
  * Nothing below this renders, so nothing is loaded, until the reason is recorded.
  */
-export function AdminAccessGate({ children }: { children: ReactNode }) {
+export function AdminAccessGate({
+  children,
+  initialState,
+}: {
+  children: ReactNode;
+  /** For tests: the state to render first (a Merstra admin only). */
+  initialState?: "error";
+}) {
   const { user } = useSession();
   const { enrollmentId } = useParams();
   const isAdmin = user?.role === "merstra_admin" && !user.preview;
   const [startup, setStartup] = useState<{ id: string; name: string } | null>(null);
-  const [state, setState] = useState<"loading" | "ask" | "open" | "missing" | "error">(isAdmin ? "loading" : "open");
+  const [state, setState] = useState<"loading" | "ask" | "open" | "missing" | "error">(isAdmin ? (initialState ?? "loading") : "open");
+  /** Bumped by "Try again" after a failed load, to load again. */
+  const [attempt, setAttempt] = useState(0);
   const [reason, setReason] = useState<ReasonCode | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +50,7 @@ export function AdminAccessGate({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [isAdmin, enrollmentId]);
+  }, [isAdmin, enrollmentId, attempt]);
 
   if (state === "open") return <>{children}</>;
 
@@ -75,8 +84,10 @@ export function AdminAccessGate({ children }: { children: ReactNode }) {
           </div>
         ) : state === "error" ? (
           <div className="grid justify-items-start gap-3">
-            <Notice tone="error">The startup could not be loaded. Reload the page.</Notice>
-            <Button asChild size="sm" variant="secondary"><Link to="/manager">Back to cohort</Link></Button>
+            <LoadState loading={false} error="The startup could not be loaded." onRetry={() => setAttempt((n) => n + 1)}>
+              {null}
+            </LoadState>
+            <Button asChild size="sm" variant="ghost"><Link to="/manager">Back to cohort</Link></Button>
           </div>
         ) : (
           <form onSubmit={onSubmit} noValidate className="max-w-[560px] rounded-[12px] border border-line bg-canvas p-6">
