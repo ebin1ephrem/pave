@@ -3,6 +3,7 @@
 
 import { type DemoErrors, type DemoRequest, HONEYPOT_FIELD, MAX_LENGTH, validateDemoRequest } from "../_shared/demo-validation.ts";
 import { checkEmail } from "../_shared/email-check.ts";
+import { emailDate, greetingLine } from "../_shared/email-format.ts";
 import {
   isRequestType,
   PRIVACY_REQUEST_NOTICE_VERSION,
@@ -334,7 +335,7 @@ export function staffNotification(row: LeadRow): { subject: string; text: string
         line("Language", row.language) +
         (row.message ? `\nDetails:\n${row.message}\n` : "") +
         `\nReply to the address above; the requester has not been sent an email.` +
-        `\nNotice shown: ${row.consent_version} at ${row.consent_at}` +
+        `\nNotice shown: ${row.consent_version} on ${emailDate(row.consent_at)}` +
         footer,
     };
   }
@@ -353,7 +354,7 @@ export function staffNotification(row: LeadRow): { subject: string; text: string
       line("Language", row.language) +
       line("Campaign", utm || null) +
       (row.message ? `\nMessage:\n${row.message}\n` : "") +
-      `\nConsent: ${row.consent_version} at ${row.consent_at}` +
+      `\nConsent: ${row.consent_version} on ${emailDate(row.consent_at)}` +
       footer,
   };
 }
@@ -365,7 +366,7 @@ export function visitorConfirmation(row: LeadRow): { subject: string; text: stri
   return {
     subject: row.kind === "demo" ? "We have your PAVE demo request" : "We have your PAVE sample request",
     text:
-      `Hello${row.full_name ? ` ${row.full_name}` : ""},\n\n` +
+      greetingLine(row.full_name) +
       `Thank you for asking for ${what}. Your request has reached the Merstra team, and someone will reply to this address.\n\n` +
       `If you did not make this request, you can ignore this email.` +
       footer,

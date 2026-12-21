@@ -470,6 +470,13 @@ describe("emails", () => {
     expect(n.text).not.toContain("Startups per year");
     expect(n.text).not.toContain(row.ip_hash + "\n");
   });
+  it("writes the consent date as 13 Dec 2026, never a timestamp, and greets the visitor by first name only", () => {
+    expect(staffNotification(row).text).toContain(`Consent: ${CONSENT_VERSION} on 13 Dec 2026`);
+    expect(staffNotification(row).text).not.toMatch(/\d{4}-\d{2}-\d{2}|T\d{2}:/);
+    expect(visitorConfirmation(row)?.text.startsWith("Hello Sample,\n\n")).toBe(true);
+    expect(visitorConfirmation({ ...row, full_name: null })?.text.startsWith("Hello,\n\n")).toBe(true);
+    expect(visitorConfirmation({ ...row, full_name: "person@example.org" })?.text.startsWith("Hello,\n\n")).toBe(true);
+  });
   it("confirms demo and sample requests only", () => {
     expect(visitorConfirmation(row)?.subject).toBe("We have your PAVE demo request");
     expect(visitorConfirmation({ ...row, kind: "sample" })?.subject).toBe("We have your PAVE sample request");

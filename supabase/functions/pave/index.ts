@@ -206,7 +206,7 @@ async function createUser(email: string, fullName: string | null): Promise<strin
 async function founderRecipients(filter: { program_id?: string; enrollment_id?: string }) {
   let q = admin
     .from("enrollments")
-    .select("id, tenant_id, programs(name), startups(name, startup_members(profiles(email)))")
+    .select("id, tenant_id, programs(name), startups(name, startup_members(profiles(email, full_name)))")
     .eq("status", "active");
   if (filter.program_id) q = q.eq("program_id", filter.program_id);
   if (filter.enrollment_id) q = q.eq("id", filter.enrollment_id);
@@ -216,9 +216,11 @@ async function founderRecipients(filter: { program_id?: string; enrollment_id?: 
   return (data as any[]).flatMap((e) =>
     (e.startups?.startup_members ?? [])
       // deno-lint-ignore no-explicit-any
-      .map((m: any) => m.profiles?.email)
-      .filter(Boolean)
-      .map((email: string) => ({ email, tenant_id: e.tenant_id, startup: e.startups.name, program: e.programs.name, enrollment_id: e.id })),
+      .map((m: any) => ({ email: m.profiles?.email as string | undefined, name: (m.profiles?.full_name as string | null) ?? null }))
+      .filter((m: { email?: string }) => Boolean(m.email))
+      .map((m: { email: string; name: string | null }) => ({
+        email: m.email, name: m.name, tenant_id: e.tenant_id, startup: e.startups.name, program: e.programs.name, enrollment_id: e.id,
+      })),
   );
 }
 
@@ -452,7 +454,7 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       return {
         emails: await queue(people.map((p) => ({
           tenant_id: p.tenant_id, to_email: p.email, template: "checkpoint_opened",
-          payload: { startup: p.startup, program: p.program, checkpoint: type, label, due_date: w.due_date, site },
+          payload: { name: p.name, startup: p.startup, program: p.program, checkpoint: type, label, due_date: w.due_date, site },
         }))),
       };
     }
@@ -468,7 +470,7 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       return {
         emails: await queue(people.map((p) => ({
           tenant_id: p.tenant_id, to_email: p.email, template,
-          payload: { startup: p.startup, program: p.program, checkpoint: c.type, label, note: text("note").slice(0, 1000), dimension: text("dimension"), site },
+          payload: { name: p.name, startup: p.startup, program: p.program, checkpoint: c.type, label, note: text("note").slice(0, 1000), dimension: text("dimension"), site },
         }))),
       };
     }
