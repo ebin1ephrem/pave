@@ -130,7 +130,7 @@ describe("noAccessMessage", () => {
   it("names the contact address from SITE.contactEmail", () => {
     const text = noAccessMessage("someone@startup.io", SITE.contactEmail);
     expect(text).toContain(`email us at ${SITE.contactEmail}.`);
-    expect(text).toMatch(/not linked to a startup/);
+    expect(text).toMatch(/no longer linked to a startup/);
   });
   it("leaves the address out when none is configured", () => {
     expect(noAccessMessage("someone@startup.io", null)).not.toMatch(/email us/);

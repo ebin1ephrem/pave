@@ -2,6 +2,7 @@ import { functionHeaders } from "@/lib/function-region";
 import { SUPABASE_URL, supabase } from "@/lib/supabase";
 import type { CheckpointSetup, CheckpointStatus, CheckpointType, Window } from "@/founder/api";
 import { profilesBlock } from "@/reports/retention";
+import { emailUsSentence } from "@/site/config";
 
 function db() {
   if (!supabase) throw new Error("PAVE is not connected to its database.");
@@ -35,6 +36,39 @@ export async function pave(action: string, body: Record<string, unknown>): Promi
   return (await paveCall<{ emails?: EmailResult[] }>(action, body)).emails ?? [];
 }
 
+/**
+ * The change itself was saved, but the server could not send its emails. Callers refresh what they
+ * show (the change is real) and show the message, which says both: "Opened, but the emails could not
+ * be sent: <reason>".
+ */
+export class EmailsNotSent extends Error {
+  readonly reason: string;
+  constructor(done: string, reason: string) {
+    super(`${done}, but the emails could not be sent: ${reason}`);
+    this.name = "EmailsNotSent";
+    this.reason = reason;
+  }
+}
+
+/**
+ * Why the email step failed, in words a manager can read. The server answers with sentences written
+ * for people; a request that never reached it (fetch throws a TypeError) gets a sentence of our own.
+ */
+export function plainEmailReason(e: unknown): string {
+  if (e instanceof TypeError || !(e instanceof Error) || !e.message.trim()) return "the email service could not be reached. Check your connection and try again.";
+  return e.message.trim();
+}
+
+/** The email step of an action whose change is already saved: a failure becomes EmailsNotSent. */
+export async function emailAfterSave(done: string, action: string, body: Record<string, unknown>): Promise<EmailResult[]> {
+  try {
+    return await pave(action, body);
+  } catch (e) {
+    console.error(`PAVE: ${action} saved, but its emails failed`, e);
+    throw new EmailsNotSent(done, plainEmailReason(e));
+  }
+}
+
 /** One sentence describing what happened to the emails of an action. */
 export function describeEmails(emails: EmailResult[]): string {
   if (emails.length === 0) return "No one to email.";
@@ -44,12 +78,12 @@ export function describeEmails(emails: EmailResult[]): string {
   const parts = [];
   if (sent) parts.push(`${sent} email${sent > 1 ? "s" : ""} sent`);
   const skippedRow = emails.find((e) => e.status === "skipped");
-  if (skippedRow) {
-    const why = /reserved/i.test(skippedRow.detail ?? "") ? "the address is a reserved test address" : "no email provider is set up";
-    parts.push(`${skipped} not sent because ${why}`);
-  }
+  const noProvider = !!skippedRow && !/reserved/i.test(skippedRow.detail ?? "");
+  if (skippedRow) parts.push(`${skipped} not sent because ${noProvider ? "no email provider is set up" : "the address is a reserved test address"}`);
   if (failed.length) parts.push(`${failed.length} failed (${failed[0]!.detail ?? "unknown reason"})`);
-  return parts.join("; ") + ".";
+  // Nobody hears about it by email, so say how they get in anyway and who can fix the email.
+  const next = noProvider ? ` They were not emailed. They can sign in at /sign-in with this address. ${emailUsSentence()}`.trimEnd() : "";
+  return parts.join("; ") + "." + next;
 }
 
 export interface Person {
@@ -282,10 +316,45 @@ export async function listProgramInvites(programId: string): Promise<FounderInvi
   }));
 }
 
+/** Shown instead of reopening when founders could not act on it. */
+export const WINDOW_CLOSED = "This checkpoint's window is closed. Open the window on the Checkpoints page first, then reopen.";
+
+/** Thrown before anything changes: the checkpoint's window is closed, so a reopen would help nobody. */
+export class WindowClosed extends Error {
+  constructor() {
+    super(WINDOW_CLOSED);
+    this.name = "WindowClosed";
+  }
+}
+
+/**
+ * Whether the window for this checkpoint's program and type is open. Founders can change a
+ * checkpoint only while it is, so reopening one with the window closed would email them about
+ * something they cannot do. A type with no window row has never been opened.
+ */
+export async function checkpointWindowOpen(checkpointId: string): Promise<boolean> {
+  const cp = await db().from("checkpoints").select("type, enrollments(program_id)").eq("id", checkpointId).maybeSingle();
+  fail(cp.error);
+  const row = cp.data as unknown as { type: CheckpointType; enrollments: { program_id: string } | { program_id: string }[] | null } | null;
+  const enrollment = Array.isArray(row?.enrollments) ? row.enrollments[0] : row?.enrollments;
+  if (!row || !enrollment) throw new Error("That checkpoint could not be found.");
+  const w = await db().from("checkpoint_windows").select("is_open").eq("program_id", enrollment.program_id).eq("type", row.type).maybeSingle();
+  fail(w.error);
+  return (w.data as { is_open?: boolean } | null)?.is_open === true;
+}
+
+/** Throws WindowClosed when the checkpoint's window is closed; nothing has changed at that point. */
+export async function assertWindowOpen(checkpointId: string): Promise<void> {
+  if (!(await checkpointWindowOpen(checkpointId))) throw new WindowClosed();
+}
+
+/** Reopens a submitted checkpoint and emails its founders. Refused (WindowClosed) while its window is closed. */
 export async function reopenCheckpoint(checkpointId: string, note: string): Promise<EmailResult[]> {
+  await assertWindowOpen(checkpointId);
   const { error } = await db().rpc("reopen_checkpoint", { _checkpoint: checkpointId });
   fail(error);
-  return pave("notify_checkpoint_reopened", { checkpoint_id: checkpointId, note });
+  // Reopened from here on: an email failure must not read as if nothing happened.
+  return emailAfterSave("Reopened", "notify_checkpoint_reopened", { checkpoint_id: checkpointId, note });
 }
 
 export async function exportStartup(startupId: string, name: string): Promise<void> {
@@ -350,13 +419,16 @@ export async function setCheckpointSetup(programId: string, setup: CheckpointSet
   fail(error);
 }
 
-/** Saves a window. Opening one emails every founder in the program. */
+/**
+ * Saves a window. Opening one emails every founder in the program. If the window was saved but the
+ * emails failed, this throws EmailsNotSent: the window is open all the same.
+ */
 export async function saveWindow(programId: string, type: CheckpointType, next: Window, wasOpen: boolean): Promise<EmailResult[] | null> {
   const { error } = await db()
     .from("checkpoint_windows")
     .upsert({ program_id: programId, type, is_open: next.is_open, due_date: next.due_date || null });
   fail(error);
-  if (next.is_open && !wasOpen) return pave("notify_checkpoint_opened", { program_id: programId, type });
+  if (next.is_open && !wasOpen) return emailAfterSave("Opened", "notify_checkpoint_opened", { program_id: programId, type });
   return null;
 }
 

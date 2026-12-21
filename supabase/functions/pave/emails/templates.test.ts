@@ -14,17 +14,17 @@ const LINK = "https://app.example.org/founder/assessment";
 describe("reminder email", () => {
   it("7 days before: a short heads-up with the due date and the link", () => {
     const r = reminder({ kind: "due_in_7" });
-    expect(r.subject).toBe("Reminder: Benchmark for Sample Venture is due on 2026-12-31");
-    expect(r.text).toContain("The Benchmark assessment for Sample Venture in Sample Program is due on 2026-12-31.");
+    expect(r.subject).toBe("Reminder: Benchmark for Sample Venture is due on 31 Dec 2026");
+    expect(r.text).toContain("The Benchmark assessment for Sample Venture in Sample Program is due on 31 Dec 2026.");
     expect(r.text).toContain("It saves as you go");
     expect(r.text).toContain(`Continue here: ${LINK}`);
   });
 
   it("3 days before: the existing wording, unchanged", () => {
     const r = reminder({ kind: "due_in_3" });
-    expect(r.subject).toBe("Benchmark for Sample Venture is due on 2026-12-31");
+    expect(r.subject).toBe("Benchmark for Sample Venture is due on 31 Dec 2026");
     expect(r.text).toContain(
-      "The Benchmark assessment for Sample Venture in Sample Program has not been submitted yet. It is due on 2026-12-31.",
+      "The Benchmark assessment for Sample Venture in Sample Program has not been submitted yet. It is due on 31 Dec 2026.",
     );
     expect(r.text).toContain(`Continue here: ${LINK}`);
   });
@@ -35,8 +35,8 @@ describe("reminder email", () => {
 
   it("overdue: polite, no blame, says it is still open, with the due date and the link", () => {
     const r = reminder({ kind: "overdue" });
-    expect(r.subject).toBe("Benchmark for Sample Venture was due on 2026-12-31");
-    expect(r.text).toContain("was due on 2026-12-31 and has not been submitted yet.");
+    expect(r.subject).toBe("Benchmark for Sample Venture was due on 31 Dec 2026");
+    expect(r.text).toContain("was due on 31 Dec 2026 and has not been submitted yet.");
     expect(r.text).toContain("It is still open, and your answers so far are saved.");
     expect(r.text).toContain("let your program manager know");
     expect(r.text).toContain(`Continue here: ${LINK}`);
@@ -180,10 +180,54 @@ describe("invitation email", () => {
   });
 });
 
+const invitePayload = { role: "founder", context: "Sample Venture", inviter: "Sam", link: "https://auth.example.org/once" };
+const mail = (t: string, name?: string | null) => render(t, { ...base, ...invitePayload, ...(name === undefined ? {} : { name }) }, undefined)!;
+
 describe("greeting", () => {
-  it("is added only where the payload has the person's name: the other emails start as before", () => {
-    for (const t of ["checkpoint_opened", "reminder", "evidence_requested", "checkpoint_reopened"]) {
-      expect(render(t, base, undefined)!.text.startsWith("Hello"), t).toBe(false);
+  it("greets by first name in every email when the payload has the name", () => {
+    for (const t of ALL) expect(mail(t, "Asha Rao").text.startsWith("Hello Asha,\n\n"), t).toBe(true);
+  });
+
+  it("says exactly Hello, when there is no name: missing, null, empty or only spaces", () => {
+    for (const t of ALL) {
+      for (const name of [undefined, null, "", "   ", "\t\n"]) {
+        const text = mail(t, name).text;
+        expect(text.startsWith("Hello,\n\n"), `${t} ${JSON.stringify(name)}`).toBe(true);
+        expect(text).not.toMatch(/Hello (undefined|null|,)/);
+      }
     }
+  });
+
+  it("never puts an email address in a greeting", () => {
+    for (const t of ALL) {
+      expect(mail(t, "asha@example.org").text.startsWith("Hello,\n\n"), t).toBe(true);
+      expect(mail(t, "asha@example.org").text.split("\n")[0]).not.toContain("@");
+    }
+  });
+
+  it("keeps the subject lines as they were, apart from the readable due date", () => {
+    expect(mail("checkpoint_opened", "Asha").subject).toBe("Benchmark is open for Sample Venture");
+    expect(mail("evidence_requested", "Asha").subject).toBe("Evidence requested for Sample Venture");
+    expect(mail("checkpoint_reopened", "Asha").subject).toBe("Benchmark for Sample Venture has been reopened");
+    expect(mail("invitation", "Asha").subject).toBe("You have been invited to PAVE: Sample Venture");
+  });
+});
+
+describe("dates in emails", () => {
+  it("writes every due date as day, short month and year, never as an ISO date", () => {
+    for (const t of ["checkpoint_opened", "reminder"]) {
+      for (const kind of ["due_in_7", "due_in_3", "overdue"]) {
+        const r = render(t, { ...base, kind }, undefined)!;
+        expect(`${r.subject}\n${r.text}`).toContain("31 Dec 2026");
+        expect(`${r.subject}\n${r.text}`).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+      }
+    }
+  });
+
+  it("keeps the unsubscribe line, the contact line and the links unchanged", () => {
+    const r = render("reminder", { ...base, kind: "due_in_7", unsubscribe: "https://app.example.org/unsubscribe?t=abc" }, "PAVE <hello@example.org>")!;
+    expect(r.text).toContain(`Continue here: ${LINK}`);
+    expect(r.text).toContain("Questions? Write to hello@example.org.");
+    expect(r.text).toContain("Stop these reminders: https://app.example.org/unsubscribe?t=abc");
   });
 });

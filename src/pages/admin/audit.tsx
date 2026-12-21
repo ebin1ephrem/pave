@@ -1,10 +1,10 @@
 import { ScrollText } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { describeAccess } from "@/admin/access";
-import { ACTION_OPTIONS, describeAudit, PAGE_SIZE, TABLE_OPTIONS, type AuditFilters } from "@/admin/audit";
+import { ACTION_OPTIONS, describeAudit, nextAuditQuery, PAGE_SIZE, TABLE_OPTIONS, type AuditFilters, type AuditQuery } from "@/admin/audit";
 import { findPeople, loadAccessPage, loadAuditPage, type AccessPage, type AuditPage } from "@/admin/audit-api";
 import { EmptyState } from "@/components/patterns/empty-state";
-import { Notice } from "@/components/patterns/notice";
+import { LoadState } from "@/components/patterns/notice";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
@@ -25,13 +25,14 @@ const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Merstra admins only: every audit row as a sentence, and the admin access log. Never raw values. */
-export default function AdminAudit() {
+export default function AdminAudit({ initialError = null }: { /** For tests: render a failed load. */ initialError?: string | null }) {
   const [tab, setTab] = useState<Tab>("audit");
   const [form, setForm] = useState<Form>(BLANK);
-  const [applied, setApplied] = useState<Form>(BLANK);
+  const [query, setQuery] = useState<AuditQuery<Form>>({ filters: BLANK, run: 0 });
+  const applied = query.filters;
   const [page, setPage] = useState(0);
   const [data, setData] = useState<AuditPage | AccessPage | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -59,19 +60,20 @@ export default function AdminAudit() {
     return () => {
       cancelled = true;
     };
-  }, [tab, applied, page]);
+  }, [tab, query, page]);
 
   const set = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const onApply = (e: FormEvent) => {
     e.preventDefault();
     setPage(0);
-    setApplied(form);
+    setQuery((q) => nextAuditQuery(q, form));
   };
   const onClear = () => {
     setForm(BLANK);
-    setApplied(BLANK);
+    setQuery((q) => nextAuditQuery(q, BLANK));
     setPage(0);
   };
+  const retry = () => setQuery((q) => nextAuditQuery(q, q.filters));
   const switchTab = (t: Tab) => {
     setTab(t);
     setPage(0);
@@ -159,11 +161,14 @@ export default function AdminAudit() {
         </form>
 
         {error ? (
-          <Notice tone="error">{error}</Notice>
+          <LoadState loading={false} error={error} onRetry={retry}>
+            {null}
+          </LoadState>
         ) : loading && !data ? (
           <p className="text-[14px] text-muted" aria-busy="true">Loading…</p>
         ) : !data || data.rows.length === 0 ? (
-          <EmptyState icon={ScrollText} title="Nothing to show" body="No rows match these filters." />
+          // With no filters set, an empty list means nothing has happened yet, not a filter miss.
+          <EmptyState icon={ScrollText} title="Nothing to show" body={Object.values(applied).every((v) => !v.trim()) ? "Nothing has been recorded yet." : "No rows match these filters."} />
         ) : (
           <>
             <ol className={cn("divide-y divide-line rounded-[12px] border border-line bg-canvas", loading && "opacity-60")} aria-busy={loading}>

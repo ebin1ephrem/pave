@@ -1,6 +1,7 @@
 import type { Role } from "@/auth/session";
 import type { CheckpointType } from "@/founder/api";
 import { FRAMEWORK_VERSION } from "@/scoring/framework";
+import { emailUsSentence } from "@/site/config";
 
 /**
  * Stored profiles are never lost (docs/version-retention-spec.md section 3): each one records the
@@ -48,5 +49,5 @@ export function deletedOne(rows: unknown[] | null, code: string): void {
 export function profilesBlock(count: number): string | null {
   if (count === 0) return null;
   const one = count === 1;
-  return `This startup has ${count} stored profile${one ? "" : "s"}. A Merstra admin must delete ${one ? "it" : "them"} on the Profiles page before the startup can be deleted. Nothing was deleted.`;
+  return `This startup has ${count} stored profile${one ? "" : "s"}. A Merstra admin must delete ${one ? "it" : "them"} on the Profiles page before the startup can be deleted. Nothing was deleted. ${emailUsSentence()}`.trimEnd();
 }

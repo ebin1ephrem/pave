@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useSession } from "@/auth/session";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadState, Notice } from "@/components/patterns/notice";
+import { WhoToContact } from "@/components/patterns/who-to-contact";
 import { LogoCard } from "@/components/reports/logo-card";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
@@ -27,9 +28,9 @@ export default function CustomerPrograms() {
       <PageBody className="grid gap-6">
         {tenantId ? <LogoCard tenantId={tenantId} /> : null}
 
-        <LoadState loading={loading} error={error}>
+        <LoadState loading={loading} error={error} onRetry={reload}>
           {data && data.programs.length === 0 ? (
-            <EmptyState icon={Layers} title="No programs yet" body="Merstra sets up your programs. Contact your Merstra account team to add one." />
+            <EmptyState icon={Layers} title="No programs yet" body={<>Merstra sets up your programs. <WhoToContact ask="Contact your Merstra account team to add one" /></>} />
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               {(data?.programs ?? []).map((p) => <ProgramCard key={p.id} program={p} members={data!.members} onChanged={reload} />)}

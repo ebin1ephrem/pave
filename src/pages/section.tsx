@@ -30,7 +30,7 @@ export default function SectionPage() {
           <Brand className="mb-6" />
           <EmptyState
             icon={Lock}
-            title="You do not have access yet"
+            title="You no longer have access to a startup"
             body={noAccessMessage(user.email, contactFor("general"))}
             action={
               <Button size="sm" variant="secondary" onClick={() => void signOut()}>

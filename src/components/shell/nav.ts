@@ -66,7 +66,7 @@ export const NAV: Record<Role, NavSection[]> = {
           href: "/founder/evidence",
           icon: FolderOpen,
           empty: {
-            title: "No evidence uploaded",
+            title: "No evidence attached yet",
             body: "Files and links you attach to your answers are listed here, with your manager's review of each.",
           },
         },
@@ -167,6 +167,18 @@ export const NAV: Record<Role, NavSection[]> = {
       title: "Selected program",
       items: [
         {
+          label: "Cohort",
+          href: "/manager",
+          icon: Grid3x3,
+          empty: { title: "No submissions yet", body: "The startup-by-dimension grid fills in as founders submit the open checkpoint." },
+        },
+        {
+          label: "Evidence gaps",
+          href: "/manager/evidence-gaps",
+          icon: FileSearch,
+          empty: { title: "No gaps to show", body: "Claims with missing or weak evidence are listed here once founders have submitted." },
+        },
+        {
           label: "Startups",
           href: "/manager/startups",
           icon: Users,
@@ -177,6 +189,12 @@ export const NAV: Record<Role, NavSection[]> = {
           href: "/manager/checkpoints",
           icon: CalendarClock,
           empty: { title: "No checkpoint opened", body: "Open the Benchmark with a due date to let founders start." },
+        },
+        {
+          label: "Profiles",
+          href: "/manager/profiles",
+          icon: FileText,
+          empty: { title: "No profiles generated", body: "Venture Progression Profiles you generate for a checkpoint are stored and listed here." },
         },
       ],
     },
@@ -224,26 +242,11 @@ export const NAV: Record<Role, NavSection[]> = {
             body: "Anonymised results across tenants appear here once checkpoints have been submitted.",
           },
         },
-        {
-          label: "Audit",
-          href: "/admin/audit",
-          icon: ScrollText,
-          empty: { title: "Nothing recorded yet", body: "Changes, invitations, exports and admin access appear here as they happen." },
-        },
       ],
     },
     {
       title: "Governance",
       items: [
-        {
-          label: "Framework",
-          href: "/admin/framework",
-          icon: Grid3x3,
-          empty: {
-            title: "Framework viewer not built yet",
-            body: "The six dimensions and nine stages of the current framework version will be shown here.",
-          },
-        },
         {
           label: "Audit log",
           href: "/admin/audit",

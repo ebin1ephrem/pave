@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { Link } from "react-router-dom";
 import { useSession } from "@/auth/session";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { NoProgram } from "@/components/patterns/no-program";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -13,10 +14,12 @@ import { CHECKPOINT_ORDER, type CheckpointStatus } from "@/founder/api";
 import { useCheckpoints } from "@/lib/checkpoints";
 import { downloadCsv } from "@/lib/csv";
 import { useLoad } from "@/lib/use-load";
+import { addStartupAndInvite } from "@/ops/add-startup";
 import {
   addStartup,
   deleteStartup,
   describeEmails,
+  EmailsNotSent,
   exportStartup,
   importStartups,
   inviteFounder,
@@ -33,6 +36,8 @@ import {
 import {
   heldCount,
   INVITE_LABEL,
+  inviteBadgeStatus,
+  INVITES_FAILED,
   invitesByFounder,
   releaseAll,
   runImport,
@@ -112,13 +117,19 @@ export default function ManagerStartups() {
       />
       <PageBody className="grid gap-6">
         {!key ? (
-          <EmptyState icon={Users} title="No program selected" body="You are not assigned to a program yet. Ask your administrator to assign you." />
+          <NoProgram icon={Users} />
         ) : (
           <>
             <AddOne programId={key} onAdded={reloadAll} />
             <ImportStartups programId={key} existing={existing} onImported={reloadAll} />
             <SendInvites programId={key} held={heldCount(invites.data ?? [])} onSent={reloadAll} />
-            <LoadState loading={loading} error={error}>
+            {invites.error ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <Notice tone="error">{INVITES_FAILED}</Notice>
+                <Button size="sm" variant="secondary" onClick={invites.reload}>Try again</Button>
+              </div>
+            ) : null}
+            <LoadState loading={loading} error={error} onRetry={reload}>
               {data && data.length === 0 ? (
                 <EmptyState icon={Users} title="No startups in this program" body="Add the first one above." />
               ) : (
@@ -128,6 +139,7 @@ export default function ManagerStartups() {
                       key={s.enrollmentId}
                       startup={s}
                       invites={byFounder}
+                      invitesFailed={!!invites.error}
                       canDelete={user?.role === "customer_admin"}
                       canRemove={canRemoveFounders(user)}
                       onChanged={reloadAll}
@@ -152,19 +164,15 @@ function AddOne({ programId, onAdded }: { programId: string; onAdded: () => void
     e.preventDefault();
     setBusy(true);
     setResult(null);
-    try {
-      const startupId = await addStartup(programId, form.name, form.sector);
-      let text = "Startup added.";
-      if (form.email.trim()) text += ` Founder invited. ${describeEmails(await inviteFounder(startupId, form.email, form.founder))}`;
-      setResult({ tone: "ok", text });
-      setForm({ name: "", sector: "", email: "", founder: "" });
-      onAdded();
-    } catch (err) {
-      setResult({ tone: "error", text: message(err) });
-      onAdded();
-    } finally {
-      setBusy(false);
-    }
+    const outcome = await addStartupAndInvite(form, {
+      addStartup: (name, sector) => addStartup(programId, name, sector),
+      inviteFounder,
+    });
+    setResult({ tone: outcome.tone, text: outcome.text });
+    // Once the startup exists the form is cleared, so pressing Add again cannot create it twice.
+    if (outcome.added) setForm({ name: "", sector: "", email: "", founder: "" });
+    onAdded();
+    setBusy(false);
   };
 
   return (
@@ -441,6 +449,7 @@ function FounderLine({
   startupName,
   founder,
   invite,
+  inviteUnknown,
   founderCount,
   canRemove,
   onChanged,
@@ -450,6 +459,8 @@ function FounderLine({
   startupName: string;
   founder: Person;
   invite: FounderInvite | undefined;
+  /** The invitation statuses failed to load: show no badge rather than a guessed "Not invited". */
+  inviteUnknown: boolean;
   founderCount: number;
   canRemove: boolean;
   onChanged: () => void;
@@ -466,6 +477,7 @@ function FounderLine({
   const confirmId = useId();
   const blocked = removeBlockedReason(founderCount);
   const status = invite?.status ?? "none";
+  const badge = inviteBadgeStatus(invite, inviteUnknown);
 
   useEffect(() => {
     if (confirming) confirmText.current?.focus();
@@ -502,7 +514,7 @@ function FounderLine({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
         <span className="font-medium">{founder.name || founder.email}</span>
         {founder.name && founder.email ? <span className="text-muted">{founder.email}</span> : null}
-        <Badge tone={INVITE_TONE[status]} title={invite?.detail ?? undefined}>{INVITE_LABEL[status]}</Badge>
+        {badge ? <Badge tone={INVITE_TONE[badge]} title={invite?.detail ?? undefined}>{INVITE_LABEL[badge]}</Badge> : null}
         <Button size="sm" variant="ghost" disabled={busy || !founder.email} onClick={() => void onResend()}>
           {busy ? "Sending…" : status === "held" ? "Send now" : "Resend"}
         </Button>
@@ -546,12 +558,14 @@ function FounderLine({
 function StartupCard({
   startup,
   invites,
+  invitesFailed,
   canDelete,
   canRemove,
   onChanged,
 }: {
   startup: StartupRow;
   invites: Map<string, FounderInvite>;
+  invitesFailed: boolean;
   canDelete: boolean;
   canRemove: boolean;
   onChanged: () => void;
@@ -581,6 +595,11 @@ function StartupCard({
       onChanged();
     } catch (err) {
       setResult({ tone: "error", text: message(err) });
+      // "Reopened, but the emails could not be sent": the change is real, so show it.
+      if (err instanceof EmailsNotSent) {
+        setPanel(null);
+        onChanged();
+      }
     } finally {
       setBusy(false);
     }
@@ -625,6 +644,7 @@ function StartupCard({
                 startupName={startup.name}
                 founder={f}
                 invite={invites.get(`${startup.startupId}:${f.id}`)}
+                inviteUnknown={invitesFailed}
                 founderCount={startup.founders.length}
                 canRemove={canRemove}
                 onChanged={onChanged}

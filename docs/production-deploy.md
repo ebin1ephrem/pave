@@ -1,0 +1,262 @@
+# Deploying PAVE to production
+
+Production Supabase project ref: `osgporxbqlmrufqyborv`. The site is hosted on Hostinger and built from `main`.
+This file names secrets and variables only. Values live in the Supabase dashboard, Supabase Vault, Hostinger and a password manager, never in git, chat or this file.
+
+Work through the steps in order. Do not start a step until the one before it is done and checked.
+
+## 1. Before anything
+
+1. CI is green on the latest `launch` commit: typecheck, tests, `validate:framework`, `check:banned`, build and `check:bundle` (`.github/workflows/ci.yml`).
+2. The pull request from `launch` into `main` is open, reviewed and ready to merge. Do not merge it yet (step 5).
+3. Legal text status is written down. While `LEGAL_TEXT_PENDING` is true in `src/content/consent.ts`, the consent wording, the privacy request notice and the Privacy Policy and Terms pages are placeholders. Either the lawyer's text is in, or Merstra has agreed in writing to launch with the placeholders.
+4. Email sender decided: Brevo or Resend. The functions use Brevo when `BREVO_API_KEY` is set, otherwise Resend. The sender domain in `EMAIL_FROM` is verified with that provider (SPF and DKIM).
+5. Backup:
+   1. Confirm the production project's backups in the dashboard (Database → Backups). Note the time of the latest one.
+   2. If point-in-time recovery is not on, take a manual dump from a trusted machine, for example `supabase db dump --linked` into a file stored outside git.
+   3. Write down the current `main` commit hash. This is the site and function version to return to on rollback.
+6. A quiet time is chosen: not between 03:00 and 04:00 UTC (the daily reminder job runs at 03:30 UTC, 09:00 IST).
+7. A test founder, a test manager and a test inbox you control are ready for step 6.
+
+**Rollback:** nothing has changed yet.
+
+## 2. Supabase production secrets
+
+Set these under Edge Functions → Secrets on the production project.
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are provided by Supabase. Do not set them.
+- **NEW** means: generate a fresh random value for production (for example `openssl rand -hex 32`). Never copy it from staging.
+
+| Name | Used by | What it is for | New for production? |
+|---|---|---|---|
+| `RATE_LIMIT_SALT` | pave, lead | Salt for hashed IPs and emails in the rate limiter. Without it, `lead` refuses every form. | **NEW** |
+| `DISPATCH_SECRET` | pave | Proves the scheduled email jobs to the function. Without it, dispatch is refused. | **NEW** |
+| `UNSUBSCRIBE_SECRET` | pave | Signs the unsubscribe links in reminder emails. Set it once and keep it: changing it breaks links already sent. | **NEW** |
+| `TURNSTILE_SECRET_KEY` | lead | Cloudflare Turnstile server key. Without it, `lead` refuses every form (fail closed). | **NEW**: a production widget for `getpave.si` |
+| `ALLOWED_ORIGINS` | pave, lead | Origins the browser may call from: the production site only. | Production value |
+| `SITE_URL` | pave | Base address for links in emails. | Production value |
+| `EMAIL_FROM` | pave, lead | Sender address on a verified domain. | Production value |
+| `BREVO_API_KEY` or `RESEND_API_KEY` | pave, lead | Sends email. Brevo is used if both are set. `BREVO_API_KEY` also adds demo and contact leads to the Brevo CRM (never privacy requests). | **NEW**: a production key |
+| `NOTIFY_TO` | lead | Staff inbox for demo, footer and contact leads. Use a shared mailbox. | Production value |
+| `PRIVACY_NOTIFY_TO` | lead | Optional. Inbox for privacy requests; falls back to `NOTIFY_TO`. | Production value |
+| `LEAD_DAILY_EMAIL_CAP` | lead | Optional. Daily email cap for leads (default 100). Privacy requests are never held back by it. | Optional |
+
+Also create the two Vault secrets the scheduled jobs read (SQL editor, by hand, once):
+1. `pave_project_url`: the production project URL.
+2. `pave_dispatch_secret`: the same value as `DISPATCH_SECRET`.
+
+Then check them without showing any values: `select name from vault.secrets where name in ('pave_project_url', 'pave_dispatch_secret');` must return two rows.
+
+Also check Authentication → URL configuration:
+- the Site URL is the production site;
+- the redirect URLs include the production `/sign-in`.
+
+**Rollback:** setting a secret changes nothing until a function reads it. To undo, restore the earlier value from the password manager. Do not rotate `UNSUBSCRIBE_SECRET` after reminder emails have gone out.
+
+## 3. Migrations
+
+**Never run `supabase db push` against production.** Production's history was written by the dashboard with different timestamps, so `db push` would try to run every migration again (see `docs/merge-handover.md` section 3).
+
+### 3.1 Read the history first (read-only)
+
+```sql
+select version, name from supabase_migrations.schema_migrations order by version;
+```
+
+Save the output with the deploy notes.
+
+### 3.2 Rule for every migration
+
+For each file below, in this order:
+1. Run its check query.
+   - If it already passes, the migration is in production, possibly under another timestamp. Do not apply it again. Note "already present (recorded as <version>)" and move on.
+   - If the check passes only partly (some objects exist, others do not), stop and ask before going further.
+2. If the check fails, apply that one file only:
+   1. Open the file in the SQL editor and read it.
+   2. Run it once as one batch. Alternatively, run `psql "$PROD_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f <file>` from a trusted machine. `PROD_DB_URL` is a local variable, never written to a file.
+   3. If it errors, stop. Nothing was applied if it ran as one transaction.
+3. Run the check again. It must pass before the next file.
+4. Optional: record it with the repository timestamp (`supabase migration repair --status applied <timestamp> --linked`), so the history matches git from here on.
+
+### 3.3 Files, in order
+
+In the checks, `fn('x')` stands for:
+
+```sql
+select count(*) > 0 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'x';
+```
+
+| # | File | Purpose | Check (read-only; must return true) |
+|---|---|---|---|
+| 1 | `20261116120000_baseline.sql` | Schema: tenancy, checkpoints, responses, evidence, scores, overrides, audit; RLS on every table | `select to_regclass('public.scores') is not null and to_regclass('public.audit_log') is not null;` |
+| 2 | `20261116130000_lock_trigger_functions.sql` | Trigger-only functions can no longer be called directly | `select not has_function_privilege('authenticated', 'public.write_audit_log()', 'execute');` |
+| 3 | `20261116140000_response_carry_status.sql` | Midline and Endline: is the previous answer still true, changed or lost | `select count(*) = 1 from information_schema.columns where table_schema = 'public' and table_name = 'responses' and column_name = 'carry_status';` |
+| 4 | `20261116150000_onboarding_and_checkpoint_operations.sql` | Checkpoint windows, consent, email queue, reminders, export and delete | `select to_regclass('public.email_outbox') is not null and to_regclass('public.consents') is not null and fn('queue_due_reminders');` |
+| 5 | `20261116160000_startup_members_profile_link.sql` | Founders readable together with their profile | `select count(*) = 1 from pg_constraint where conname = 'startup_members_profile_fkey';` |
+| 6 | `20261126120000_record_scores.sql` | Safe score saving when two people open results at once | `select fn('record_scores');` |
+| 7 | `20261126130000_review_comments_plans.sql` | Evidence review and resubmission, comments, 90-day plans | `select fn('complete_plan_action') and fn('founder_can_resubmit');` |
+| 8 | `20261130120000_reports_and_branding.sql` | Stored profiles and cohort summaries, tenant logo | `select fn('report_path_readable') and fn('branding_tenant');` |
+| 9 | `20261211120000_dispatch_secret_job.sql` | Daily reminder job (03:30 UTC) sends the dispatch secret from Vault | `select count(*) = 1 from cron.job where jobname = 'pave-reminders' and command like '%x-dispatch-secret%';` |
+| 10 | `20261211130000_rate_limits.sql` | Rate limiter for the functions (hashed keys only) | `select to_regclass('public.rate_limits') is not null and fn('rate_limit_hit');` |
+| 11 | `20261213120000_leads.sql` | Leads table for public forms, readable by Merstra admins only | `select to_regclass('public.leads') is not null;` |
+| 12 | `20261213130000_programs_admin_only.sql` | Only Merstra admins create or delete programs | `select with_check like '%is_merstra_admin%' and with_check not like '%manages%' from pg_policies where tablename = 'programs' and policyname = 'programs_insert';` |
+| 13 | `20261213140000_programs_update_columns.sql` | Signed-in users update only allowed program columns; admin changes go through `admin_update_program` | `select fn('admin_update_program') and not has_table_privilege('authenticated', 'public.programs', 'update');` |
+| 14 | `20261214120000_startup_import.sql` | Bulk startup upload | `select fn('import_startups') and fn('program_invites');` |
+| 15 | `20261215120000_cofounders.sql` | Co-founders, at most 5 per startup | `select fn('add_cofounder') and fn('startup_founders');` |
+| 16 | `20261216120000_audit_events_access_log.sql` | Audit events by id only; admin access log | `select to_regclass('public.admin_access_log') is not null and fn('open_startup_as_admin');` |
+| 17 | `20261217120000_checkpoint_setup.sql` | Per-program checkpoint setup (production may have it as `20261214201105`) | `select count(*) = 1 from information_schema.columns where table_schema = 'public' and table_name = 'programs' and column_name = 'checkpoint_setup';` |
+| 18 | `20261218120000_reports_framework_version.sql` | Profiles record their framework version and are never lost | `select count(*) = 1 from information_schema.columns where table_schema = 'public' and table_name = 'reports' and column_name = 'framework_version';` |
+| 19 | `20261219120000_score_checks.sql` | Rules for what a stored score row must look like | `select count(*) = 3 from pg_constraint where conname in ('scores_evidence_lists_are_arrays', 'scores_framework_version_format', 'scores_rationale_not_empty');` |
+| 20 | `20261220120000_reminders_7_3_overdue.sql` | Reminders 7 and 3 days before the due date, and once when overdue. **Extra check first (below).** | `select pg_get_functiondef('public.queue_due_reminders'::regproc) like '%overdue%';` |
+| 21 | `20261220130000_dispatch_hourly_job.sql` | Hourly send of already-queued email | `select count(*) = 1 from cron.job where jobname = 'pave-dispatch-hourly';` |
+| 22 | `20261220150000_remove_founder.sql` | Remove one founder from a startup | `select fn('remove_founder');` |
+| 23 | `20261220160000_drop_direct_membership_delete.sql` | Founders are removed only through `remove_founder` | `select count(*) = 0 from pg_policies where tablename = 'startup_members' and policyname = 'startup_members_delete';` |
+| 24 | `20261220170000_email_preferences.sql` | Email preferences and unsubscribe | `select to_regclass('public.email_preferences') is not null and fn('unsubscribe_reminders');` |
+| 25 | `20261220171000_reminders_respect_preferences.sql` | Reminders skip founders who turned them off | `select pg_get_functiondef('public.queue_due_reminders'::regproc) like '%email_preferences%';` |
+| 26 | `20261220180000_consent_purposes.sql` | Separate essential, research and marketing consent with a history. **Extra check first (below).** | `select to_regclass('public.consent_events') is not null and fn('my_consent') and fn('record_consent');` |
+| 27 | `20261221130000_privacy_requests.sql` | Privacy requests as a new kind of lead (`request_type`, `handled_at`). **Extra check first (below).** | `select count(*) = 2 from information_schema.columns where table_schema = 'public' and table_name = 'leads' and column_name in ('request_type', 'handled_at');` |
+| 28 | `20261221150000_my_data_export.sql` | "Download my data" on `/account/privacy`: one function, `my_data_export()`, that returns only the caller's own data. Additive; no table or policy changes. | `select fn('my_data_export') and has_function_privilege('authenticated', 'public.my_data_export()', 'execute') and not has_function_privilege('anon', 'public.my_data_export()', 'execute');` |
+
+### 3.4 Extra checks before three migrations
+
+1. **Before #20 (reminders):** no open window may have a due date in the past. Otherwise the next 03:30 UTC run queues an "overdue" reminder for every founder who has not submitted.
+
+   ```sql
+   select program_id, type, due_date from public.checkpoint_windows
+   where is_open and due_date < current_date;
+   ```
+
+   If this returns rows, agree with the program managers first: move the due dates or close those windows before applying #20.
+2. **Before #26 (consent purposes):** it drops the old consent insert and update policies, so the old site can no longer record a founder's consent.
+   - Apply it only when step 4 and step 5 are ready to run straight after.
+   - Keep the gap to minutes, and do it at a quiet time.
+   - Check first: `select count(*) from public.consents;`. After applying, the same count must still be there (no consent row is lost).
+3. **Before #27 (privacy requests):** apply it **before** deploying the new `lead` function. The new function writes `request_type` on every lead, so without this column every public form fails.
+   - Check first that the kind check has its default name: `select conname from pg_constraint where conrelid = 'public.leads'::regclass and contype = 'c';` must list `leads_kind_check`.
+   - If the name differs, stop: the migration would fail on purpose.
+
+**Rollback:** there are no down migrations.
+- A migration that failed in one transaction left nothing behind: fix it and re-run.
+- A migration that applied but causes trouble is fixed by a new, reviewed migration. Never edit an applied one.
+- To stop all scheduled email at once (read the job ids first):
+  ```sql
+  select cron.unschedule('pave-dispatch-hourly');
+  select cron.unschedule('pave-reminders');
+  ```
+- Restore from the step 1 backup only as a last resort. It loses everything written since.
+
+## 4. Edge functions
+
+Deploy from the `launch` commit that will be merged, from a trusted machine. Deploy **both** functions, and only after migration #27:
+1. `supabase functions deploy pave --project-ref osgporxbqlmrufqyborv --no-verify-jwt`
+2. `supabase functions deploy lead --project-ref osgporxbqlmrufqyborv --no-verify-jwt`
+
+Both carry the new email wording from the shared email formatting:
+- every email opens with "Hello <first name>," (or "Hello," when no name is known);
+- dates read as "26 Dec 2026".
+
+`lead` also carries the privacy request kind, which needs the #27 columns.
+
+Migration #28 is needed by the site's "Download my data" button (step 5), not by the functions. Apply it before the Hostinger deploy.
+
+What they carry:
+- **pave:**
+  - invitations: customer admin, manager, founder, co-founder;
+  - linking and releasing invites;
+  - checkpoint opened and reopened emails;
+  - evidence requested;
+  - reminders, with the unsubscribe link and the `unsubscribe_reminders` action;
+  - the `dispatch` action used by the two cron jobs.
+
+  Emails use "Evaluation" for Evaluation-only programs (`labelFor`, `cp()`); keep that. Email links point to `SITE_URL`, never to the caller's origin.
+- **lead:** public forms (demo, sample, footer question, contact, privacy request).
+  - Turnstile is checked first, and its action must match the form.
+  - Limits: 5 an hour per IP and 3 a day per email.
+  - Duplicates within 24 hours are dropped; for privacy requests a duplicate means the same email and the same request type.
+  - Staff are notified with reply-to set to the visitor. Only demo and sample requests send the visitor a confirmation.
+  - Privacy requests are never added to the CRM, send the requester no email, and are never held back by the daily email cap.
+
+Check: in the dashboard, both functions show the new deploy time. A `GET` to `/functions/v1/lead` answers 405 "Use POST.".
+
+**Rollback:** check out the `main` commit noted in step 1 and deploy the same two functions from it. Do not roll `lead` back below migration #27 while privacy requests are expected. The old function still works with the new column, but it does not accept privacy requests.
+
+## 5. Hostinger
+
+1. Set the build environment variables (names only):
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_PUBLISHABLE_KEY`
+   - `VITE_TURNSTILE_SITE_KEY` (the production widget's site key)
+   - `VITE_FUNCTION_REGION` (optional: the production database region)
+
+   They are fixed into the build. A change needs a new build.
+2. Merge the `launch` pull request into `main` (Merstra merges; no direct push to `main`).
+3. Wait for Hostinger's deploy from `main` to finish. Check that:
+   - the site loads;
+   - `/.htaccess` legacy redirects still work (open one old URL);
+   - an unknown path shows the PAVE not-found page;
+   - `robots.txt` and `sitemap.xml` load.
+
+**Rollback:** revert the merge commit on `main` through a pull request and let Hostinger redeploy, or redeploy the `main` commit noted in step 1. Migrations stay; the old site works with them, except for founder consent after #26.
+
+## 6. Smoke tests after deploy
+
+Use test accounts and a test inbox only.
+1. **Sign-in:**
+   1. Request a link for the test manager; it arrives from `EMAIL_FROM`.
+   2. The link signs in once; opening it again shows "That link has expired or was already used."
+2. **Founder flow:**
+   1. Invite the test founder.
+   2. They sign in and see the data notice; Continue records consent.
+   3. They fill part of the Benchmark (Saved appears), add one evidence link, submit and see their results.
+   4. `/account/privacy` shows the notice and both choices; toggle research on, then off.
+   5. On the same page, "Download my data" saves `pave-my-data-<date>.json` holding only the test founder's data.
+3. **Manager flow:** on the cohort dashboard:
+   1. Open the test startup.
+   2. Review the evidence (accept or request more).
+   3. Override one score with a reason.
+   4. Check that Evaluation-only labels show correctly on an Evaluation-only program.
+4. **Privacy request form:**
+   1. Send a "download" request from a test address.
+   2. The page shows "Thank you. We have your request and will reply by email."
+   3. The notification arrives at `PRIVACY_NOTIFY_TO` (or `NOTIFY_TO`) with subject "Privacy request (download): …".
+   4. No email goes to the requester, and no Brevo contact is created.
+5. **Demo form:**
+   1. Send a demo request from a test address.
+   2. Staff are notified and the test inbox gets the confirmation.
+   3. The page shows the thank-you state.
+6. **Reminder test:**
+   1. On a test program only, open a window with a due date 3 days ahead.
+   2. Wait for the 03:30 UTC run, or check the queue with `select template, status, created_at from public.email_outbox where template = 'reminder' order by created_at desc limit 5;`
+   3. Within the hour, the test founder's reminder shows as `sent` and arrives with a working unsubscribe link.
+   4. Close the test window afterwards.
+7. **PDF:** generate a profile for the test startup. It downloads, opens, and shows the framework version. Generate a cohort summary.
+8. **Logs:** in the Edge Function logs, check for "configuration error" lines and fix any secret they name.
+
+**Rollback:** a failed smoke test points to one step. Roll back that step only (see its rollback note), then test again.
+
+## 7. Rollback summary
+
+| Step | How to undo |
+|---|---|
+| 1 Before | Nothing to undo. |
+| 2 Secrets | Restore earlier values from the password manager. Never rotate `UNSUBSCRIBE_SECRET` once emails are out. |
+| 3 Migrations | Forward fix with a new migration. To stop email, unschedule the cron jobs. Restore the backup only as a last resort. |
+| 4 Functions | Redeploy `pave` and `lead` from the `main` commit noted in step 1. Keep `lead` new if #27 is applied. |
+| 5 Hostinger | Revert the merge on `main` through a pull request, or redeploy the noted commit. |
+| 6 Smoke tests | Roll back only the step that failed. |
+
+## 8. Monitors (UptimeRobot), after the smoke tests pass
+
+1. **Site:** HTTPS keyword monitor on `https://getpave.si/` every 5 minutes, alerting when the keyword "PAVE" is missing.
+2. **Sign-in page:** HTTPS monitor on `https://getpave.si/sign-in`.
+3. **Lead function up:** HTTPS monitor on the production `/functions/v1/lead` URL with `GET`, expecting status 405 (it answers "Use POST."). Any other status means the function is down.
+4. **Certificate:** SSL expiry alert for `getpave.si`, 14 days ahead.
+5. **Alert contacts:** send to the shared Merstra ops mailbox, not a personal address.
+6. **Not covered by UptimeRobot:** the scheduled jobs. For the first week, check them daily, read-only:
+   ```sql
+   select jobname, status, start_time from cron.job_run_details d join cron.job j using (jobid)
+   where start_time > now() - interval '1 day' order by start_time desc;
+   ```
+   ```sql
+   select status, count(*) from public.email_outbox where created_at > now() - interval '1 day' group by status;
+   ```
+   A growing `failed` or `queued` count means the email secret, the sender or the Vault secrets need attention.

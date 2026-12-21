@@ -6,10 +6,11 @@ For the Merstra person supporting founders and program managers during a cohort.
 
 | Role | Can |
 |---|---|
-| Founder | Ask for a sign-in link; fill in and submit an open checkpoint; upload evidence until they submit; add a co-founder (5 founders at most). |
-| Program manager | For their assigned programs only: add startups, invite or resend to founders, set due dates, open and close checkpoints, reopen a submitted checkpoint, override a score. |
+| Founder | Ask for a sign-in link; fill in and submit an open checkpoint; upload evidence until they submit; add a co-founder (5 founders at most); turn reminder emails on or off (Profile, then Email settings). |
+| Program manager | For their assigned programs only: add startups, invite or resend to founders, remove a founder (never the last one), set due dates, open and close checkpoints, choose the program's checkpoints (Checkpoints page: Benchmark, Midline and Endline; Benchmark and Endline; or Evaluation only), reopen a submitted checkpoint, override a score. |
 | Customer admin | Everything a manager can, in every program of their organisation; invite managers and assign or remove them; delete a startup. |
 | Merstra admin | Create organisations and programs; delete stored profiles (Profiles page); read the audit log. |
+| Everyone signed in | On Privacy (`/account/privacy`): read the data notice and press "Download my data" for their own data. Founders, and anyone else who already has a consent record, also turn research and marketing consent on or off there. Nobody can change another person's choices. |
 
 ## 1. Lost sign-in link, or the invitation expired
 
@@ -22,9 +23,11 @@ For the Merstra person supporting founders and program managers during a cohort.
 
 - **Who asks:** a manager or a founder.
 - **Check:** the founder list on the startup's card on Startups. A startup can have at most 5 founders, and the wrong address counts towards the 5.
-- **Fix:** add the right address with "Invite founder" on the startup's card, or the founder can use "Add a co-founder" on their Profile page.
-  - **Correcting or removing an address:** No screen for this yet: ask Ebin.
-- **Tell them:** "We have invited the correct address; please sign in with that one. The old address cannot be removed by you, and we are handling it."
+- **Fix:** a program manager of the startup's program, or the customer admin, uses the startup's card on Startups.
+  - **Removing a founder:** press Remove next to the founder and confirm. They lose access to that startup only. The answers, evidence and scores they added stay with the startup, their account stays, and any invitation to them for that startup that has not gone out yet is cancelled. The removal is recorded in the audit log. They can be invited again at any time.
+  - **The last-founder rule:** a startup always keeps at least one founder. When only one is left, Remove is off ("The only founder cannot be removed. Invite another founder first."). Invite the new founder first, then remove the old one.
+  - **Correcting a wrong address:** there is no edit option. Invite the right address with "Invite founder" (or the founder uses "Add a co-founder" on their Profile page), then remove the wrong one. If the startup already has 5 founders, remove the wrong address first to free a place; the line above the founder list shows how many places are free.
+- **Tell them:** "We have invited the correct address and removed the old one; please sign in with the new address. Everything already entered for your startup is kept."
 
 ## 3. Emails are not arriving
 
@@ -85,10 +88,27 @@ For the Merstra person supporting founders and program managers during a cohort.
   - **Changing someone's role:** No screen for this yet: ask Ebin.
 - **Tell them:** "Your administrator needs to assign you to the program on the Programs page; once done, sign out and in again. If you still cannot see it, reply and we will check your organisation."
 
-## 9. Privacy requests (access, correction, deletion)
+## 9. Someone asks to delete or download their data
 
-- **Fix:** do not handle these in the app. Forward the request to hello@merstra.com. Requests are not self-service yet; this is expected to change on 21 Dec.
-- **Tell them:** "Thank you, we have passed your request to our privacy contact at Merstra. They will reply to you directly."
+- **Who asks:** anyone: a founder, a manager, or someone who is not signed in.
+- **Download, when they can sign in:** they can do it themselves. Privacy (`/account/privacy`), then "Download my data" (case 16). Point them there first.
+- **Where requests come in:** the privacy request form at `/privacy-request`. It is linked from the Privacy page, the Privacy Policy and the site footer.
+  - The person picks one of: "See the data you hold about me", "Correct my data", "Download a copy of my data", "Delete my data" or "Withdraw my consent". They also give their email, and optionally their name and details.
+  - The page then says "Thank you. We have your request and will reply by email." The requester is not sent any email.
+- **How Merstra staff see it:** an email to the privacy inbox (`PRIVACY_NOTIFY_TO`, or `NOTIFY_TO` when that is not set).
+  - Subject: "Privacy request (delete): <name, or email when no name was given>". The word in brackets is access, correct, download, delete or withdraw consent.
+  - Body: Request, Name, Email, Language, Details, and "Notice shown: <version> on <date>".
+  - Reply-to is the requester's address.
+- **No admin screen yet.** Requests are stored with the website's other form submissions, but no page shows them.
+  - If an expected email did not arrive, check by database read only (someone with database access):
+    `select created_at, request_type, work_email, handled_at from public.leads where kind = 'privacy_request' order by created_at desc limit 20;`
+  - A second request of the same type from the same email within 24 hours is dropped. The form also takes at most 3 requests a day per email and 5 an hour per IP address.
+  - If the function logs say "configuration error: neither PRIVACY_NOTIFY_TO nor NOTIFY_TO is set", the request was stored but nobody was told. Tell Ebin.
+- **How to reply:** press Reply on the notification email; it goes to the requester.
+  - **Download:** if they have an account, tell them to use "Download my data" (case 16). Otherwise: No screen for this yet: ask Ebin.
+  - **Delete:** no screen deletes a person's account or profile. What exists today: removing a founder from a startup (case 2), and deleting a whole startup with all its data (case 4; stored profiles are deleted first by a Merstra admin). For anything else: No screen for this yet: ask Ebin.
+- **Marking it handled:** there is no screen or function for this. The request's `handled_at` field exists but stays empty, and this runbook never changes data by hand. Keep a note in the shared log instead: the date received, request type, email, what was done and the date you replied.
+- **Tell them:** "Thank you, we have your request. We will reply to this address once it is done, and ask here if we need anything more from you."
 
 ## 10. A founder disputes a score
 
@@ -112,26 +132,86 @@ For the Merstra person supporting founders and program managers during a cohort.
 - **Why it happens:** the address is on Brevo's block list. Before our own Unsubscribe header was added, one press of Gmail's "Unsubscribe" button on any PAVE email put the address there, and Brevo then blocks every later email to it. Since then, the button on a reminder turns off reminders only, and on any other email it sends a message to hello@merstra.com, so new blocks should not happen. A bounce or a spam complaint can still block an address.
 - **Check:** in Brevo, open the transactional email log and search for the founder's address. Look for "Unsubscribed" or "Blocked" against the latest emails.
 - **Fix:**
-  1. Remove the address from Brevo's blocked contacts: Settings → Transactional → Emails blocked or unsubscribed contacts.
+  1. Remove the address from Brevo's blocked contacts: Settings, then Transactional, then Emails blocked or unsubscribed contacts, delete the address.
+     This applies only while service emails go through Brevo; if Resend is in use, check the Resend dashboard for suppressed addresses instead.
   2. Resend: the manager presses Resend on the founder's line on Startups. For a sign-in link, the founder can also press "Send sign-in link" on the sign-in page.
   3. If they only wanted fewer reminders, point them to case 11 so they can turn reminders off without blocking anything.
 - **Tell them:** "Your address was blocked by our email service after an Unsubscribe click. We have removed the block and sent your email again. To stop only reminder emails, use Email settings on your Profile page."
 
+## 13. The page says the link expired or was already used
+
+- **Who asks:** a founder or a manager, after pressing a sign-in or invitation link.
+- **What they see:** the sign-in page with "That link has expired or was already used. Enter your email for a new one."
+- **Why it happens:** each link works once and expires after 1 hour. A link that was already opened, including by an email scanner, cannot be used again.
+- **Fix:** the person enters their email on that same page and presses "Send sign-in link", then uses the newest email. This works only for an address that was invited; otherwise follow case 1.
+- **Tell them:** "Each link works once. Enter your email on the sign-in page to get a new one, and use the newest email we send."
+
+## 14. "Not saved" or Retry on the assessment
+
+- **Who asks:** a founder, or a manager filling in on their behalf.
+- **What the status next to the questions means:**
+  - **Saving…** then **All changes saved:** normal; every answer is stored.
+  - **Not saved. Check your connection.** with a **Retry** button: the last answers did not reach the database, usually because the connection dropped. The app tries again on its own after a few seconds and again when the connection comes back. Retry tries at once.
+  - **This checkpoint has been closed or submitted. Your last change was not saved.:** the checkpoint was closed, or already submitted (perhaps by a co-founder). Retrying will not help.
+- **Fix:**
+  - For "Not saved": keep the page open, check the connection and press Retry until it shows "All changes saved". Unsaved answers live only in that open page, so closing or reloading it loses them; the browser warns before leaving. Submit is held back ("… not saved yet. Retry first.") until everything is saved.
+  - For "closed or submitted": the manager opens the checkpoint again (case 7) or reopens the submission (case 5), then the founder enters the last change again.
+- **Tell them:** "Keep the page open and press Retry once your connection is back; wait for 'All changes saved' before you leave or submit. If it says the checkpoint was closed or submitted, your program manager can reopen it."
+
+## 15. Someone wants to withdraw research or marketing consent
+
+- **Who asks:** usually a founder.
+- **Fix:** the person does it themselves. They sign in, open Privacy (in the app's menu, or `/account/privacy`) and turn off "Allow anonymised research use" or "Send me news about PAVE and Merstra" (marketing).
+  - "Saved." confirms it. "Not saved. Your earlier choice is kept." with Retry means it did not save; press Retry.
+  - Each change is kept in their consent history with its date and wording version.
+- **Managers and admins have no switches for other people.** Support, managers, customer admins and Merstra admins cannot change someone's choice for them.
+- **Managers and admins themselves:** if they have no consent record, the page shows no switches, only "Your data notice, research and marketing choices apply to founders…" with the privacy contact.
+- **The data notice has no switch.** If they want to withdraw more than research or marketing, or cannot sign in (case 1 or 13), they use the privacy request form with "Withdraw my consent". Then follow case 9.
+- **Reminder emails are a separate setting** (case 11).
+- **Tell them:** "Sign in to PAVE, open Privacy, and turn off the research or news switch. It takes effect as soon as it shows Saved."
+
+## 16. What the "Download my data" file contains
+
+- **Where:** Privacy (`/account/privacy`), then "Download my data". Every signed-in person has it, whatever their role.
+  - It saves `pave-my-data-YYYY-MM-DD.json` (the date on their own device) and shows "Saved as …".
+  - On failure it shows "Your data could not be downloaded." with Try again.
+  - Each download is recorded in the audit log (`my_data_export`, with no values).
+- **What it contains:** only the signed-in person's own data.
+  - **Profile:** name, email, role names, and when the account was created.
+  - **Startups:** each startup they are a founder of, with the date they joined.
+  - **Consent:** their current choices and the full history of changes.
+  - **Email preferences:** reminders on or off, or empty if they never changed it.
+  - **For founders:** for each startup and program, each checkpoint with:
+    - its type, status, framework version and submission date;
+    - their answers;
+    - evidence as file names and links only;
+    - scores (stage, confidence, rationale, framework version), but only once the checkpoint is submitted.
+  - For a manager or admin who is not a founder, the founder part is empty.
+- **What it leaves out:**
+  - the evidence files themselves and where they are stored;
+  - who else entered, uploaded or reviewed anything;
+  - managers' review notes and score overrides;
+  - co-founders' details;
+  - the audit log;
+  - rate-limit and hashed IP data;
+  - website form submissions, including privacy requests.
+- **If they want something it leaves out:** they send a privacy request ("See the data you hold about me"); follow case 9.
+- **Tell them:** "The file holds your profile, your consent choices and, for founders, your answers, evidence links and submitted scores. It does not include files you uploaded or notes written by your program manager. If you need more, send a privacy request."
+
 ## Gaps found
 
-- Removing a founder, or correcting a misspelled founder email.
+- Correcting a misspelled founder email in place. Today it means inviting the right address and removing the wrong one (case 2).
 - Removing a startup from one program only (delete removes it from all).
 - Seeing reminder and checkpoint email status on a screen. Only invitation status shows.
 - Changing a person's role.
 - A Merstra admin deleting a startup from a screen. Only customer admins see Delete.
 - Help with an evidence upload that fails for no visible reason.
-- Self-service privacy requests.
+- A screen for privacy requests: reading them and marking them handled. Today they arrive only by email and are tracked in the shared log (case 9).
+- Deleting a person's account or profile on request.
 
 ## Ask Ebin
 
-1. How do we remove a wrong or departed founder, given the 5-founder cap?
-2. Who corrects a founder's email address, and how?
-3. How is a startup taken out of one program without deleting it everywhere?
-4. Should support have a screen for reminder email status, instead of database reads?
-5. Do founders see manager overrides and their justification?
-6. How long does a sign-in link stay valid on production?
+1. How is a startup taken out of one program without deleting it everywhere?
+2. Should support have a screen for reminder email status, instead of database reads?
+3. Do founders see manager overrides and their justification?
+4. How long does a sign-in link stay valid on production?

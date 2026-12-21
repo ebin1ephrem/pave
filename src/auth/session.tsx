@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CheckpointSetup } from "@/founder/api";
 import { supabase } from "@/lib/supabase";
+import { fromMyConsent, needsConsent, NOTHING_NEEDED, recordConsentArgs, type ConsentNeeds, type MyConsentRow } from "./consent";
+import { watchSession } from "./watch-session";
 
 export type Role = "merstra_admin" | "customer_admin" | "manager" | "founder";
 
@@ -18,9 +20,6 @@ export const ROLE_HOME: Record<Role, string> = {
   // The startup profile: where the invitation link and the consent screen lead.
   founder: "/founder/profile",
 };
-
-/** Bump this when the data notice changes; founders are then asked again. */
-export const CONSENT_VERSION = "2026-11";
 
 /** When someone holds several roles, the shell opens on the widest one. */
 const ROLE_ORDER: Role[] = ["merstra_admin", "customer_admin", "manager", "founder"];
@@ -41,8 +40,10 @@ export interface SessionUser {
   programs: Program[];
   /** The tenant the role applies to. Null for Merstra admins. */
   tenantId: string | null;
-  /** Founders must accept the data notice once before using PAVE. */
+  /** Founders must answer the consent screen before using PAVE (src/content/consent.ts versions). */
   consented: boolean;
+  /** What the consent screen still has to ask: the notice, and each optional choice not yet answered. */
+  consentNeeds: ConsentNeeds;
   preview: boolean;
 }
 
@@ -56,8 +57,11 @@ interface SessionValue {
   signInWithEmail: (email: string) => Promise<string | null>;
   /** Development only: open the shell as a sample user without signing in. */
   previewAs: (role: Role) => void;
-  /** Records the founder's acceptance of the data notice. Resolves to an error message or null. */
-  acceptConsent: (researchOptIn: boolean) => Promise<string | null>;
+  /**
+   * Records the notice and the optional choices the screen asked about (record_consent).
+   * Resolves to an error message or null.
+   */
+  acceptConsent: (choices: { research: boolean; marketing: boolean }) => Promise<string | null>;
   /** Records a program's new checkpoint setup in the session, after it was saved. */
   setProgramSetup: (programId: string, setup: CheckpointSetup) => void;
   signOut: () => Promise<void>;
@@ -78,6 +82,7 @@ function previewUser(role: Role): SessionUser {
     programs: role === "merstra_admin" ? [] : role === "founder" ? PREVIEW_PROGRAMS.slice(0, 1) : PREVIEW_PROGRAMS,
     tenantId: null,
     consented: true,
+    consentNeeds: NOTHING_NEEDED,
     preview: true,
   };
 }
@@ -88,19 +93,23 @@ async function loadUser(userId: string, email: string): Promise<SessionUser> {
     supabase.rpc("my_roles"),
     supabase.from("programs").select("id, name, checkpoint_setup, tenants(name)").order("name"),
     supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
-    supabase.from("consents").select("version").eq("user_id", userId).maybeSingle(),
+    // The caller's own current consent; no row before their first answer.
+    supabase.rpc("my_consent").maybeSingle<MyConsentRow>(),
   ]);
   if (roles.error) throw roles.error;
   if (programs.error) throw programs.error;
 
   const rows = roles.data as { role: Role; tenant_id: string | null }[];
   const role = ROLE_ORDER.find((r) => rows.some((x) => x.role === r)) ?? null;
+  // As before, an unreadable consent counts as not answered: the screen asks, and saving reports any problem.
+  const consentNeeds = needsConsent(consent.error ? null : fromMyConsent(consent.data));
   return {
     name: profile.data?.full_name || email,
     email,
     role,
     tenantId: rows.find((x) => x.role === role)?.tenant_id ?? null,
-    consented: consent.data?.version === CONSENT_VERSION,
+    consented: !consentNeeds.any,
+    consentNeeds,
     programs: (programs.data as unknown as { id: string; name: string; checkpoint_setup: CheckpointSetup; tenants: { name: string } | null }[]).map((p) => ({
       id: p.id,
       name: p.name,
@@ -118,37 +127,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!supabase) return;
-    let cancelled = false;
-
-    const apply = async (session: { user: { id: string; email?: string } } | null) => {
-      if (!session) {
-        if (!cancelled) {
-          setUser((u) => (u?.preview ? u : null));
-          setLoading(false);
-        }
-        return;
-      }
-      try {
-        const next = await loadUser(session.user.id, session.user.email ?? "");
-        if (cancelled) return;
-        setUser(next);
-        setProgramId((current) => (next.programs.some((p) => p.id === current) ? current : (next.programs[0]?.id ?? null)));
-      } catch {
-        if (!cancelled) setUser(null);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    supabase.auth.getSession().then(({ data }) => apply(data.session));
-    // Defer the follow-up queries: calling the client inside this callback can deadlock it.
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setTimeout(() => void apply(session), 0);
+    // A failed reload on a token refresh keeps the loaded user; only a sign-out clears it.
+    return watchSession(supabase.auth, loadUser, {
+      setUser,
+      loaded: (next) => setProgramId((current) => (next.programs.some((p) => p.id === current) ? current : (next.programs[0]?.id ?? null))),
+      setLoading,
     });
-    return () => {
-      cancelled = true;
-      sub.subscription.unsubscribe();
-    };
   }, []);
 
   const signInWithEmail = useCallback(async (email: string) => {
@@ -171,17 +155,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setProgramId(next.programs[0]?.id ?? null);
   }, []);
 
-  const acceptConsent = useCallback(async (researchOptIn: boolean) => {
-    if (!supabase) return "PAVE is not connected to its database.";
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) return "Sign in again.";
-    const { error } = await supabase
-      .from("consents")
-      .upsert({ user_id: data.user.id, version: CONSENT_VERSION, research_opt_in: researchOptIn, accepted_at: new Date().toISOString() });
-    if (error) return "Your choice could not be saved. Try again.";
-    setUser((u) => (u ? { ...u, consented: true } : u));
-    return null;
-  }, []);
+  const acceptConsent = useCallback(
+    async (choices: { research: boolean; marketing: boolean }) => {
+      if (!supabase) return "PAVE is not connected to its database.";
+      const { data } = await supabase.auth.getUser();
+      if (!data.user) return "Sign in again.";
+      // The function writes for the signed-in caller only, with the version of each text shown.
+      const { error } = await supabase.rpc("record_consent", recordConsentArgs(user?.consentNeeds ?? NOTHING_NEEDED, choices));
+      if (error) return "Your choice could not be saved. Try again.";
+      setUser((u) => (u ? { ...u, consented: true, consentNeeds: NOTHING_NEEDED } : u));
+      return null;
+    },
+    [user?.consentNeeds],
+  );
 
   const setProgramSetup = useCallback((id: string, setup: CheckpointSetup) => {
     setUser((u) => (u ? { ...u, programs: u.programs.map((p) => (p.id === id ? { ...p, checkpointSetup: setup } : p)) } : u));

@@ -9,7 +9,7 @@ import { SITE, contactFor } from "@/site/config";
 import { useReveal } from "@/site/reveal";
 import { CookieNotice, openCookieSettings } from "./cookie-notice";
 import { FooterQuestionForm } from "./footer-question";
-import { Offices, Pending } from "./primitives";
+import { Offices } from "./primitives";
 import { BackToTop, ScrollProgress, useInert, useScrollChrome } from "./scroll-chrome";
 
 const NAV = [
@@ -20,7 +20,7 @@ const NAV = [
   { to: "/about", label: "About" },
 ];
 
-const FOOTER: { title: string; links: { to: string; label: string }[] }[] = [
+export const FOOTER: { title: string; links: { to: string; label: string }[] }[] = [
   {
     title: "Product",
     links: [
@@ -56,6 +56,7 @@ const FOOTER: { title: string; links: { to: string; label: string }[] }[] = [
       { to: "/demo", label: "Contact" },
       { to: "/faq", label: "FAQ" },
       { to: "/privacy", label: "Privacy" },
+      { to: "/privacy-request", label: "Privacy request" },
       { to: "/terms", label: "Terms" },
       { to: "/sign-in", label: "Sign in" },
     ],
@@ -268,9 +269,7 @@ function SiteFooter() {
               Cookie settings
             </button>
           </p>
-          <Pending note="Office addresses to show">
-            <p><Offices offices={SITE.offices} /></p>
-          </Pending>
+          {SITE.officesConfirmed ? <p><Offices offices={SITE.offices} /></p> : null}
         </div>
       </div>
     </footer>

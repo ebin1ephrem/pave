@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link } from "react-router-dom";
 import { useSession } from "@/auth/session";
 import { EmptyState } from "@/components/patterns/empty-state";
-import { Notice } from "@/components/patterns/notice";
+import { LoadState, Notice } from "@/components/patterns/notice";
 import { SectionHeader } from "@/components/patterns/section-header";
+import { WhoToContact } from "@/components/patterns/who-to-contact";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,29 +27,9 @@ import {
   type FounderStartup,
 } from "@/founder/profile";
 import { describeEmails } from "@/ops/api";
-import { contactFor } from "@/site/config";
 import { MAX_FOUNDERS_PER_STARTUP } from "../../../supabase/functions/_shared/founders";
-import { useEnrollment } from "./assessment";
+import { useEnrollment } from "@/founder/use-enrollment";
 import { EmailSettings } from "./email-settings";
-
-/** "Ask your program manager, or email us at x." The address comes only from SITE.contactEmail. */
-function WhoToContact() {
-  const email = contactFor("general");
-  return (
-    <>
-      Ask your program manager
-      {email ? (
-        <>
-          , or email us at{" "}
-          <a href={`mailto:${email}`} className="underline underline-offset-2 hover:text-ink">
-            {email}
-          </a>
-        </>
-      ) : null}
-      .
-    </>
-  );
-}
 
 function NextStepCard({ enrollment }: { enrollment: Enrollment | null }) {
   const step = nextStep(enrollment);
@@ -248,10 +229,12 @@ function AddCofounder({ startupId, founders, onAdded }: { startupId: string; fou
   );
 }
 
-function Founders({ startupId }: { startupId: string }) {
+/** The startup's founders and "Add a co-founder". `initialFailed` is for tests: render the failed load. */
+export function Founders({ startupId, initialFailed = false }: { startupId: string; initialFailed?: boolean }) {
   const [founders, setFounders] = useState<Founder[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(initialFailed);
   const load = useCallback(() => {
+    setFailed(false);
     listFounders(startupId)
       .then((f) => {
         setFounders(f);
@@ -261,7 +244,13 @@ function Founders({ startupId }: { startupId: string }) {
   }, [startupId]);
   useEffect(load, [load]);
 
-  if (failed) return <Notice tone="error">The founders could not be loaded. Reload the page.</Notice>;
+  if (failed) {
+    return (
+      <LoadState loading={false} error="The founders could not be loaded." onRetry={load}>
+        {null}
+      </LoadState>
+    );
+  }
   if (!founders) return <p className="text-[14px] text-muted" aria-busy="true">Loading…</p>;
   return (
     <div className="grid gap-4">
@@ -284,9 +273,17 @@ function Founders({ startupId }: { startupId: string }) {
 /** The founder's landing page after sign-in and consent. */
 export default function FounderProfile() {
   const { user, programId } = useSession();
-  const { status: enrollmentStatus, enrollment } = useEnrollment();
+  const { status: enrollmentStatus, enrollment, reload: reloadEnrollment } = useEnrollment();
   const [startups, setStartups] = useState<FounderStartup[] | null>(null);
   const [failed, setFailed] = useState(false);
+  /** Bumped by "Try again" after a failed load, to load the startups again. */
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => {
+    setFailed(false);
+    setStartups(null);
+    setAttempt((n) => n + 1);
+    reloadEnrollment();
+  };
 
   useEffect(() => {
     if (user?.preview) return setStartups([]);
@@ -297,7 +294,7 @@ export default function FounderProfile() {
     return () => {
       cancelled = true;
     };
-  }, [user?.preview]);
+  }, [user?.preview, attempt]);
 
   const startup = startups ? pickStartup(startups, enrollment?.program_id ?? programId) : null;
   // Only show the enrollment when it belongs to this startup's programs.
@@ -321,7 +318,9 @@ export default function FounderProfile() {
       />
       <PageBody>
         {failed || enrollmentStatus === "error" ? (
-          <EmptyState title="We could not load your startup" body="Check your connection and reload the page." />
+          <LoadState loading={false} error="Your startup could not be loaded." onRetry={retry}>
+            {null}
+          </LoadState>
         ) : startups === null || enrollmentStatus === "loading" ? (
           <p className="text-[14px] text-muted" aria-busy="true">Loading…</p>
         ) : !startup ? (

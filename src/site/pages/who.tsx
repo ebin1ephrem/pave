@@ -35,10 +35,7 @@ const SEGMENTS = [
 ];
 
 export default function WhoItsFor() {
-  usePageMeta(
-    "PAVE for incubators, accelerators, universities and government programs",
-    "How startup support programs use PAVE to baseline their ventures, direct support and report results to funders.",
-  );
+  usePageMeta("/who-its-for");
 
   return (
     <>

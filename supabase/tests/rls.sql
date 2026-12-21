@@ -14,6 +14,8 @@ declare
   sa uuid; sb uuid; sc uuid; sd uuid; ea uuid; eb uuid; ed uuid; ca uuid; cb uuid; cd uuid;
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; ok2 boolean; s text;
   sr uuid; er uuid; rf_out uuid; sq uuid; who uuid; sm2 uuid; em2 uuid; cm2 uuid;
+  cu1 uuid := gen_random_uuid(); cu2 uuid := gen_random_uuid(); n3 int; ghost uuid := gen_random_uuid();
+  lead_pr uuid; lead_demo uuid; doc jsonb; doc_text text;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
                       {"line":3,"name":"Imported B","founded_year":null}]';
 begin
@@ -996,7 +998,8 @@ begin
       select reminders into ok2 from public.get_email_preferences();
     exception when others then s := sqlerrm; end;
     perform set_config('role', 'none', true);
-    select count(*) into n from public.email_preferences;
+    -- Only the people this test created: real rows on staging must not change the count.
+    select count(*) into n from public.email_preferences where user_id = any (array[admin, ta1, m1, m2, fa, fb, fc, x1, x2, x3, x4]);
     select count(*) into n2 from public.email_preferences where user_id = x2 and reminders = false;
     perform set_config('role', 'authenticated', true);
     names := names || 'email preferences: a founder reads theirs (on by default) and turns reminders off, for themselves only'::text;
@@ -1055,14 +1058,260 @@ begin
     -- The service-only function turns reminders off for a known person and does nothing for an unknown id.
     s := null; begin
       perform public.unsubscribe_reminders(x3);
-      perform public.unsubscribe_reminders(gen_random_uuid());
+      perform public.unsubscribe_reminders(ghost);
     exception when others then s := sqlerrm; end;
     select count(*) into n from public.email_preferences where user_id = x3 and reminders = false;
-    select count(*) into n2 from public.email_preferences;
+    -- The test's own people, plus the unknown id: still x2 and x3 only, and nothing for the unknown id.
+    select count(*) into n2 from public.email_preferences where user_id = any (array[admin, ta1, m1, m2, fa, fb, fc, x1, x2, x3, x4, ghost]);
     update public.checkpoint_windows set is_open = false, due_date = null where program_id = p1 and type = 'benchmark';
     perform set_config('role', 'authenticated', true);
     names := names || 'email preferences: unsubscribe_reminders turns off a known person and says nothing about an unknown id'::text;
     oks := oks || (s is null and n = 1 and n2 = 2); notes := notes || coalesce(s, 'x3 off: ' || n || ', rows: ' || n2);
+
+    -- Consent purposes -------------------------------------------------------
+    -- Backfill: every consent record (on staging, the real ones given before the purposes change)
+    -- has its notice in the history, and its research answer wherever one is stored.
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.consents c
+    where not exists (select 1 from public.consent_events e where e.user_id = c.user_id and e.purpose = 'essential' and e.text_version = c.version)
+       or (c.research_version is not null
+           and not exists (select 1 from public.consent_events e where e.user_id = c.user_id and e.purpose = 'research' and e.text_version = c.research_version));
+    select count(*) into n2 from public.consents where research_version is null and accepted_at < now() - interval '1 minute';
+    names := names || 'consent backfill: every earlier consent record has its notice and research answer in the history'::text;
+    oks := oks || (n = 0 and n2 = 0); notes := notes || ('records missing history: ' || n || ', earlier records without a research answer: ' || n2);
+
+    insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+    select u, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+           'rls-test-' || u || '@example.org', '{}', '{}', now(), now()
+    from unnest(array[cu1, cu2]) u;
+    perform set_config('role', 'authenticated', true);
+
+    -- A founder answers the first-sign-in screen: the notice, research yes, marketing no.
+    perform set_config('request.jwt.claims', json_build_object('sub', cu1, 'role', 'authenticated')::text, true);
+    s := null; begin
+      perform public.record_consent('n-test', true, 'r-test', false, 'm-test');
+    exception when others then s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.consents
+    where user_id = cu1 and version = 'n-test' and research_opt_in and research_version = 'r-test'
+      and not marketing_opt_in and marketing_version = 'm-test' and research_decided_at is not null and marketing_decided_at is not null;
+    select count(*) into n2 from public.consent_events where user_id = cu1 and source = 'first_sign_in';
+    perform set_config('role', 'authenticated', true);
+    names := names || 'consent: record_consent stores the notice and each choice with its version, for the caller'::text;
+    oks := oks || (s is null and n = 1 and n2 = 3); notes := notes || coalesce(s, 'current rows: ' || n || ', events: ' || n2);
+
+    -- Asked again for marketing only: research is not on the screen, so it is kept.
+    s := null; begin
+      perform public.record_consent('n-test', null, null, true, 'm-test2');
+    exception when others then s := sqlerrm; end;
+    select count(*) into n from public.my_consent() where research and research_version = 'r-test' and marketing and marketing_version = 'm-test2';
+    select count(*) into n2 from public.consent_events where user_id = cu1;
+    names := names || 'consent: a choice not asked again is kept; the history grows, nothing is overwritten'::text;
+    oks := oks || (s is null and n = 1 and n2 = 5); notes := notes || coalesce(s, 'my_consent matches: ' || n || ', own events: ' || n2);
+
+    -- set_consent_choice: withdraws one optional choice; essential cannot be switched off.
+    s := null; begin
+      perform public.set_consent_choice('research', false, 'r-test');
+    exception when others then s := sqlerrm; end;
+    ok := false; begin
+      perform public.set_consent_choice('essential', false, 'n-test');
+    exception when invalid_parameter_value then ok := true; end;
+    ok2 := false; begin
+      perform public.set_consent_choice('analytics', true, 'a-test');
+    exception when invalid_parameter_value then ok2 := true; end;
+    select count(*) into n from public.my_consent() where not research and marketing;
+    select count(*) into n2 from public.consent_events where user_id = cu1 and purpose = 'research' and not granted and source = 'consent_centre';
+    names := names || 'consent: set_consent_choice withdraws research for the caller and refuses essential and unknown purposes'::text;
+    oks := oks || (s is null and ok and ok2 and n = 1 and n2 = 1);
+    notes := notes || coalesce(s, 'withdrawn: ' || n || ', events: ' || n2 || ', essential refused: ' || ok || ', unknown refused: ' || ok2);
+
+    -- No direct writes: the dropped policies leave consents read-only, and the history takes no writes.
+    begin
+      update public.consents set version = 'forged', accepted_at = now() - interval '1 year' where user_id = cu1;
+    exception when insufficient_privilege then null; end;
+    select count(*) into n from public.my_consent() where notice_version = 'n-test';
+    ok := false; begin
+      insert into public.consents (user_id, version) values (cu2, 'forged');
+    exception when insufficient_privilege then ok := true; end;
+    ok2 := false; s := null; begin
+      insert into public.consent_events (user_id, purpose, granted, text_version, source) values (cu1, 'research', true, 'x', 'consent_centre');
+    exception when insufficient_privilege then ok2 := true; s := sqlerrm; end;
+    names := names || 'consent: no direct insert or update of consents, and no direct insert into the history'::text;
+    oks := oks || (n = 1 and ok and ok2); notes := notes || ('unchanged: ' || n || ', consents insert refused: ' || ok || ', history insert refused: ' || ok2);
+    ok := false; begin
+      update public.consent_events set granted = true where user_id = cu1;
+    exception when insufficient_privilege then ok := true; end;
+    ok2 := false; begin
+      delete from public.consent_events where user_id = cu1;
+    exception when insufficient_privilege then ok2 := true; end;
+    names := names || 'consent: a signed-in person cannot change or delete their history'::text;
+    oks := oks || (ok and ok2); notes := notes || ('update refused: ' || ok || ', delete refused: ' || ok2);
+
+    -- Another person writes and reads only their own; withdrawing before any answer is refused.
+    perform set_config('request.jwt.claims', json_build_object('sub', cu2, 'role', 'authenticated')::text, true);
+    ok := false; begin
+      perform public.set_consent_choice('marketing', true, 'm-test');
+    exception when invalid_parameter_value then ok := true; end;
+    select count(*) into n from public.my_consent();
+    select count(*) into n2 from public.consent_events where user_id = cu1;
+    perform public.record_consent('n-test', false, 'r-test', false, 'm-test');
+    select count(*) into n3 from public.my_consent() where not research and not marketing;
+    names := names || 'consent: another person sees only their own consent and history, and must answer the notice first'::text;
+    oks := oks || (ok and n = 0 and n2 = 0 and n3 = 1);
+    notes := notes || ('choice before notice refused: ' || ok || ', rows before: ' || n || ', sees cu1 events: ' || n2 || ', own after: ' || n3);
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.consents where user_id = cu1 and not research_opt_in and marketing_opt_in;
+    names := names || 'consent: one person''s answer never changes another person''s'::text;
+    oks := oks || (n = 1); notes := notes || ('cu1 unchanged: ' || n);
+
+    -- The history is append-only even for privileged roles; the audit log keeps ids only.
+    ok := false; begin
+      update public.consent_events set granted = true where user_id = cu1;
+    exception when insufficient_privilege then ok := true; end;
+    select count(*) into n from public.audit_log
+    where table_name = 'consent_events' and action = 'INSERT' and actor = cu1 and new_row -> 'ids' ->> 'user_id' = cu1::text
+      and not (new_row ? 'granted') and not (new_row ? 'purpose') and old_row is null;
+    names := names || 'consent: the history cannot be edited by anyone, and each choice is audited by id only'::text;
+    oks := oks || (ok and n = 6); notes := notes || ('privileged update refused: ' || ok || ', audit rows: ' || n);
+
+    -- Visitors cannot call the functions at all.
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    perform set_config('role', 'anon', true);
+    ok := false; begin
+      perform public.record_consent('n-test', null, null, null, null);
+    exception when insufficient_privilege then ok := true; end;
+    ok2 := false; begin
+      perform 1 from public.my_consent();
+    exception when insufficient_privilege then ok2 := true; end;
+    perform set_config('role', 'none', true);
+    names := names || 'consent: visitors cannot record or read consent'::text;
+    oks := oks || (ok and ok2); notes := notes || ('record refused: ' || ok || ', read refused: ' || ok2);
+
+    -- Privacy requests (leads.kind = privacy_request) --------------------------
+    -- Written here with the privileged role, as the lead function does with the service role.
+    insert into public.leads (kind, full_name, work_email, message, request_type, consent_version, consent_at)
+    values ('privacy_request', 'RLS test', 'rls-test-privacy@example.org', 'Please delete my data.', 'delete', 'test', now())
+    returning id into lead_pr;
+    insert into public.leads (kind, work_email, consent_version, consent_at)
+    values ('demo', 'rls-test-demo@example.org', 'test', now()) returning id into lead_demo;
+    select count(*) into n from public.leads where id in (lead_pr, lead_demo) and handled_at is null;
+    names := names || 'privacy request: stored with its type; other kinds still need none; handled_at starts empty'::text;
+    oks := oks || (lead_pr is not null and lead_demo is not null and n = 2); notes := notes || ('open rows: ' || n);
+
+    ok := false; s := null; begin
+      insert into public.leads (kind, work_email, consent_version, consent_at)
+      values ('privacy_request', 'rls-test-privacy@example.org', 'test', now());
+    exception when check_violation then ok := true; s := sqlerrm; end;
+    ok2 := false; begin
+      insert into public.leads (kind, work_email, request_type, consent_version, consent_at)
+      values ('contact', 'rls-test-demo@example.org', 'access', 'test', now());
+    exception when check_violation then ok2 := true; end;
+    names := names || 'privacy request: the type is required for privacy requests and refused on any other kind'::text;
+    oks := oks || (ok and ok2); notes := notes || ('missing type refused: ' || ok || ', type on contact refused: ' || ok2);
+
+    ok := false; begin
+      insert into public.leads (kind, work_email, request_type, consent_version, consent_at)
+      values ('privacy_request', 'rls-test-privacy@example.org', 'sell', 'test', now());
+    exception when check_violation then ok := true; end;
+    ok2 := false; begin
+      insert into public.leads (kind, work_email, consent_version, consent_at)
+      values ('newsletter', 'rls-test-privacy@example.org', 'test', now());
+    exception when check_violation then ok2 := true; end;
+    names := names || 'privacy request: unknown request types and unknown kinds are refused'::text;
+    oks := oks || (ok and ok2); notes := notes || ('unknown type refused: ' || ok || ', unknown kind refused: ' || ok2);
+
+    -- Visitors can neither read nor write leads.
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    perform set_config('role', 'anon', true);
+    ok := false; begin
+      perform 1 from public.leads limit 1;
+    exception when insufficient_privilege then ok := true; end;
+    ok2 := false; begin
+      insert into public.leads (kind, work_email, request_type, consent_version, consent_at)
+      values ('privacy_request', 'rls-test-anon@example.org', 'access', 'test', now());
+    exception when insufficient_privilege then ok2 := true; end;
+    perform set_config('role', 'none', true);
+    names := names || 'privacy request: visitors cannot read or write leads'::text;
+    oks := oks || (ok and ok2); notes := notes || ('read refused: ' || ok || ', insert refused: ' || ok2);
+
+    -- Signed in: only a Merstra admin sees the request; nobody signed in can write or mark it handled.
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
+    select count(*) into n from public.leads where id = lead_pr;
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    select n + count(*) into n from public.leads where id = lead_pr;
+    perform set_config('request.jwt.claims', json_build_object('sub', ta1, 'role', 'authenticated')::text, true);
+    select n + count(*) into n from public.leads where id = lead_pr;
+    perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true);
+    select count(*) into n2 from public.leads where id = lead_pr;
+    ok := false; begin
+      update public.leads set handled_at = now() where id = lead_pr;
+    exception when insufficient_privilege then ok := true; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n3 from public.leads where id = lead_pr and handled_at is null;
+    names := names || 'privacy request: only a Merstra admin can read it, and nobody signed in can change it'::text;
+    oks := oks || (n = 0 and n2 = 1 and ok and n3 = 1);
+    notes := notes || ('seen by founder, manager, customer admin: ' || n || ', by admin: ' || n2 || ', admin update refused: ' || ok || ', still open: ' || n3);
+
+    -- Download my data (my_data_export) -----------------------------------------
+    -- By now startup A's Benchmark (ca) is submitted with scores; startup B's (cb) is submitted too.
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.audit_log where action = 'my_data_export';
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
+    doc := public.my_data_export();
+    doc_text := doc::text;
+    perform set_config('role', 'none', true);
+    names := names || 'my data: a founder gets their own profile, startup, answers, evidence names and submitted scores'::text;
+    oks := oks || (doc #>> '{profile,id}' = fa::text
+                   and jsonb_array_length(doc -> 'startup_memberships') = 1
+                   and doc #>> '{startup_memberships,0,startup_id}' = sa::text
+                   and jsonb_array_length(doc #> '{founder,startups}') = 1
+                   and doc_text like '%' || ca::text || '%'
+                   and doc_text like '%cus.segment_clarity%'
+                   and doc_text like '%https://example.org/a%'
+                   and jsonb_path_exists(doc, '$.founder.startups[*].checkpoints[*] ? (@.checkpoint_id == $c).scores[*]', jsonb_build_object('c', ca::text)));
+    notes := notes || ('memberships: ' || coalesce(jsonb_array_length(doc -> 'startup_memberships'), -1)
+                       || ', startups: ' || coalesce(jsonb_array_length(doc #> '{founder,startups}'), -1));
+
+    names := names || 'my data: nobody else''s data appears (other startups, checkpoints, people), and no storage paths or reviewer ids'::text;
+    oks := oks || (doc_text not like '%' || sb::text || '%' and doc_text not like '%' || sd::text || '%'
+                   and doc_text not like '%' || cb::text || '%' and doc_text not like '%' || cd::text || '%'
+                   and doc_text not like '%' || fb::text || '%' and doc_text not like '%' || m1::text || '%'
+                   and doc_text not like '%' || admin::text || '%'
+                   and doc_text not like '%storage_path%' and doc_text not like '%uploaded_by%'
+                   and doc_text not like '%reviewed_by%' and doc_text not like '%review_note%'
+                   and doc_text not like '%ip_hash%' and doc_text not like '%audit%');
+    notes := notes || ('document length: ' || length(doc_text));
+
+    select count(*) into n2 from public.audit_log
+    where action = 'my_data_export' and actor = fa and table_name = 'profiles' and row_id = fa::text
+      and old_row is null and new_row is null;
+    select count(*) - n into n3 from public.audit_log where action = 'my_data_export';
+    names := names || 'my data: one audit row per download, ids only, no values'::text;
+    oks := oks || (n2 = 1 and n3 = 1); notes := notes || ('rows for founder: ' || n2 || ', new rows: ' || n3);
+
+    -- A manager has no startup: no answers, evidence or scores at all.
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    doc := public.my_data_export();
+    perform set_config('role', 'none', true);
+    names := names || 'my data: a manager gets their own document without any startup answers'::text;
+    oks := oks || (doc #>> '{profile,id}' = m1::text and doc -> 'founder' = 'null'::jsonb
+                   and jsonb_array_length(doc -> 'startup_memberships') = 0
+                   and doc -> 'profile' -> 'roles' ? 'manager'
+                   and doc::text not like '%cus.segment_clarity%' and doc::text not like '%' || sa::text || '%');
+    notes := notes || ('founder part: ' || coalesce(doc ->> 'founder', 'null') || ', roles: ' || coalesce(doc #>> '{profile,roles}', '?'));
+
+    -- Visitors cannot call it.
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    perform set_config('role', 'anon', true);
+    ok := false; begin
+      perform public.my_data_export();
+    exception when insufficient_privilege then ok := true; end;
+    perform set_config('role', 'none', true);
+    names := names || 'my data: visitors are refused'::text;
+    oks := oks || ok; notes := notes || ('refused: ' || ok);
 
     raise exception 'ROLLBACK_FIXTURES';
   exception when others then

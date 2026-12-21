@@ -17,7 +17,7 @@ const MIN_GROUP = 5;
 
 export default function Aggregate() {
   const { label: cpLabel } = useCheckpoints();
-  const { data, loading, error } = useLoad("aggregate", async () => {
+  const { data, loading, error, reload } = useLoad("aggregate", async () => {
     const [results, consent] = await Promise.all([loadResults({ all: true }, false), researchOptIns()]);
     return { results, consent };
   });
@@ -32,7 +32,7 @@ export default function Aggregate() {
         description="Final stages across every tenant, with no startup, founder or organisation named. Only startups with at least one founder who opted in to anonymised research use are included."
       />
       <PageBody className="grid gap-6">
-        <LoadState loading={loading} error={error}>
+        <LoadState loading={loading} error={error} onRetry={reload}>
           <StatStrip
             stats={[
               { label: "Startups included", value: included.length, hint: "Founder opted in to research use" },

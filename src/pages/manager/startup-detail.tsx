@@ -1,4 +1,4 @@
-import { ExternalLink, FileText, Link2, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, FileText, Link2, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
@@ -7,6 +7,7 @@ import { PlanEditor } from "@/components/collab/plan-editor";
 import { ReviewControls } from "@/components/collab/review-controls";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterChips } from "@/components/patterns/filter-chips";
+import { CheckpointOpenHint } from "@/components/patterns/no-program";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { StageBadge } from "@/components/patterns/stage-badge";
 import { StatStrip } from "@/components/patterns/stat-tile";
@@ -24,7 +25,7 @@ import { averageStage, bottleneckOf, latestSubmitted, type DimensionResult, type
 import { listComments, loadPlans, type Comment, type Plan } from "@/manager/collab";
 import { addOverride, loadResults, markReviewed, requestEvidence, type StartupResult } from "@/manager/results";
 import { DIMENSION_NAME, ISSUE_LABEL, useCanManage } from "@/manager/shared";
-import { describeEmails } from "@/ops/api";
+import { describeEmails, EmailsNotSent } from "@/ops/api";
 import { MIN_JUSTIFICATION } from "@/scoring/engine";
 import { VPAF } from "@/scoring/framework";
 
@@ -95,9 +96,12 @@ export default function StartupDetail() {
         }
       />
       <PageBody className="grid gap-6">
-        <LoadState loading={loading} error={error}>
+        <Link to="/manager" className="inline-flex w-fit items-center gap-1.5 text-[13px] text-muted underline-offset-2 hover:text-ink hover:underline">
+          <ArrowLeft className="size-3.5" aria-hidden="true" /> Back to cohort
+        </Link>
+        <LoadState loading={loading} error={error} onRetry={reload}>
           {!startup || !type ? (
-            <EmptyState title="Startup not found" body="It may have been deleted, or it is not in a program you can see." />
+            <EmptyState title="Startup not found" body="It may have been deleted, or it is not in a program you can see." action={<Button asChild size="sm" variant="secondary"><Link to="/manager">Back to cohort</Link></Button>} />
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-3">
@@ -120,7 +124,7 @@ export default function StartupDetail() {
                   <PlanEditor plan={data!.plans[result.checkpoint.id] ?? null} checkpoint={result.checkpoint} dims={result.dims} canManage={canManage} onChanged={reload} />
                 </>
               ) : (
-                <Unscored gaps={result?.gaps ?? []} status={result?.checkpoint.status ?? "not_started"} />
+                <Unscored gaps={result?.gaps ?? []} status={result?.checkpoint.status ?? "not_started"} canManage={canManage} />
               )}
             </>
           )}
@@ -141,12 +145,13 @@ export default function StartupDetail() {
   );
 }
 
-function Unscored({ gaps, status }: { gaps: Gap[]; status: string }) {
+function Unscored({ gaps, status, canManage }: { gaps: Gap[]; status: string; canManage: boolean }) {
   return (
     <div className="grid gap-4">
       <Notice tone="info">
         {status === "not_started" ? "Not started yet." : "In progress."} Scores appear once the checkpoint is submitted.
       </Notice>
+      {canManage ? <CheckpointOpenHint /> : null}
       {gaps.length ? (
         <Card className="p-5">
           <h2 className="text-[17px] font-medium tracking-[-0.02em]">Claims without proof so far</h2>
@@ -358,7 +363,7 @@ function DimensionCard({
             ) : null}
           </div>
 
-          {canManage ? <RequestEvidence checkpoint={startup.checkpoints[type]!.checkpoint} dimension={code} defaultNote={[...system.evidenceMissing, ...gaps.map((g) => g.questionText)].slice(0, 3).join("; ")} /> : null}
+          {canManage ? <RequestEvidence checkpoint={startup.checkpoints[type]!.checkpoint} dimension={code} onChanged={onChanged} defaultNote={[...system.evidenceMissing, ...gaps.map((g) => g.questionText)].slice(0, 3).join("; ")} /> : null}
         </div>
       </div>
       <div className="mt-5 border-t border-line pt-4">
@@ -463,7 +468,7 @@ function OverrideForm({ result, checkpointId, onSaved }: { result: DimensionResu
   );
 }
 
-function RequestEvidence({ checkpoint, dimension, defaultNote }: { checkpoint: { id: string; status: string }; dimension: DimensionCode; defaultNote: string }) {
+function RequestEvidence({ checkpoint, dimension, defaultNote, onChanged }: { checkpoint: { id: string; status: string }; dimension: DimensionCode; defaultNote: string; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(defaultNote ? `Please attach: ${defaultNote}` : "");
   const locked = checkpoint.status === "submitted" || checkpoint.status === "reviewed";
@@ -480,8 +485,16 @@ function RequestEvidence({ checkpoint, dimension, defaultNote }: { checkpoint: {
       const emails = await requestEvidence({ checkpointId: checkpoint.id, dimensionName: DIMENSION_NAME[dimension], note, reopen: locked && reopen });
       setResult({ tone: "ok", text: `${locked && reopen ? "Reopened and requested" : "Requested"}. ${describeEmails(emails)}` });
       setOpen(false);
+      onChanged();
     } catch (err) {
-      setResult({ tone: "error", text: err instanceof Error ? err.message : "That did not work." });
+      if (err instanceof EmailsNotSent) {
+        // Reopened all the same: refresh so the checkpoint shows as open again.
+        setResult({ tone: "error", text: err.message });
+        setOpen(false);
+        onChanged();
+      } else {
+        setResult({ tone: "error", text: err instanceof Error ? err.message : "That did not work." });
+      }
     } finally {
       setBusy(false);
     }

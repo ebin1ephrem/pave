@@ -94,6 +94,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mt-auto border-t border-line px-5 py-4">
           <p className="truncate text-[13px] font-medium">{user.name}</p>
           <p className="truncate text-[12px] text-muted">{user.email}</p>
+          <Link
+            to="/account/privacy"
+            aria-current={pathname === "/account/privacy" ? "page" : undefined}
+            className="mt-2.5 mr-4 inline-block text-[12.5px] text-muted underline-offset-2 hover:text-ink hover:underline max-sm:min-h-11"
+          >
+            Privacy
+          </Link>
           <button
             type="button"
             onClick={() => void signOut()}

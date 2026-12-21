@@ -45,10 +45,6 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 export default function Demo() {
-  usePageMeta(
-    "Book a PAVE demo",
-    `See PAVE with your own program in mind. Book a ${SITE.demoMinutes}-minute demo with the Merstra team.`,
-  );
   const [params] = useSearchParams();
   const [form, setForm] = useState<DemoRequest>({
     fullName: "",
@@ -63,6 +59,8 @@ export default function Demo() {
   });
   const [errors, setErrors] = useState<DemoErrors>({});
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  // The confirmation state is kept out of search results.
+  usePageMeta("/demo", { noindex: status === "sent" });
   const [honeypot, setHoneypot] = useState("");
   const siteKey = turnstileSiteKey();
   const [token, setToken] = useState<string | null>(null);
@@ -120,8 +118,8 @@ export default function Demo() {
         title="See PAVE with your program in mind."
         lede={
           <Pending note="Demo length">
-            A {SITE.demoMinutes}-minute call. We walk through the founder assessment, the dashboard and a sample profile, and
-            answer your questions.
+            {SITE.demoMinutesConfirmed ? `A ${SITE.demoMinutes}-minute call. ` : ""}We walk through the founder assessment, the
+            dashboard and a sample profile, and answer your questions.
           </Pending>
         }
       />
@@ -140,7 +138,9 @@ export default function Demo() {
               <h2 className="mt-5 text-[26px] leading-[1.12] tracking-[-0.032em]">Thank you.</h2>
               <p className="mt-3 max-w-[52ch] text-[15.5px] leading-relaxed text-muted">
                 <Pending note="Response time">
-                  We have your request and will reply within {SITE.responseTime} with available times.
+                  {SITE.responseTimeConfirmed
+                    ? `We have your request and will reply within ${SITE.responseTime} with available times.`
+                    : "We have your request and will reply by email with available times."}
                 </Pending>
               </p>
               <Button asChild variant="secondary" className="mt-8">
@@ -281,22 +281,24 @@ export default function Demo() {
                 <Email kind="general" />
               </p>
             </div>
-            <div>
-              <p className="font-medium">Partnerships and research</p>
-              <p className="mt-1 text-muted">
-                <Email kind="partnerships" />
-              </p>
-            </div>
+            {SITE.partnershipsEmail ? (
+              <div>
+                <p className="font-medium">Partnerships and research</p>
+                <p className="mt-1 text-muted">
+                  <Email kind="partnerships" />
+                </p>
+              </div>
+            ) : null}
             <div>
               <p className="font-medium">Founders</p>
               <p className="mt-1 text-muted">PAVE is provided through your program. Ask your program manager for an invitation.</p>
             </div>
-            <div>
-              <p className="font-medium">Offices</p>
-              <p className="mt-1 text-muted">
-                <Pending note="Office addresses"><Offices offices={SITE.offices} /></Pending>
-              </p>
-            </div>
+            {SITE.officesConfirmed ? (
+              <div>
+                <p className="font-medium">Offices</p>
+                <p className="mt-1 text-muted"><Offices offices={SITE.offices} /></p>
+              </div>
+            ) : null}
           </aside>
         </div>
       </Section>

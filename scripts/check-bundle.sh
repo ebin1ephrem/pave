@@ -4,7 +4,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -d dist ] || { echo "dist/ not found: run the build first" >&2; exit 2; }
-if grep -rniwoFf framework/banned-terms.txt dist --include='*.js' --include='*.css' --include='*.html' --include='*.json' --include='*.txt' --include='*.svg'; then
+
+# grep exits 0 on a match, 1 on no match, and above 1 when it fails (a bad pattern file, an
+# unreadable path, a crash). A failure must never pass as "no match": stop the check instead.
+search() {
+  local status=0
+  grep "$@" || status=$?
+  if [ "$status" -gt 1 ]; then
+    echo "The bundle check could not run: grep failed (exit $status). Nothing was checked." >&2
+    exit 2
+  fi
+  return "$status"
+}
+if search -rniwoFf framework/banned-terms.txt dist --include='*.js' --include='*.css' --include='*.html' --include='*.json' --include='*.txt' --include='*.svg'; then
   echo "Banned terms found in the built bundle (listed above)." >&2
   exit 1
 fi
@@ -12,7 +24,7 @@ echo "Bundle is clean of banned terms."
 
 # Held-back stage detail (src/site/stage-detail-content.ts). While SHOW_STAGE_DETAIL is false in
 # src/site/config.ts, none of these sentences may reach the published files.
-if grep -q '^export const SHOW_STAGE_DETAIL = false;' src/site/config.ts; then
+if search -q '^export const SHOW_STAGE_DETAIL = false;' src/site/config.ts; then
   held_back=(
     "Target users have tried the concept or prototype, and their feedback changed something."
     "Runway sheet, pitch deck, funder correspondence, commitment letters."
@@ -23,7 +35,7 @@ if grep -q '^export const SHOW_STAGE_DETAIL = false;' src/site/config.ts; then
   )
   found=0
   for sentence in "${held_back[@]}"; do
-    if grep -rlF --include='*.js' --include='*.css' --include='*.html' --include='*.json' --include='*.txt' "$sentence" dist; then
+    if search -rlF --include='*.js' --include='*.css' --include='*.html' --include='*.json' --include='*.txt' "$sentence" dist; then
       echo "Held-back stage detail found in the built bundle: \"$sentence\"" >&2
       found=1
     fi
@@ -34,7 +46,7 @@ fi
 
 # Held-back cohort results (src/site/cohort-results-content.ts). While SHOW_COHORT_RESULTS is false in
 # src/site/config.ts, no figure or sentence from that module may reach the published files.
-if grep -q '^export const SHOW_COHORT_RESULTS = false;' src/site/config.ts; then
+if search -q '^export const SHOW_COHORT_RESULTS = false;' src/site/config.ts; then
   held_back=(
     "Tested on a live cohort before it became a product."
     "nine startups were assessed at the start and at the end"
@@ -49,7 +61,7 @@ if grep -q '^export const SHOW_COHORT_RESULTS = false;' src/site/config.ts; then
   )
   found=0
   for text in "${held_back[@]}"; do
-    if grep -rlF --include='*.js' --include='*.css' --include='*.html' --include='*.json' --include='*.txt' --include='*.svg' "$text" dist; then
+    if search -rlF --include='*.js' --include='*.css' --include='*.html' --include='*.json' --include='*.txt' --include='*.svg' "$text" dist; then
       echo "Held-back cohort result found in the built bundle: \"$text\"" >&2
       found=1
     fi

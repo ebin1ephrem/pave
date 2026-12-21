@@ -105,7 +105,7 @@ export const FAQ: FaqItem[] = [
   { q: "Do founders pay?", a: "No." },
   {
     q: "Who can see a startup's data?",
-    a: "The founders, the managers of the program they are enrolled in, and that organisation's admins.",
+    a: "The founders, the managers of the program they are enrolled in, that organisation's admins, and Merstra staff who run the platform.",
     pending: "Final access rules, including Merstra's own access and anonymised research use",
   },
   {
@@ -123,6 +123,7 @@ export const FAQ: FaqItem[] = [
     q: "Can Merstra run the assessments for us?",
     a: "Yes, as a service. Our team can conduct the Benchmark, Midline and Endline assessments and deliver the profiles.",
     pending: "Confirm assessment-as-a-service offer",
+    hidden: true,
   },
 ];
 

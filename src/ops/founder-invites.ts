@@ -115,6 +115,18 @@ export const INVITE_LABEL: Record<NonNullable<FounderInvite["status"]> | "none",
   failed: "Failed",
 };
 
+/** Shown above the startups when the invitation statuses could not be loaded. */
+export const INVITES_FAILED = "Invitation status could not be loaded, so it is not shown for the founders below. Check your connection and try again.";
+
+/**
+ * The invitation badge for one founder, or null for no badge. When the statuses could not be
+ * loaded there is no badge at all: "Not invited" would be a guess, and would invite a second send.
+ */
+export function inviteBadgeStatus(invite: FounderInvite | undefined, loadFailed: boolean): keyof typeof INVITE_LABEL | null {
+  if (loadFailed) return null;
+  return invite?.status ?? "none";
+}
+
 /** How many founders of the program have an invitation waiting for "Send invites". */
 export function heldCount(invites: FounderInvite[]): number {
   return invites.filter((i) => i.status === "held").length;
