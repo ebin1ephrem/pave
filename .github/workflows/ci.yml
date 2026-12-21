@@ -2,7 +2,14 @@ name: ci
 on: [pull_request, push]
 jobs:
   checks:
+    # Node 24 is the main version; Node 22 is what Hostinger builds with, so a Node 22 failure
+    # shows up here before a production deploy. Both run; one failing does not cancel the other.
+    name: checks (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24, 22]
     env:
       VITE_SUPABASE_URL: https://example.supabase.co
       VITE_SUPABASE_PUBLISHABLE_KEY: dummy
@@ -10,12 +17,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
           cache: npm
+      - run: node --version
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm run validate:framework
+        if: matrix.node == 24
       - run: npm run check:banned
+        if: matrix.node == 24
       - run: npm run build
       - run: npm run check:bundle
+        if: matrix.node == 24
