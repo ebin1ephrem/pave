@@ -1,4 +1,8 @@
 @import "tailwindcss";
+/* UI-2: shared hover and focus states, and the public site's cosmetic cursor. One file each; remove a
+   feature by deleting its file and its line here. */
+@import "./styles/interaction.css" layer(components);
+@import "./site/custom-cursor.css" layer(components);
 
 /* ---------------------------------------------------------------------------
    PAVE design tokens. Values are taken from the FundRadar source

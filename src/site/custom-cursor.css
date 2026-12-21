@@ -1,0 +1,36 @@
+/* Custom cursor for the public site (UI-2, item 3). Cosmetic only, and CSS only: the browser draws
+   it, no script ever sees where the pointer is, and nothing is stored or sent.
+
+   - Only on a desktop with a fine pointer (mouse or trackpad) and no reduced-motion preference.
+     Touch screens, pens and reduced motion keep the system cursor everywhere.
+   - On plain page areas the arrow becomes a small ink dot with a white edge (visible on light and
+     dark sections). Links, buttons, form fields and other controls keep the system cursor: the hand
+     for things to press, the text cursor for fields.
+   - The cursor property never changes layout.
+   - Imported in src/index.css into the components layer, so a control's own cursor utility (for
+     example cursor-not-allowed on a disabled field) still wins. Remove: delete this file and its
+     @import line. */
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .site {
+    cursor:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='4.5' fill='%23151515' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E")
+        10 10,
+      auto;
+  }
+
+  /* Things to press: the system hand. */
+  .site :where(a[href], button, select, summary, label[for], [role="button"], [role="link"], [role="switch"], [role="tab"], [role="checkbox"], [role="radio"], input:is([type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="reset"], [type="file"], [type="range"], [type="color"])) {
+    cursor: pointer;
+  }
+
+  /* Fields to type in: the system text cursor. */
+  .site :where(textarea, [contenteditable]:not([contenteditable="false"]), input:not([type]), input:is([type="text"], [type="email"], [type="search"], [type="url"], [type="tel"], [type="number"], [type="password"], [type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])) {
+    cursor: text;
+  }
+
+  /* Controls that cannot be used right now. */
+  .site :where(:disabled, [aria-disabled="true"]) {
+    cursor: not-allowed;
+  }
+}

@@ -4,9 +4,11 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { ROLE_HOME, useSession } from "@/auth/session";
 import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
+import { PageTransition } from "@/lib/page-transition";
 import { cn } from "@/lib/utils";
 import { SITE, contactFor } from "@/site/config";
 import { useReveal } from "@/site/reveal";
+import { goToAnchor } from "@/site/smooth-scroll";
 import { CookieNotice, openCookieSettings } from "./cookie-notice";
 import { FooterQuestionForm } from "./footer-question";
 import { Offices } from "./primitives";
@@ -65,15 +67,20 @@ export const FOOTER: { title: string; links: { to: string; label: string }[] }[]
 
 /**
  * Scrolls to the top on navigation, or to the #hash target when there is one. Before paint, so the
- * reveals (useReveal, which runs after it) measure the page where it will be shown.
+ * reveals (useReveal, which runs after it) measure the page where it will be shown. A #hash on the
+ * page already open glides there (smooth-scroll.ts; instant with reduced motion); a new page jumps.
+ * Either way focus moves to the target, so keyboard users continue from there.
  */
 function ScrollManager() {
   const { pathname, hash } = useLocation();
+  const shownPath = useRef<string | null>(null);
   useLayoutEffect(() => {
+    const samePage = shownPath.current === pathname;
+    shownPath.current = pathname;
     if (hash) {
       const el = document.getElementById(decodeURIComponent(hash.slice(1)));
       if (el) {
-        el.scrollIntoView();
+        goToAnchor(el, { smooth: samePage });
         return;
       }
     }
@@ -332,8 +339,10 @@ export function SiteLayout() {
       <ScrollManager />
       <SiteHeader floating={floating} />
       <main id="main" className="flex-1">
-        <Outlet />
-        {showsCtaBand(pathname) ? <CtaBand pathname={pathname} /> : null}
+        <PageTransition routeKey={pathname}>
+          <Outlet />
+          {showsCtaBand(pathname) ? <CtaBand pathname={pathname} /> : null}
+        </PageTransition>
       </main>
       <SiteFooter />
       <BackToTop shown={pastScreen} focusId={HOME_LINK_ID} />
