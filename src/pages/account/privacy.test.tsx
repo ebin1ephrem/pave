@@ -125,16 +125,21 @@ describe("the Privacy page", () => {
     expect(html).toContain(">Retry<");
   });
 
-  it("says where to ask for a copy or deletion, never with a personal address, and links the Privacy Policy", () => {
+  it("says once how to get a copy (the button) and how to ask for deletion (the form), and links the Privacy Policy", () => {
     const html = view(RECORD);
-    expect(html).toContain("To download or delete your data,");
-    const mailto = /href="mailto:([^"]+)"/.exec(html)?.[1];
-    if (mailto) expect(mailto.split("@")[0]).toMatch(/^(privacy|dpo|data|legal|hello|info|contact|support|help|team|office|enquiries|inquiries|admin|pave|merstra)$/);
-    else expect(html).toMatch(/To download or delete your data, use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>\./);
-    expect(html.match(/href="\/privacy-request"/g)?.length).toBeGreaterThanOrEqual(1);
+    expect(html.match(/To download a copy of your data, press Download my data\./g)).toHaveLength(1);
+    expect(html.match(/To have your data deleted, use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>\./g)).toHaveLength(1);
+    expect(html).not.toContain("To download or delete your data");
     expect(html).not.toContain("ask your program manager");
     expect(html).toContain('href="/privacy"');
     expect(html).toContain(">Privacy Policy<");
+  });
+
+  it("never shows a personal address in the contact line non-founders see", () => {
+    const html = view(EMPTY, null, "manager");
+    const mailto = /href="mailto:([^"]+)"/.exec(html)?.[1];
+    if (mailto) expect(mailto.split("@")[0]).toMatch(/^(privacy|dpo|data|legal|hello|info|contact|support|help|team|office|enquiries|inquiries|admin|pave|merstra)$/);
+    else expect(html).toMatch(/use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>\./);
   });
 
   it("outlines the wording as pending in development only", () => {
@@ -192,10 +197,10 @@ describe("Download my data", () => {
       </MemoryRouter>,
     );
 
-  it("offers the button with a line on what the file holds and where to ask for deletion", () => {
+  it("offers the button with one line on getting a copy and where to ask for deletion", () => {
     const html = render();
     expect(html).toMatch(/<button[^>]*>Download my data<\/button>/);
-    expect(html).toContain("The file contains the data we hold about you.");
+    expect(html).toContain("To download a copy of your data, press Download my data.");
     expect(html).toMatch(/To have your data deleted, use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>/);
     expect(html).not.toContain(EXPORT_ERROR);
   });

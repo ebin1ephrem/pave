@@ -108,10 +108,7 @@ export function PrivacyView({
       <section aria-label="Your data">
         <SectionHeader eyebrow="Your data" title="Copies and deletion" />
         <DownloadMyData />
-        <p className="mt-4 text-[14px] leading-relaxed">
-          To download or delete your data, <ContactLine />
-        </p>
-        <p className="mt-3 text-[14px]">
+        <p className="mt-4 text-[14px]">
           <Link to="/privacy" className="underline underline-offset-2 hover:text-ink">
             Privacy Policy
           </Link>
@@ -149,7 +146,7 @@ export function DownloadMyData({
   return (
     <div className="mt-4 grid gap-3" data-download="my-data">
       <p className="text-[14px] leading-relaxed">
-        The file contains the data we hold about you. To have your data deleted, use the{" "}
+        To download a copy of your data, press Download my data. To have your data deleted, use the{" "}
         <Link to="/privacy-request" className="underline underline-offset-2 hover:text-ink">
           privacy request form
         </Link>
@@ -177,7 +174,7 @@ export function DownloadMyData({
 
 /**
  * "email <privacy contact>, or use the privacy request form." or, with no shareable address, "use the
- * privacy request form.". Used by "Your data" and by the line non-founders see instead of the switches.
+ * privacy request form.". Used by the line non-founders see instead of the switches.
  */
 function ContactLine() {
   const contact = privacyContact();

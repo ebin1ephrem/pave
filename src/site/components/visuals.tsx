@@ -137,9 +137,18 @@ export function ProfileChart({
       })}
       {DIMENSIONS.map((d, i) => {
         const [x, y] = point(i, 11.6);
+        // A name of more than one word goes on two lines, so a label beside a side corner
+        // ("Business Model") stays inside the chart instead of being clipped at its edge.
+        const words = d.name.split(" ");
         return (
           <text key={d.code} x={x} y={y} textAnchor="middle" dominantBaseline="middle" fontSize="11" fill="var(--color-muted)" fontFamily="var(--font-sans)">
-            {d.name}
+            {words.length > 1
+              ? [words[0], words.slice(1).join(" ")].map((line, n) => (
+                  <tspan key={n} x={x} dy={n === 0 ? "-0.6em" : "1.2em"}>
+                    {line}
+                  </tspan>
+                ))
+              : d.name}
           </text>
         );
       })}

@@ -114,6 +114,7 @@ select count(*) > 0 from pg_proc where pronamespace = 'public'::regnamespace and
 | 25 | `20261220171000_reminders_respect_preferences.sql` | Reminders skip founders who turned them off | `select pg_get_functiondef('public.queue_due_reminders'::regproc) like '%email_preferences%';` |
 | 26 | `20261220180000_consent_purposes.sql` | Separate essential, research and marketing consent with a history. **Extra check first (below).** | `select to_regclass('public.consent_events') is not null and fn('my_consent') and fn('record_consent');` |
 | 27 | `20261221130000_privacy_requests.sql` | Privacy requests as a new kind of lead (`request_type`, `handled_at`). **Extra check first (below).** | `select count(*) = 2 from information_schema.columns where table_schema = 'public' and table_name = 'leads' and column_name in ('request_type', 'handled_at');` |
+| 28 | `20261221150000_my_data_export.sql` | "Download my data" on `/account/privacy`: one function, `my_data_export()`, that returns only the caller's own data. Additive; no table or policy changes. | `select fn('my_data_export') and has_function_privilege('authenticated', 'public.my_data_export()', 'execute') and not has_function_privilege('anon', 'public.my_data_export()', 'execute');` |
 
 ### 3.4 Extra checks before three migrations
 
@@ -145,9 +146,17 @@ select count(*) > 0 from pg_proc where pronamespace = 'public'::regnamespace and
 
 ## 4. Edge functions
 
-Deploy from the `launch` commit that will be merged, from a trusted machine:
+Deploy from the `launch` commit that will be merged, from a trusted machine. Deploy **both** functions, and only after migration #27:
 1. `supabase functions deploy pave --project-ref osgporxbqlmrufqyborv --no-verify-jwt`
-2. `supabase functions deploy lead --project-ref osgporxbqlmrufqyborv --no-verify-jwt` (only after migration #27)
+2. `supabase functions deploy lead --project-ref osgporxbqlmrufqyborv --no-verify-jwt`
+
+Both carry the new email wording from the shared email formatting:
+- every email opens with "Hello <first name>," (or "Hello," when no name is known);
+- dates read as "26 Dec 2026".
+
+`lead` also carries the privacy request kind, which needs the #27 columns.
+
+Migration #28 is needed by the site's "Download my data" button (step 5), not by the functions. Apply it before the Hostinger deploy.
 
 What they carry:
 - **pave:**
@@ -199,6 +208,7 @@ Use test accounts and a test inbox only.
    2. They sign in and see the data notice; Continue records consent.
    3. They fill part of the Benchmark (Saved appears), add one evidence link, submit and see their results.
    4. `/account/privacy` shows the notice and both choices; toggle research on, then off.
+   5. On the same page, "Download my data" saves `pave-my-data-<date>.json` holding only the test founder's data.
 3. **Manager flow:** on the cohort dashboard:
    1. Open the test startup.
    2. Review the evidence (accept or request more).
