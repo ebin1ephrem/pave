@@ -2,10 +2,12 @@ import { Link } from "react-router-dom";
 import { ROLE_HOME, useSession } from "@/auth/session";
 import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
+import { useNoIndex } from "@/site/components/primitives";
 
 export default function NotFound() {
   // Signed in: back into the app, to the role's home page, not to the public site.
   const { user } = useSession();
+  useNoIndex();
   const home = user?.role ? ROLE_HOME[user.role] : null;
   return (
     <main className="grid min-h-dvh place-items-center px-5">

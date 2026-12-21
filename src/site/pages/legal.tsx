@@ -9,7 +9,7 @@ import { PageHero, Section, usePageMeta } from "@/site/components/primitives";
  */
 export default function Legal({ kind }: { kind: "privacy" | "terms" }) {
   const title = kind === "privacy" ? "Privacy Policy" : "Terms of Service";
-  usePageMeta(`${title} — PAVE`, `The ${title} for PAVE, the Venture Progression Assessment tool from Merstra.`);
+  usePageMeta(kind === "privacy" ? "/privacy" : "/terms");
 
   return (
     <>

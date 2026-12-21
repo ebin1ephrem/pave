@@ -52,10 +52,7 @@ const ROLES = [
 ];
 
 export default function Product() {
-  usePageMeta(
-    "How PAVE works — assessment, evidence, dashboard, report",
-    "Founders complete a structured assessment with evidence. Managers review it on a cohort dashboard and generate a Venture Progression Profile for each startup.",
-  );
+  usePageMeta("/product");
 
   return (
     <>

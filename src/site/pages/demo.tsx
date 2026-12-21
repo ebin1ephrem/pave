@@ -45,12 +45,6 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 export default function Demo() {
-  usePageMeta(
-    "Book a PAVE demo",
-    SITE.demoMinutesConfirmed
-      ? `See PAVE with your own program in mind. Book a ${SITE.demoMinutes}-minute demo with the Merstra team.`
-      : "See PAVE with your own program in mind. Book a demo with the Merstra team.",
-  );
   const [params] = useSearchParams();
   const [form, setForm] = useState<DemoRequest>({
     fullName: "",
@@ -65,6 +59,8 @@ export default function Demo() {
   });
   const [errors, setErrors] = useState<DemoErrors>({});
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  // The confirmation state is kept out of search results.
+  usePageMeta("/demo", { noindex: status === "sent" });
   const [honeypot, setHoneypot] = useState("");
   const siteKey = turnstileSiteKey();
   const [token, setToken] = useState<string | null>(null);

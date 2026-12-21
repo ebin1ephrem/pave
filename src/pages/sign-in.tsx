@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { hasAuthLinkError, LINK_EXPIRED, withoutAuthError } from "@/auth/link-error";
 import { ROLE_HOME, ROLE_LABEL, useSession, type Role } from "@/auth/session";
 import { Notice } from "@/components/patterns/notice";
+import { useNoIndex } from "@/site/components/primitives";
 import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, Label } from "@/components/ui/input";
@@ -11,6 +12,7 @@ const PREVIEW_ROLES: Role[] = ["founder", "manager", "customer_admin", "merstra_
 
 export default function SignIn() {
   const { loading, user, signInWithEmail, previewAs } = useSession();
+  useNoIndex();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);

@@ -15,10 +15,7 @@ const BAND_FILL = {
 } as const;
 
 export default function Framework() {
-  usePageMeta(
-    "The Venture Progression Assessment Framework — six dimensions, nine stages",
-    "The framework behind PAVE: six dimensions of venture progress, nine stages each, with evidence-based scoring rules.",
-  );
+  usePageMeta("/framework");
 
   return (
     <>

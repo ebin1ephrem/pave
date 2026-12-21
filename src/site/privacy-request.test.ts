@@ -60,7 +60,7 @@ describe("links to the privacy request form", () => {
     expect(links).toContainEqual({ to: "/privacy-request", label: "Privacy request" });
   });
 
-  it("is in the sitemap", () => {
-    expect(readFileSync("public/sitemap.xml", "utf8")).toContain("<loc>https://getpave.si/privacy-request</loc>");
+  it("is not in the sitemap: the page is noindex", () => {
+    expect(readFileSync("public/sitemap.xml", "utf8")).not.toContain("privacy-request");
   });
 });

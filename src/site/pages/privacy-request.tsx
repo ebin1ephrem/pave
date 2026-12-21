@@ -63,7 +63,7 @@ export function PrivacyRequestSent() {
 }
 
 export default function PrivacyRequestPage() {
-  usePageMeta("Privacy request — PAVE", "Ask Merstra to show, correct, download or delete your data in PAVE, or withdraw your consent.");
+  usePageMeta("/privacy-request");
   const [form, setForm] = useState<PrivacyRequest>(EMPTY);
   const [errors, setErrors] = useState<PrivacyRequestErrors>({});
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "failed">("idle");

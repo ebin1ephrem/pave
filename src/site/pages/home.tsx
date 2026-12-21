@@ -57,10 +57,7 @@ const AUDIENCES = [
 const TAIL_SWAPPED = SHOW_STAGE_DETAIL && !SHOW_COHORT_RESULTS;
 
 export default function Home() {
-  usePageMeta(
-    "PAVE — Venture progression assessment for startup programs",
-    "PAVE shows where every startup in your program stands across six dimensions and nine stages, with the evidence behind each score and a clear view of what is missing.",
-  );
+  usePageMeta("/");
 
   return (
     <>

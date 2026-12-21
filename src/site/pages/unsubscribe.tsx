@@ -13,7 +13,7 @@ type Status = "ready" | "sending" | "done" | "failed";
  * a mail scanner that opens links cannot turn them off. Nothing is stored on the device.
  */
 export default function Unsubscribe({ initialToken }: { initialToken?: string | null }) {
-  usePageMeta("Stop reminder emails — PAVE", "Stop PAVE reminder emails.");
+  usePageMeta("/unsubscribe");
   const [token] = useState<string | null>(() =>
     initialToken !== undefined ? initialToken : typeof window === "undefined" ? null : tokenFrom(window.location.hash, window.location.search),
   );

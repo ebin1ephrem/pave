@@ -6,10 +6,7 @@ import { PageHero, Pending, Section, usePageMeta } from "@/site/components/primi
 import { priceLabel, shownBands } from "@/site/pricing";
 
 export default function Pricing() {
-  usePageMeta(
-    "PAVE pricing",
-    "PAVE is priced per evaluation: one startup in one program, measured at Benchmark and Endline, with the reports.",
-  );
+  usePageMeta("/pricing");
   const price = priceLabel(SITE.pricing.perEvaluation);
   const bands = shownBands(SITE.pricing.volumeBands);
 

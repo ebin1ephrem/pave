@@ -8,10 +8,7 @@ const BELIEFS = [
 ];
 
 export default function About() {
-  usePageMeta(
-    "About PAVE and Merstra",
-    "PAVE is built by Merstra, a strategy and execution organisation working with startup programs in India and internationally.",
-  );
+  usePageMeta("/about");
 
   return (
     <>
