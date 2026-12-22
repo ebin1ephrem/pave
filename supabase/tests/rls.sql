@@ -16,6 +16,7 @@ declare
   sr uuid; er uuid; rf_out uuid; sq uuid; who uuid; sm2 uuid; em2 uuid; cm2 uuid;
   cu1 uuid := gen_random_uuid(); cu2 uuid := gen_random_uuid(); n3 int; ghost uuid := gen_random_uuid();
   lead_pr uuid; lead_demo uuid; lead_ph uuid; doc jsonb; doc_text text;
+  pl uuid; act uuid; ev_d uuid; em text;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
                       {"line":3,"name":"Imported B","founded_year":null}]';
 begin
@@ -283,31 +284,44 @@ begin
     names := names || 'Merstra admin can import into any program'::text; oks := oks || (ok and n = 1); notes := notes || coalesce(s, 'returned: ' || n);
 
     -- Co-founders --------------------------------------------------------
-    -- Founder A adds founder C to startup A (as the pave function does, with founder A's sign-in).
+    -- add_cofounder is called only by the pave function (service role), with the caller's id as
+    -- _actor (20261222120000_security_fixes.sql). A signed-in founder cannot call it directly.
     perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
     perform set_config('role', 'authenticated', true);
+    ok := false; s := null; begin
+      perform public.add_cofounder(sa, fc, fa);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'a signed-in founder cannot call add_cofounder directly, even for their own startup'::text;
+    oks := oks || ok; notes := notes || coalesce(s, 'direct call was allowed');
+    -- Founder A adds founder C to startup A, through the server.
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    perform set_config('role', 'service_role', true);
     ok := null; s := null; begin
-      ok := public.add_cofounder(sa, fc);
+      ok := public.add_cofounder(sa, fc, fa);
     exception when others then ok := false; s := sqlerrm; end;
     perform set_config('role', 'none', true);
     select count(*) into n from public.startup_members where startup_id = sa and user_id = fc;
     select count(*) into n2 from public.audit_log
-    where table_name = 'startup_members' and action = 'INSERT' and actor = fa and row_id = fc::text
+    where table_name = 'startup_members' and action = 'add_cofounder' and actor = fa and row_id = fc::text
       and new_row -> 'ids' ->> 'startup_id' = sa::text;
-    perform set_config('role', 'authenticated', true);
+    perform set_config('role', 'service_role', true);
     names := names || 'a founder can add a co-founder to their own startup, with an audit row'::text;
     oks := oks || (coalesce(ok, false) and n = 1 and n2 = 1); notes := notes || coalesce(s, 'added: ' || n || ', audit rows by founder A: ' || n2);
     ok := false; s := null; begin
-      perform public.add_cofounder(sb, x1);
+      perform public.add_cofounder(sb, x1, fa);
     exception when insufficient_privilege then ok := true; s := sqlerrm; end;
     names := names || 'a founder cannot add a co-founder to another startup'::text; oks := oks || ok; notes := notes || coalesce(s, 'add was allowed');
-    perform public.add_cofounder(sa, x1);
-    perform public.add_cofounder(sa, x2);
-    perform public.add_cofounder(sa, x3);
     ok := false; s := null; begin
-      perform public.add_cofounder(sa, x4);
+      perform public.add_cofounder(sa, x1, null);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'add_cofounder refuses a call without a caller'::text; oks := oks || ok; notes := notes || coalesce(s, 'add was allowed');
+    perform public.add_cofounder(sa, x1, fa);
+    perform public.add_cofounder(sa, x2, fa);
+    perform public.add_cofounder(sa, x3, fa);
+    ok := false; s := null; begin
+      perform public.add_cofounder(sa, x4, fa);
     exception when check_violation then ok := true; s := sqlerrm; end;
-    select public.add_cofounder(sa, fc) into ok2;
+    select public.add_cofounder(sa, fc, fa) into ok2;
     names := names || 'a sixth founder is refused; re-adding an existing one is not counted'::text;
     oks := oks || (ok and ok2 = false); notes := notes || coalesce(s, 'a sixth founder was added');
     perform set_config('role', 'none', true);
@@ -315,6 +329,7 @@ begin
       insert into public.startup_members (startup_id, user_id) values (sa, x4);
     exception when check_violation then ok := true; s := sqlerrm; end;
     select count(*) into n from public.startup_members where startup_id = sa;
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
     perform set_config('role', 'authenticated', true);
     names := names || 'the 5-founder cap also holds for a direct insert (invite and import paths)'::text;
     oks := oks || (ok and n = 5); notes := notes || (coalesce(s, 'insert was allowed') || '; founders: ' || n);
@@ -332,16 +347,19 @@ begin
     exception when insufficient_privilege then ok := true; s := sqlerrm; end;
     names := names || 'a founder cannot list another startup''s founders'::text; oks := oks || ok; notes := notes || coalesce(s, 'read was allowed');
 
-    -- Manager of the program can add; a manager in another tenant cannot; nor can anyone signed out.
-    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    -- Manager of the program can add (through the server); a manager of another program cannot;
+    -- nor can anyone signed out.
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    perform set_config('role', 'service_role', true);
     ok := true; s := null; begin
-      perform public.add_cofounder(sb, x4);
+      perform public.add_cofounder(sb, x4, m1);
     exception when others then ok := false; s := sqlerrm; end;
     names := names || 'the program''s manager can add a co-founder'::text; oks := oks || ok; notes := notes || coalesce(s, 'added');
-    perform set_config('request.jwt.claims', json_build_object('sub', m2, 'role', 'authenticated')::text, true);
     ok := false; s := null; begin
-      perform public.add_cofounder(sb, x1);
+      perform public.add_cofounder(sb, x1, m2);
     exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    perform set_config('request.jwt.claims', json_build_object('sub', m2, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
     ok2 := false; begin
       perform public.startup_founders(sb);
     exception when insufficient_privilege then ok2 := true; end;
@@ -349,7 +367,7 @@ begin
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     perform set_config('role', 'anon', true);
     ok := false; s := null; begin
-      perform public.add_cofounder(sa, x4);
+      perform public.add_cofounder(sa, x4, fa);
     exception when insufficient_privilege then ok := true; s := sqlerrm; end;
     names := names || 'signed-out visitors cannot add a co-founder'::text; oks := oks || ok; notes := notes || coalesce(s, 'add was allowed');
 
@@ -1353,6 +1371,118 @@ begin
     perform set_config('role', 'none', true);
     names := names || 'my data: visitors are refused'::text;
     oks := oks || ok; notes := notes || ('refused: ' || ok);
+
+    -- Security fixes (20261222120000_security_fixes.sql) ------------------
+    -- B1. A person can change their own name but not the email on their profile.
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
+    ok := false; s := null; begin
+      update public.profiles set email = 'someone-else@example.org' where id = fa;
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select email into em from public.profiles where id = fa;
+    names := names || 'security: a signed-in user cannot change their own profile email'::text;
+    oks := oks || (ok and em = 'rls-test-' || fa || '@example.org'); notes := notes || (coalesce(s, 'update was allowed') || '; email now: ' || coalesce(em, 'null'));
+
+    perform set_config('role', 'authenticated', true);
+    ok := true; s := null; begin
+      update public.profiles set full_name = 'Renamed Founder' where id = fa;
+    exception when others then ok := false; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select full_name into em from public.profiles where id = fa;
+    names := names || 'security: a signed-in user can still change their own name'::text;
+    oks := oks || (ok and em = 'Renamed Founder'); notes := notes || coalesce(s, 'name now: ' || coalesce(em, 'null'));
+
+    -- The invitation lookup finds accounts by the sign-in email only. A profile email set to someone
+    -- else's address (as before this migration) is ignored.
+    update public.profiles set email = 'future-manager@example.org' where id = fa;
+    perform set_config('role', 'service_role', true);
+    select count(*) into n from public.auth_user_ids(array['future-manager@example.org']);
+    select max(user_id::text) into em from public.auth_user_ids(array['RLS-TEST-' || fa || '@EXAMPLE.ORG']);
+    perform set_config('role', 'none', true);
+    names := names || 'security: the invitation lookup ignores a changed profile email and uses the sign-in email'::text;
+    oks := oks || (n = 0 and em = fa::text); notes := notes || ('matches for the profile email: ' || n || ', sign-in email gives: ' || coalesce(em, 'nothing'));
+
+    perform set_config('role', 'authenticated', true);
+    ok := false; begin
+      perform public.auth_user_ids(array['rls-test-' || fa || '@example.org']);
+    exception when insufficient_privilege then ok := true; end;
+    perform set_config('role', 'none', true);
+    names := names || 'security: signed-in users cannot look accounts up by email'::text; oks := oks || ok; notes := notes || ('refused: ' || ok);
+
+    -- The profile email follows the sign-in email when it changes.
+    update auth.users set email = 'rls-test-renamed-' || fa || '@example.org' where id = fa;
+    select email into em from public.profiles where id = fa;
+    names := names || 'security: the profile email follows a change of the sign-in email'::text;
+    oks := oks || (em = 'rls-test-renamed-' || fa || '@example.org'); notes := notes || ('profile email: ' || coalesce(em, 'null'));
+
+    -- S8. complete_plan_action only touches evidence of the plan's own enrollment.
+    insert into public.plans (checkpoint_id) values (ca) returning id into pl;
+    insert into public.plan_actions (plan_id, dimension, action, proof, owner)
+    values (pl, 'CUS', 'Talk to ten buyers', 'Call notes', 'Founder') returning id into act;
+    insert into public.evidence (checkpoint_id, kind, url, evidence_type, dimension)
+    values (cd, 'link', 'https://example.org/other-tenant', 'conversation_notes', 'CUS') returning id into ev_d;
+
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
+    ok := false; s := null; begin
+      update public.plan_actions set evidence_id = ev_d where id = act;
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    ok2 := true; begin
+      update public.plan_actions set owner = 'Program manager' where id = act;
+    exception when others then ok2 := false; s := coalesce(s, '') || ' / ' || sqlerrm; end;
+    perform set_config('role', 'none', true);
+    names := names || 'security: a manager cannot set a plan action''s evidence link, and can still edit the action'::text;
+    oks := oks || (ok and ok2); notes := notes || coalesce(s, 'evidence link was writable');
+
+    -- An evidence link stored before the fix and pointing at another tenant's evidence is ignored.
+    update public.plan_actions set evidence_id = ev_d, status = 'done' where id = act;
+    perform set_config('role', 'authenticated', true);
+    ok := true; s := null; begin
+      perform public.complete_plan_action(act, false);
+    exception when others then ok := false; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.evidence where id = ev_d;
+    select count(*) into n2 from public.plan_actions where id = act and status = 'open' and evidence_id is null;
+    names := names || 'security: undoing a plan action never deletes another enrollment''s evidence'::text;
+    oks := oks || (ok and n = 1 and n2 = 1 and public.checkpoint_is_editable(cd));
+    notes := notes || coalesce(s, 'other evidence left: ' || n || ', action reopened: ' || n2 || ', that checkpoint editable: ' || public.checkpoint_is_editable(cd));
+
+    -- Allowed caller (the program's manager) completes it; a manager of another program cannot.
+    perform set_config('request.jwt.claims', json_build_object('sub', m2, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
+    ok := false; s := null; begin
+      perform public.complete_plan_action(act, true, 'https://example.org/proof');
+    exception when others then ok := (sqlerrm = 'Not allowed'); s := sqlerrm; end;
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    ok2 := true; begin
+      perform public.complete_plan_action(act, true, 'https://example.org/proof');
+    exception when others then ok2 := false; s := coalesce(s, '') || ' / ' || sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.plan_actions where id = act and status = 'done' and proof_url = 'https://example.org/proof';
+    names := names || 'security: complete_plan_action works for the program''s manager and refuses another program''s manager'::text;
+    oks := oks || (ok and ok2 and n = 1); notes := notes || (coalesce(s, '?') || '; done with proof: ' || n);
+
+    -- S10. Websites and proof links must be http or https (new and changed rows).
+    perform set_config('role', 'authenticated', true);
+    ok := false; s := null; begin
+      update public.startups set website = 'javascript:alert(1)' where id = sa;
+    exception when check_violation then ok := true; s := sqlerrm; end;
+    ok2 := true; begin
+      update public.startups set website = 'https://a.example.org' where id = sa;
+    exception when others then ok2 := false; s := coalesce(s, '') || ' / ' || sqlerrm; end;
+    perform set_config('role', 'none', true);
+    names := names || 'security: a startup website must be http or https'::text; oks := oks || (ok and ok2); notes := notes || coalesce(s, 'javascript: website was stored');
+    ok := false; s := null; begin
+      update public.plan_actions set proof_url = 'javascript:alert(1)' where id = act;
+    exception when check_violation then ok := true; s := sqlerrm; end;
+    names := names || 'security: a plan proof link must be http or https, even for a privileged writer'::text; oks := oks || ok; notes := notes || coalesce(s, 'javascript: proof link was stored');
+    perform set_config('role', 'authenticated', true);
+    ok := false; s := null; begin
+      perform public.import_startups(p1, '[{"line":2,"name":"Bad site","website":"javascript:alert(1)"}]'::jsonb);
+    exception when invalid_parameter_value then ok := true; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    names := names || 'security: the import refuses a website that is not http or https'::text; oks := oks || ok; notes := notes || coalesce(s, 'import was allowed');
 
     raise exception 'ROLLBACK_FIXTURES';
   exception when others then

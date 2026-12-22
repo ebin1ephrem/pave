@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { textToHtml } from "../../_shared/mailer";
 import { CONTACT_FALLBACK, contactAddress, render } from "./templates";
 
 const base = {
@@ -229,5 +230,27 @@ describe("dates in emails", () => {
     expect(r.text).toContain(`Continue here: ${LINK}`);
     expect(r.text).toContain("Questions? Write to hello@example.org.");
     expect(r.text).toContain("Stop these reminders: https://app.example.org/unsubscribe?t=abc");
+  });
+});
+
+describe("links in the HTML part", () => {
+  it("lists only the links each template adds", () => {
+    expect(render("invitation", { ...base, ...invitePayload }, undefined)!.links).toEqual(["https://auth.example.org/once", "https://app.example.org/sign-in"]);
+    for (const t of ["checkpoint_opened", "evidence_requested", "checkpoint_reopened"]) expect(render(t, base, undefined)!.links, t).toEqual([LINK]);
+    for (const kind of ["due_in_7", "due_in_3", "overdue"]) expect(reminder({ kind }).links, kind).toEqual([LINK]);
+    expect(reminder({ unsubscribe: "https://app.example.org/unsubscribe#token=t" }).links).toEqual([LINK, "https://app.example.org/unsubscribe#token=t"]);
+  });
+
+  it("never links a URL in a name, a startup or program name, or a manager's note", () => {
+    const evil = "https://evil.example/login";
+    for (const t of ["invitation", "checkpoint_opened", "reminder", "evidence_requested", "checkpoint_reopened"]) {
+      const mail = render(t, { ...base, ...invitePayload, name: evil, startup: evil, program: evil, context: evil, inviter: evil, note: evil }, undefined)!;
+      const html = textToHtml(mail.text, mail.links);
+      expect(mail.text, t).toContain(evil);
+      expect(html, t).not.toContain(`href="${evil}`);
+      const hrefs = [...html.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]!.replaceAll("&amp;", "&"));
+      expect(hrefs.length, t).toBeGreaterThan(0);
+      for (const h of hrefs) expect(mail.links, `${t}: ${h}`).toContain(h);
+    }
   });
 });

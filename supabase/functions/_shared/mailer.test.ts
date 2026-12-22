@@ -93,7 +93,7 @@ describe("Resend (the default)", () => {
       to: ["visitor@example.org"],
       reply_to: "hello@getpave.si",
       subject: "Hello",
-      html: textToHtml("Body"),
+      html: textToHtml("Body", undefined),
       text: "Body",
     });
     expect(RESEND_REPLY_TO).toBe("hello@getpave.si");
@@ -336,11 +336,36 @@ describe("parseSender", () => {
 });
 
 describe("textToHtml", () => {
-  it("escapes the text, keeps paragraphs and line breaks, and makes links clickable", () => {
-    const html = textToHtml("Hello <b>Asha</b> & team,\n\nSign in: https://getpave.si/sign-in.\nThanks");
+  it("escapes the text, keeps paragraphs and line breaks, and makes the template's links clickable", () => {
+    const html = textToHtml("Hello <b>Asha</b> & team,\n\nSign in: https://getpave.si/sign-in.\nThanks", ["https://getpave.si/sign-in"]);
     expect(html).toContain("Hello &lt;b&gt;Asha&lt;/b&gt; &amp; team,</p>");
     expect(html).toContain('Sign in: <a href="https://getpave.si/sign-in">https://getpave.si/sign-in</a>.<br>Thanks');
     expect(html).not.toContain("<b>");
+  });
+
+  it("makes no link at all when the template added none", () => {
+    const html = textToHtml("Sign in: https://getpave.si/sign-in");
+    expect(html).toContain("Sign in: https://getpave.si/sign-in");
+    expect(html).not.toContain("<a ");
+  });
+
+  it("renders a name that contains a URL as plain text, even next to a real link", () => {
+    const text = "Hello https://evil.example/login,\n\nOpen: https://getpave.si/founder/assessment";
+    const html = textToHtml(text, ["https://getpave.si/founder/assessment"]);
+    expect(html).toContain("Hello https://evil.example/login,</p>");
+    expect(html).not.toContain('href="https://evil.example');
+    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html).toContain('<a href="https://getpave.si/founder/assessment">');
+  });
+
+  it("does not link a longer URL that only starts with an allowed one, or a non-http link", () => {
+    const html = textToHtml("https://getpave.si/sign-in.evil.example/x javascript:alert(1)", ["https://getpave.si/sign-in", "javascript:alert(1)"]);
+    expect(html).not.toContain("<a ");
+  });
+
+  it("matches a link with & in it after escaping", () => {
+    const url = "https://auth.example.org/verify?token=a&type=magiclink";
+    expect(textToHtml(`Open:\n${url}`, [url])).toContain(`<a href="${url.replace("&", "&amp;")}">`);
   });
 });
 

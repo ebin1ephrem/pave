@@ -91,12 +91,12 @@ async function stopTokenFor(email: string): Promise<string | null> {
       console.warn("UNSUBSCRIBE_SECRET is not set: reminder sent without its Stop these reminders link.");
       return null;
     }
-    const { data } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
-    if (!data?.id) {
+    const id = await findUser(email);
+    if (!id) {
       console.warn("Reminder sent without its Stop these reminders link: no account for [address].");
       return null;
     }
-    return await makeUnsubscribeToken(data.id, UNSUBSCRIBE_SECRET);
+    return await makeUnsubscribeToken(id, UNSUBSCRIBE_SECRET);
   } catch (e) {
     console.warn("Reminder sent without its Stop these reminders link:", redactEmails(e instanceof Error ? e.message : String(e)));
     return null;
@@ -148,7 +148,7 @@ async function deliver(row: { id: string; to_email: string; template: string; pa
       if (!mail) return await done("failed", `Unknown template ${row.template}`);
       // The outbox row id makes the idempotency key: a retry of this row is delivered at most once.
       const sent = await sendMail(
-        { to: row.to_email, subject: mail.subject, text: mail.text, headers: ownHeadersFor(row.template, oneClick), idempotencyKey: `outbox-${row.id}` },
+        { to: row.to_email, subject: mail.subject, text: mail.text, links: mail.links, headers: ownHeadersFor(row.template, oneClick), idempotencyKey: `outbox-${row.id}` },
         MAIL,
       );
       return await done(sent.status, sent.detail);
@@ -188,10 +188,20 @@ async function queue(rows: { tenant_id: string | null; to_email: string; templat
   return out;
 }
 
-/** The account for an email, or null. */
+/**
+ * The accounts for these email addresses, keyed by lower-case email. Found by the sign-in (auth)
+ * email through auth_user_ids, never by profiles.email: a profile email is not proof of an account.
+ */
+async function usersByEmail(emails: string[]): Promise<Map<string, string>> {
+  if (emails.length === 0) return new Map();
+  const { data, error } = await admin.rpc("auth_user_ids", { _emails: emails });
+  if (error) throw error;
+  return new Map(((data ?? []) as { email: string; user_id: string }[]).map((r) => [r.email.toLowerCase(), r.user_id]));
+}
+
+/** The account for an email, by its sign-in email, or null. */
 async function findUser(email: string): Promise<string | null> {
-  const { data: found } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
-  return found ? found.id : null;
+  return (await usersByEmail([email])).get(email.toLowerCase()) ?? null;
 }
 
 /** Finds the account for an email, or creates one. Accounts exist only by invitation. */
@@ -333,15 +343,17 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       if (isSharedMailbox(email) && body.confirm_shared !== true) throw new Refused(SHARED_MAILBOX_WARNING, 409);
       const s = await startupOf(startup);
       // Check the cap before creating an account; the database checks it again when adding.
-      const { data: members, error: membersError } = await admin.from("startup_members").select("user_id, profiles(email)").eq("startup_id", startup);
+      const { data: members, error: membersError } = await admin.from("startup_members").select("user_id").eq("startup_id", startup);
       if (membersError) throw membersError;
-      // deno-lint-ignore no-explicit-any
-      if ((members ?? []).some((m: any) => m.profiles?.email === email)) throw new Refused("This person is already a founder of this startup.");
+      // Already a founder: matched by the account of that sign-in email, not by a profile email.
+      const existing = await findUser(email);
+      if (existing && (members ?? []).some((m) => m.user_id === existing)) throw new Refused("This person is already a founder of this startup.");
       const full = founderLimitError((members ?? []).length);
       if (full) throw new Refused(full);
-      const user = await ensureUser(email, text("full_name"));
-      // With the caller's own sign-in: the database checks their rights again and audits them as the actor.
-      const { error } = await caller.rpc("add_cofounder", { _startup: startup, _user: user });
+      const user = existing ?? (await createUser(email, text("full_name")));
+      // Only this function may call add_cofounder (service role). The database checks the caller's
+      // rights again, by their id, and records them as the actor.
+      const { error } = await admin.rpc("add_cofounder", { _startup: startup, _user: user, _actor: callerId });
       if (error) {
         if (error.code === "23514") throw new Refused(FOUNDER_LIMIT_MESSAGE);
         if (error.code === "42501") throw new Refused("You cannot add founders to this startup.", 403);
@@ -437,13 +449,10 @@ async function handle(body: Record<string, unknown>, caller: SupabaseClient, cal
       const { data: after } = ids.length
         ? await admin.from("email_outbox").select("to_email, status, detail").in("id", ids)
         : { data: [] };
-      const claimedEmails = (claimed ?? []).map((r) => r.to_email);
-      const { data: people } = claimedEmails.length
-        ? await admin.from("profiles").select("id, email").in("email", claimedEmails)
-        : { data: [] };
-      const idOf = new Map((people ?? []).map((x) => [x.email as string, x.id as string]));
+      // The accounts by their sign-in email, never by profiles.email.
+      const idOf = await usersByEmail((claimed ?? []).map((r) => r.to_email));
       for (const r of claimed ?? []) {
-        const user = idOf.get(r.to_email);
+        const user = idOf.get(String(r.to_email).toLowerCase());
         if (user) await recordInvites("founder", r.tenant_id, [{ user, status: statusOf(after ?? [], r.to_email) }]);
       }
       const { count } = await heldFor();

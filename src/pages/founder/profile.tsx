@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { type Enrollment } from "@/founder/api";
+import { safeHref } from "@/lib/safe-href";
 import {
   addCofounder,
   checkCofounder,
@@ -64,7 +65,9 @@ function NextStepCard({ enrollment }: { enrollment: Enrollment | null }) {
   );
 }
 
-function Details({ startup, programName }: { startup: FounderStartup; programName: string | null }) {
+/** The startup's details. The website is a link only when it is an http(s) address. */
+export function Details({ startup, programName }: { startup: FounderStartup; programName: string | null }) {
+  const website = safeHref(startup.website);
   const rows: [string, string | null][] = [
     ["Startup", startup.name],
     ["Sector", startup.sector],
@@ -79,8 +82,8 @@ function Details({ startup, programName }: { startup: FounderStartup; programNam
           <div key={label}>
             <dt className="eyebrow">{label}</dt>
             <dd className="mt-1 text-[14.5px]">
-              {label === "Website" && value && startup.website ? (
-                <a href={startup.website} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+              {label === "Website" && value && website ? (
+                <a href={website} target="_blank" rel="noreferrer" className="underline underline-offset-2">
                   {value}
                 </a>
               ) : (

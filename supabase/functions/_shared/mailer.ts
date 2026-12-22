@@ -36,6 +36,12 @@ export interface Mail {
    */
   headers?: MailHeaders;
   /**
+   * The links the template itself put in the text, the only ones made clickable in the HTML part.
+   * Anything else that looks like a link (a name, an organisation, a note someone typed) stays
+   * plain text. Left out: no links at all.
+   */
+  links?: readonly string[];
+  /**
    * A stable id for this one message, built from the outbox row or the lead id. Sent to Resend as
    * the Idempotency-Key header, so a retry of the same message is never delivered twice.
    */
@@ -96,12 +102,15 @@ const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 /**
- * The HTML part, made from the plain text: escaped, paragraphs on blank lines, line breaks kept,
- * and https links made clickable. The text part stays the source of truth.
+ * The HTML part, made from the plain text: escaped, paragraphs on blank lines, line breaks kept.
+ * Only the links in `links` (the ones the template added, http or https) are made clickable, and
+ * only where the whole link appears as one word. Any other text that looks like a link, such as a
+ * name or an organisation a visitor typed, stays plain text. The text part stays the source of truth.
  */
-export function textToHtml(text: string): string {
+export function textToHtml(text: string, links: readonly string[] = []): string {
+  const allowed = new Set(links.filter((l) => /^https?:\/\/[^\s<>"]+$/i.test(l)).map(escapeHtml));
   const link = (escaped: string) =>
-    escaped.replace(/https?:\/\/[^\s<>"]+?(?=[.,;:!?)]*(\s|$))/g, (url) => `<a href="${url}">${url}</a>`);
+    escaped.replace(/https?:\/\/[^\s<>"]+?(?=[.,;:!?)]*(\s|$))/g, (url) => (allowed.has(url) ? `<a href="${url}">${url}</a>` : url));
   const paragraphs = text
     .replace(/\r\n/g, "\n")
     .split(/\n{2,}/)
@@ -224,7 +233,7 @@ async function sendResend(
         to: [mail.to],
         reply_to: mail.replyTo ?? RESEND_REPLY_TO,
         subject: mail.subject,
-        html: textToHtml(mail.text),
+        html: textToHtml(mail.text, mail.links),
         text: mail.text,
         ...(withHeaders ? { headers: withHeaders } : {}),
       }),

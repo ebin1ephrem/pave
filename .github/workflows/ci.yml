@@ -1,5 +1,8 @@
 name: ci
 on: [pull_request, push]
+# The checks only read the code: the job token gets no write access.
+permissions:
+  contents: read
 jobs:
   checks:
     # Node 24 is the main version; Node 22 is what Hostinger builds with, so a Node 22 failure

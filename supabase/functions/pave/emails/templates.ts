@@ -13,7 +13,12 @@ export type TemplateName =
 export interface Rendered {
   subject: string;
   text: string;
+  /** The links this template put in the text: the only ones made clickable in the HTML part. */
+  links: string[];
 }
+
+/** What one template returns: its text and the links it added itself. */
+type Made = { subject: string; text: string; links: (string | null | undefined)[] };
 
 type Payload = Record<string, string | null | undefined>;
 
@@ -67,14 +72,17 @@ const greeting = (p: Payload) => greetingLine(p.name);
  * The sign-in page's address, built from the site address like the other links (" at <site>/sign-in"),
  * or nothing when the site address is missing, so the page is then named in plain text.
  */
-const signInAt = (site: string | null | undefined) => (site?.trim() ? ` at ${site.trim()}/sign-in` : "");
+const signInAt = (site: string | null | undefined) => (site?.trim() ? ` at ${signInUrl(site)}` : "");
+const signInUrl = (site: string | null | undefined) => (site?.trim() ? `${site.trim()}/sign-in` : null);
+/** The founder's assessment page, the link most templates end with. */
+const assessmentUrl = (p: Payload) => `${p.site}/founder/assessment`;
 
 /** Where to get a new link once the invitation link has expired. */
 const expiredLinkLine = (site: string | null | undefined) =>
   `The sign-in link works for 1 hour. If it has expired, open the PAVE sign-in page${signInAt(site)}, ` +
   `enter this email address and press Send sign-in link.`;
 
-const TEMPLATES: Record<TemplateName, (p: Payload) => Rendered> = {
+const TEMPLATES: Record<TemplateName, (p: Payload) => Made> = {
   invitation: (p) => ({
     subject: `You have been invited to PAVE${p.context ? `: ${p.context}` : ""}`,
     text:
@@ -84,6 +92,7 @@ const TEMPLATES: Record<TemplateName, (p: Payload) => Rendered> = {
       `Open this link to sign in:\n${p.link}\n\n` +
       `After that, sign in any time on the PAVE sign-in page${signInAt(p.site)} with this email address.\n\n` +
       expiredLinkLine(p.site),
+    links: [p.link, signInUrl(p.site)],
   }),
   checkpoint_opened: (p) => ({
     subject: `${cp(p)} is open for ${p.startup}`,
@@ -92,7 +101,8 @@ const TEMPLATES: Record<TemplateName, (p: Payload) => Rendered> = {
       `The ${cp(p)} assessment for ${p.startup} in ${p.program} is now open.${due(p)}\n\n` +
       `It has six steps and saves as you go, so you can fill it in over several sittings. ` +
       `Have your evidence ready: an answer with proof attached counts for more.\n\n` +
-      `Start here: ${p.site}/founder/assessment`,
+      `Start here: ${assessmentUrl(p)}`,
+    links: [assessmentUrl(p)],
   }),
   // `kind` is set by queue_due_reminders: due_in_7, due_in_3 or overdue. Without it (rows queued
   // before 20261220120000) the 3-day wording is used, as before.
@@ -104,7 +114,8 @@ const TEMPLATES: Record<TemplateName, (p: Payload) => Rendered> = {
           greeting(p) +
           `The ${cp(p)} assessment for ${p.startup} in ${p.program} was due on ${dueOn(p)} and has not been submitted yet.\n\n` +
           `It is still open, and your answers so far are saved. If you need more time, let your program manager know.\n\n` +
-          `Continue here: ${p.site}/founder/assessment`,
+          `Continue here: ${assessmentUrl(p)}`,
+        links: [assessmentUrl(p)],
       };
     }
     if (p.kind === "due_in_7") {
@@ -114,7 +125,8 @@ const TEMPLATES: Record<TemplateName, (p: Payload) => Rendered> = {
           greeting(p) +
           `The ${cp(p)} assessment for ${p.startup} in ${p.program} is due on ${dueOn(p)}.\n\n` +
           `It saves as you go, so you can finish it over a few sittings.\n\n` +
-          `Continue here: ${p.site}/founder/assessment`,
+          `Continue here: ${assessmentUrl(p)}`,
+        links: [assessmentUrl(p)],
       };
     }
     return {
@@ -122,7 +134,8 @@ const TEMPLATES: Record<TemplateName, (p: Payload) => Rendered> = {
       text:
         greeting(p) +
         `The ${cp(p)} assessment for ${p.startup} in ${p.program} has not been submitted yet.${due(p)}\n\n` +
-        `Continue here: ${p.site}/founder/assessment`,
+        `Continue here: ${assessmentUrl(p)}`,
+      links: [assessmentUrl(p)],
     };
   },
   evidence_requested: (p) => ({
@@ -132,7 +145,8 @@ const TEMPLATES: Record<TemplateName, (p: Payload) => Rendered> = {
       `Your program manager has asked for evidence for ${p.startup}` +
       `${p.dimension ? ` under ${p.dimension}` : ""}.\n\n` +
       `${p.note ? `Their note: ${p.note}\n\n` : ""}` +
-      `Add it here: ${p.site}/founder/assessment`,
+      `Add it here: ${assessmentUrl(p)}`,
+    links: [assessmentUrl(p)],
   }),
   checkpoint_reopened: (p) => ({
     subject: `${cp(p)} for ${p.startup} has been reopened`,
@@ -140,7 +154,8 @@ const TEMPLATES: Record<TemplateName, (p: Payload) => Rendered> = {
       greeting(p) +
       `Your program manager has reopened the ${cp(p)} assessment for ${p.startup}, so you can change your answers ` +
       `and evidence.${p.note ? `\n\nTheir note: ${p.note}` : ""}\n\n` +
-      `Submit it again when you are done: ${p.site}/founder/assessment`,
+      `Submit it again when you are done: ${assessmentUrl(p)}`,
+    links: [assessmentUrl(p)],
   }),
 };
 
@@ -161,8 +176,11 @@ export function render(template: string, payload: Payload, emailFrom: string | n
   const make = TEMPLATES[template as TemplateName];
   if (!make) return null;
   const mail = make(payload);
+  const stop = stopLine(template, payload);
   return {
     subject: mail.subject,
-    text: `${mail.text}\n\nQuestions? Write to ${contactAddress(emailFrom)}.${stopLine(template, payload)}${footer}`,
+    text: `${mail.text}\n\nQuestions? Write to ${contactAddress(emailFrom)}.${stop}${footer}`,
+    // Only the links the template added; the stop link only when its line is there.
+    links: [...mail.links, stop ? payload.unsubscribe?.trim() : null].filter((l): l is string => !!l?.trim()),
   };
 }

@@ -483,6 +483,19 @@ describe("emails", () => {
     expect(visitorConfirmation({ ...row, full_name: null })?.text.startsWith("Hello,\n\n")).toBe(true);
     expect(visitorConfirmation({ ...row, full_name: "person@example.org" })?.text.startsWith("Hello,\n\n")).toBe(true);
   });
+  it("never turns a URL a visitor typed as their name or organisation into a link", async () => {
+    const { textToHtml } = await import("../_shared/mailer");
+    const evil = { ...row, full_name: "https://evil.example/login now", organisation: "https://evil.example/org" };
+    const confirmation = visitorConfirmation(evil)!;
+    expect(confirmation.text.startsWith("Hello https://evil.example/login,")).toBe(true);
+    // Lead emails add no links of their own, so the HTML part has none.
+    expect("links" in confirmation).toBe(false);
+    expect(textToHtml(confirmation.text, undefined)).not.toContain("<a ");
+    const staff = staffNotification(evil);
+    expect("links" in staff).toBe(false);
+    expect(textToHtml(staff.text, undefined)).not.toContain("<a ");
+    expect(readFileSync(join(__dirname, "index.ts"), "utf8")).not.toMatch(/links:/);
+  });
   it("confirms demo and sample requests only", () => {
     expect(visitorConfirmation(row)?.subject).toBe("We have your PAVE demo request");
     expect(visitorConfirmation({ ...row, kind: "sample" })?.subject).toBe("We have your PAVE sample request");
