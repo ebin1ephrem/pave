@@ -71,8 +71,8 @@ export function EmailSettings({ initial, preview = false, initialLoadError = nul
           onClick={() => void onToggle()}
           className="-my-1.5 -mr-1.5 grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-full"
         >
-          <span aria-hidden="true" className={cn("inline-flex h-6 w-10 items-center rounded-full border p-0.5", on ? "justify-end border-ink bg-ink" : "justify-start border-line-strong bg-subtle")}>
-            <span className={cn("block size-[18px] rounded-full bg-canvas", !on && "border border-line-strong")} />
+          <span aria-hidden="true" className={cn("inline-flex h-6 w-10 items-center rounded-full border p-0.5", on ? "justify-end border-ink bg-ink" : "justify-start border-control bg-subtle")}>
+            <span className={cn("block size-[18px] rounded-full bg-canvas", !on && "border border-control")} />
           </span>
           <span className="sr-only">{on ? "On" : "Off"}</span>
         </button>

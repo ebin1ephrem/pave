@@ -28,6 +28,7 @@ export function CookieNotice() {
   const [state, dispatch] = useReducer(noticeReducer, null, () => initialNotice(readConsent(browserStorage())));
   const settingsButton = useRef<HTMLButtonElement>(null);
   const panelHeading = useRef<HTMLHeadingElement>(null);
+  const region = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const previousView = useRef(state.view);
   const ids = useId();
@@ -49,6 +50,23 @@ export function CookieNotice() {
     else root.dataset.cookieNotice = "open";
     return () => {
       delete root.dataset.cookieNotice;
+    };
+  }, [state.view]);
+
+  // The space the notice takes at the bottom of the viewport, so focused items scroll clear of it (index.css).
+  useEffect(() => {
+    const el = region.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--cookie-notice-space", `${Math.max(0, window.innerHeight - el.getBoundingClientRect().top)}px`);
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      root.style.removeProperty("--cookie-notice-space");
     };
   }, [state.view]);
 
@@ -74,6 +92,7 @@ export function CookieNotice() {
 
   return (
     <div
+      ref={region}
       role="region"
       aria-label="Cookie notice"
       className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-[560px] rounded-[12px] border border-line bg-canvas p-4 shadow-[var(--shadow-lifted)] sm:inset-x-6 sm:bottom-6"
@@ -232,14 +251,14 @@ function Purpose({
           aria-hidden="true"
           className={cn(
             "inline-flex h-6 w-10 items-center rounded-full border p-0.5",
-            checked ? "border-ink bg-ink" : "border-line-strong bg-subtle",
+            checked ? "border-ink bg-ink" : "border-control bg-subtle",
             locked && "opacity-60",
           )}
         >
           <span
             className={cn(
               "block size-[18px] rounded-full bg-canvas shadow-sm transition-transform duration-[180ms] ease-[var(--ease-out-soft)]",
-              checked ? "translate-x-4" : "translate-x-0 border border-line-strong",
+              checked ? "translate-x-4" : "translate-x-0 border border-control",
             )}
           />
         </span>

@@ -258,9 +258,9 @@ export function ChoiceSwitch({
         >
           <span
             aria-hidden="true"
-            className={cn("inline-flex h-6 w-10 items-center rounded-full border p-0.5", on ? "justify-end border-ink bg-ink" : "justify-start border-line-strong bg-subtle")}
+            className={cn("inline-flex h-6 w-10 items-center rounded-full border p-0.5", on ? "justify-end border-ink bg-ink" : "justify-start border-control bg-subtle")}
           >
-            <span className={cn("block size-[18px] rounded-full bg-canvas", !on && "border border-line-strong")} />
+            <span className={cn("block size-[18px] rounded-full bg-canvas", !on && "border border-control")} />
           </span>
           <span className="sr-only">{on ? "On" : "Off"}</span>
         </button>
