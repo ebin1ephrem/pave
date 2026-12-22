@@ -157,7 +157,8 @@ const OWNED = "data-seo";
 
 /**
  * Writes the title, the given tags and structured data into <head>, and removes any tag an earlier
- * page set that this page does not (so a noindex never lingers on the next page).
+ * page set that this page does not (so a noindex never lingers on the next page). A null title is
+ * left alone: only for a wrapper whose page sets its own title (src/lib/page-title.ts).
  */
 export function applyHead(doc: Document, title: string | null, tags: HeadTag[], jsonLd: object | null) {
   if (title !== null) doc.title = title;

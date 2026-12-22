@@ -12,7 +12,7 @@ const PREVIEW_ROLES: Role[] = ["founder", "manager", "customer_admin", "merstra_
 
 export default function SignIn() {
   const { loading, user, signInWithEmail, previewAs } = useSession();
-  useNoIndex();
+  useNoIndex("Sign in");
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);

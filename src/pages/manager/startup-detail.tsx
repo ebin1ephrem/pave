@@ -20,6 +20,7 @@ import { Hint, Label, Select, Textarea } from "@/components/ui/input";
 import { CHECKPOINT_ORDER, checkpointLabel, enabledCheckpoints, evidenceHref, type CheckpointType, type EvidenceRow } from "@/founder/api";
 import { useCheckpoints } from "@/lib/checkpoints";
 import { useLoad } from "@/lib/use-load";
+import { useModal } from "@/lib/modal";
 import { cn } from "@/lib/utils";
 import { averageStage, bottleneckOf, latestSubmitted, type DimensionResult, type Gap } from "@/manager/compute";
 import { listComments, loadPlans, type Comment, type Plan } from "@/manager/collab";
@@ -82,6 +83,7 @@ export default function StartupDetail() {
       <PageHeader
         eyebrow={startup ? `${startup.programName}${startup.sector ? ` · ${startup.sector}` : ""}` : undefined}
         title={startup?.name ?? "Startup"}
+        pageTitle="Startup"
         description={result?.dims ? "Each dimension shows the system score, its rationale and evidence, and any manager override." : undefined}
         actions={
           startup && type ? (
@@ -540,17 +542,16 @@ function Preview({
 }) {
   const [href, setHref] = useState<string | null | undefined>(undefined);
   const close = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  // Focus kept inside, page behind inert and not scrolling, Escape closes, focus back to the opener.
+  useModal(dialog, onClose, close);
   useEffect(() => {
     let cancelled = false;
     evidenceHref(item).then((h) => !cancelled && setHref(h)).catch(() => !cancelled && setHref(null));
-    close.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
     return () => {
       cancelled = true;
-      window.removeEventListener("keydown", onKey);
     };
-  }, [item.id, onClose]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const name = (item.file_name ?? item.url ?? "").toLowerCase();
   const isImage = item.kind === "file" && /\.(png|jpe?g|webp|gif)$/.test(name);
@@ -558,7 +559,7 @@ function Preview({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-ink/40" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-labelledby="preview-title" className="flex h-full w-full max-w-[720px] flex-col bg-canvas shadow-[var(--shadow-lifted)]" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="preview-title" className="flex h-full w-full max-w-[720px] flex-col bg-canvas shadow-[var(--shadow-lifted)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3 border-b border-line p-5">
           <div className="min-w-0">
             <p className="eyebrow">{EVIDENCE_LABEL.get(item.evidence_type) ?? item.evidence_type}</p>

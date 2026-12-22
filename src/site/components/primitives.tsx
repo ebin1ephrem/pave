@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { pageTitle } from "@/lib/page-title";
 import { cn } from "@/lib/utils";
 import { applyHead, faqLd, headTags, noindexTags, organizationLd, pageMeta, type PublicPath } from "@/site/seo";
 
@@ -15,9 +16,13 @@ export function usePageMeta(path: PublicPath, { noindex = false }: { noindex?: b
   }, [path, noindex]);
 }
 
-/** Keeps a page out of search results: sign-in, not found and every signed-in page. */
-export function useNoIndex() {
-  useEffect(() => applyHead(document, null, noindexTags(), null), []);
+/**
+ * Keeps a page out of search results (sign-in, not found and every signed-in page) and sets its
+ * title to "<title> | PAVE", so it never keeps the previous page's. `null` only for the signed-in
+ * route guard, whose page inside sets its own title through PageHeader.
+ */
+export function useNoIndex(title: string | null) {
+  useEffect(() => applyHead(document, title === null ? null : pageTitle(title), noindexTags(), null), [title]);
 }
 
 /**

@@ -2,6 +2,7 @@ import { Menu, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ROLE_HOME, ROLE_LABEL, useSession } from "@/auth/session";
+import { usePageTitle } from "@/lib/page-title";
 import { cn } from "@/lib/utils";
 import { Brand } from "./brand";
 import { NAV } from "./nav";
@@ -125,14 +126,18 @@ export function AppShell({ children }: { children: ReactNode }) {
 export function PageHeader({
   eyebrow,
   title,
+  pageTitle,
   description,
   actions,
 }: {
   eyebrow?: string;
   title: string;
+  /** The browser tab title, when the heading holds a startup's or a person's name. Defaults to title. */
+  pageTitle?: string;
   description?: string;
   actions?: ReactNode;
 }) {
+  usePageTitle(pageTitle ?? title);
   return (
     <div className="border-b border-line bg-canvas">
       <div className="flex flex-wrap items-start justify-between gap-4 px-5 py-6 lg:px-9 lg:py-8">

@@ -111,10 +111,10 @@ describe("canonical, sharing tags and robots", () => {
 
   it("keeps sign-in, not found and every signed-in page out of search", () => {
     expect(noindexTags()).toEqual([{ el: "meta", key: "robots", attrs: { name: "robots", content: "noindex, nofollow" } }]);
-    expect(readFileSync("src/pages/sign-in.tsx", "utf8")).toContain("useNoIndex();");
-    expect(readFileSync("src/pages/not-found.tsx", "utf8")).toContain("useNoIndex();");
-    // Every signed-in route sits behind RequireRole.
-    expect(readFileSync("src/pages/guard.tsx", "utf8")).toContain("useNoIndex();");
+    expect(readFileSync("src/pages/sign-in.tsx", "utf8")).toContain('useNoIndex("Sign in");');
+    expect(readFileSync("src/pages/not-found.tsx", "utf8")).toContain('useNoIndex("Page not found");');
+    // Every signed-in route sits behind RequireRole; its pages set their own titles (PageHeader).
+    expect(readFileSync("src/pages/guard.tsx", "utf8")).toContain("useNoIndex(null);");
     const app = readFileSync("src/App.tsx", "utf8");
     for (const area of ["/founder", "/manager", "/customer", "/admin", "/account/privacy"]) {
       const at = app.indexOf(`path="${area}`);

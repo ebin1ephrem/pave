@@ -310,6 +310,7 @@ export default function FounderProfile() {
       <PageHeader
         eyebrow={programName ?? undefined}
         title={startup?.name ?? "Your startup"}
+        pageTitle="Your startup"
         description="Your startup's details, its founders and where you are in the program."
         actions={
           step.kind === "go" ? (

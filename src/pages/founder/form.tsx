@@ -12,6 +12,7 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, Label, Select, Textarea } from "@/components/ui/input";
+import { SubmitConfirm } from "@/founder/submit-confirm";
 import { createAutosave, makeResponseSaver, prepareSubmit, shouldWarnOnLeave, statusText, submitBlockReason } from "@/founder/autosave";
 import { formAccess } from "@/founder/form-access";
 import { computeProgress, isAnswered } from "@/founder/progress";
@@ -71,6 +72,15 @@ export default function FounderForm({
   useEffect(() => reloadComments(), [reloadComments]);
   /** Evidence slots with an upload running or a link typed but not added yet. */
   const evidenceActive = useRef(new Set<string>());
+  // "Not yet" (or Escape) on the submit confirmation puts focus back on Submit.
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const focusSubmit = useRef(false);
+  useEffect(() => {
+    if (!confirming && focusSubmit.current) {
+      focusSubmit.current = false;
+      submitButton.current?.focus();
+    }
+  }, [confirming]);
 
   const checkpoint: Checkpoint | undefined = enrollment?.checkpoints.find((c) => c.type === checkpointType);
   const priorCheckpoint = useMemo(() => {
@@ -434,13 +444,15 @@ export default function FounderForm({
           ) : locked ? (
             <Button asChild><Link to={home}>{adminView ? "Back to startup" : asManager ? "Back to startups" : submitted ? "View your profile" : "Back to overview"}</Link></Button>
           ) : confirming ? (
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="text-[13px] text-muted">Submit and lock?</span>
-              <Button variant="ghost" onClick={() => setConfirming(false)}>Not yet</Button>
-              <Button variant="accent" onClick={() => void onSubmit()}>Yes, submit</Button>
-            </span>
+            <SubmitConfirm
+              onCancel={() => {
+                focusSubmit.current = true;
+                setConfirming(false);
+              }}
+              onConfirm={() => void onSubmit()}
+            />
           ) : (
-            <Button variant="accent" disabled={nothingAnswered} aria-describedby={nothingAnswered || blockReason ? "submit-reasons" : undefined} onClick={() => setConfirming(true)}>
+            <Button ref={submitButton} variant="accent" disabled={nothingAnswered} aria-describedby={nothingAnswered || blockReason ? "submit-reasons" : undefined} onClick={() => setConfirming(true)}>
               Submit {cpLabel(checkpointType)}
             </Button>
           )}

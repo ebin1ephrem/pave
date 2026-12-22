@@ -73,7 +73,7 @@ export function AdminAccessGate({
 
   return (
     <AppShell>
-      <PageHeader eyebrow="Merstra admin" title={startup ? `Open ${startup.name}` : "Open a startup"} />
+      <PageHeader eyebrow="Merstra admin" title={startup ? `Open ${startup.name}` : "Open a startup"} pageTitle="Open a startup" />
       <PageBody>
         {state === "loading" ? (
           <p className="text-[14px] text-muted" aria-busy="true">Loading…</p>

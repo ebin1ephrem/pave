@@ -6,6 +6,7 @@ import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
 import { LegalPending } from "@/components/patterns/legal-pending";
 import { CONSENT } from "@/content/consent";
+import { usePageTitle } from "@/lib/page-title";
 
 /** Shown to a founder before anything else, until they have answered every part it asks. */
 export default function Consent() {
@@ -13,6 +14,7 @@ export default function Consent() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  usePageTitle(CONSENT.title);
 
   const onAccept = async (choices: { research: boolean; marketing: boolean }) => {
     setBusy(true);
