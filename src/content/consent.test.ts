@@ -8,14 +8,14 @@ import { CONSENT, LEGAL_TEXT_PENDING, MARKETING_VERSION, NOTICE_VERSION, RESEARC
  * is updated in the same change.
  */
 const RECORDED = {
-  notice: { version: "2026-12", fingerprint: "57c7a2c8b4e7b8c2" },
+  notice: { version: "2026-12-age18", fingerprint: "364f8a027124a131" },
   research: { version: "2026-11", fingerprint: "93af926564090baf" },
   marketing: { version: "2026-12", fingerprint: "f0899cd735f0dbf6" },
 };
 
 const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 const texts = {
-  notice: { title: CONSENT.title, intro: CONSENT.intro, sections: CONSENT.sections, essential: CONSENT.purposes.essential },
+  notice: { title: CONSENT.title, intro: CONSENT.intro, sections: CONSENT.sections, essential: CONSENT.purposes.essential, age: CONSENT.ageConfirmation },
   research: CONSENT.purposes.research,
   marketing: CONSENT.purposes.marketing,
 };
@@ -32,6 +32,13 @@ describe("consent text and versions", () => {
   it("keeps the research text of 2026-11, so the backfilled research answers still count", () => {
     expect(RESEARCH_VERSION).toBe("2026-11");
     expect(CONSENT.purposes.research.label).toBe("Allow anonymised research use");
+  });
+
+  it("asks for the age confirmation in the notice, recorded through the notice version", () => {
+    expect(CONSENT.ageConfirmation).toBe("I confirm that I am 18 years or older.");
+    expect(NOTICE_VERSION).toBe("2026-12-age18");
+    // record_consent accepts a version of 1 to 40 characters.
+    expect(NOTICE_VERSION.length).toBeLessThanOrEqual(40);
   });
 
   it("does not ask about analytics, which the product does not use", () => {

@@ -35,9 +35,18 @@ export default function Consent() {
 }
 
 /**
+ * Whether the continue button (CONSENT.accept) can be pressed: never while saving, and, when the notice is
+ * being asked, only once the age confirmation is ticked.
+ */
+export function canContinue(needs: ConsentNeeds, ageConfirmed: boolean, busy: boolean): boolean {
+  return !busy && (!needs.notice || ageConfirmed);
+}
+
+/**
  * The screen itself. The notice (essential use) is always shown and has no checkbox: continuing
- * is how it is accepted. Research and marketing are separate, unticked choices, shown only when
- * they still need an answer; declining either keeps full access. Analytics is never shown while
+ * is how it is accepted. When the notice is asked, the age confirmation is a required checkbox:
+ * accepting the notice records it, through the notice version (src/content/consent.ts). Research
+ * and marketing are separate, unticked choices, shown only when they still need an answer; declining either keeps full access. Analytics is never shown while
  * the product does not use it (CONSENT.purposes.analytics.shown).
  */
 export function ConsentView({
@@ -55,6 +64,7 @@ export function ConsentView({
 }) {
   const [research, setResearch] = useState(false);
   const [marketing, setMarketing] = useState(false);
+  const [adult, setAdult] = useState(false);
   const { essential } = CONSENT.purposes;
   const optional = needs.research || needs.marketing;
 
@@ -80,6 +90,22 @@ export function ConsentView({
               </h2>
               <p className="mt-1 text-[13px] leading-relaxed text-muted">{essential.body}</p>
             </section>
+            {needs.notice ? (
+              <label htmlFor="consent-age" className="mt-4 flex cursor-pointer items-start gap-3 rounded-[8px] border border-line p-4">
+                <input
+                  id="consent-age"
+                  type="checkbox"
+                  required
+                  aria-required="true"
+                  className="mt-[3px] size-4 shrink-0 accent-[#151515]"
+                  checked={adult}
+                  onChange={(e) => setAdult(e.target.checked)}
+                />
+                <span className="min-w-0 text-[14.5px] font-medium">
+                  {CONSENT.ageConfirmation} <span className="font-normal text-muted">· Required</span>
+                </span>
+              </label>
+            ) : null}
             {optional ? (
               <fieldset className="mt-6 grid gap-3">
                 <legend className="eyebrow mb-3">{CONSENT.optionalHeading}</legend>
@@ -99,7 +125,7 @@ export function ConsentView({
             <button type="button" className="cursor-pointer text-[13px] text-muted underline-offset-2 hover:text-ink hover:underline" onClick={onSignOut}>
               {CONSENT.decline}
             </button>
-            <Button onClick={() => onAccept({ research, marketing })} disabled={busy}>
+            <Button onClick={() => onAccept({ research, marketing })} disabled={!canContinue(needs, adult, busy)}>
               {busy ? "Saving…" : CONSENT.accept}
             </Button>
           </div>

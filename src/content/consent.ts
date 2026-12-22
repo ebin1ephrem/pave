@@ -6,8 +6,11 @@
  * shows it plainly, like the site's other [CONFIRM] items).
  *
  * VERSIONS: each part has its own version, stored with the person's answer.
- * - Change the notice (title, intro, sections, essential): bump NOTICE_VERSION. Everyone sees the
- *   notice again; their research and marketing choices are kept.
+ * - Change the notice (title, intro, sections, essential, age confirmation): bump NOTICE_VERSION.
+ *   Everyone sees the notice again; their research and marketing choices are kept.
+ * - AGE: the notice can only be accepted with the age box ticked, so a stored notice version of
+ *   "2026-12-age18" or later also records that the person confirmed they are 18 or older. Keep the
+ *   age line in every later notice version.
  * - Change the research text: bump RESEARCH_VERSION. Only that choice is asked again, unticked.
  * - Change the marketing text: bump MARKETING_VERSION, likewise.
  * src/content/consent.test.ts fails when a text changes without its version: update the
@@ -17,8 +20,12 @@
 /** True until the lawyer's final wording is in. Drives the development-only "pending" outline. */
 export const LEGAL_TEXT_PENDING = true;
 
-/** Version of the data notice: title, intro, sections and the essential purpose. */
-export const NOTICE_VERSION = "2026-12";
+/**
+ * Version of the data notice: title, intro, sections, the essential purpose and the age
+ * confirmation. "-age18" marks the first version accepted together with the age confirmation;
+ * everyone who accepted "2026-12" sees the notice once more and confirms their age.
+ */
+export const NOTICE_VERSION = "2026-12-age18";
 /** Version of the research choice. Unchanged text since 2026-11, so earlier answers still count. */
 export const RESEARCH_VERSION = "2026-11";
 /** Version of the marketing choice. */
@@ -49,6 +56,9 @@ export const CONSENT = {
       body: "Until you or your program ask for it to be deleted. You can ask your program manager for a copy of everything held about your startup, or for it to be deleted.",
     },
   ],
+  /** Required with the notice: the continue button stays disabled until it is ticked. */
+  // [LEGAL] Lawyer to approve.
+  ageConfirmation: "I confirm that I am 18 years or older.",
   purposes: {
     /** Required: no checkbox. Continuing records that the notice was shown. */
     essential: {

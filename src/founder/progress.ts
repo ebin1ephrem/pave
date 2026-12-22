@@ -1,6 +1,7 @@
 // Progress through the assessment form: how many questions are answered and how many answers still
 // need proof, per dimension and overall, and which questions are unanswered. Pure, so it can be tested.
-// "Answered" means an option is chosen, as before.
+// "Answered" means an option is chosen, or (at Midline and Endline) the earlier answer is marked
+// "Lost" and the loss is explained. Counting only: scoring is unchanged (src/scoring/engine.ts).
 
 import { DIMENSIONS } from "../../framework/schema";
 import type { CarryStatus } from "@/scoring/engine";
@@ -10,7 +11,7 @@ type Bank = typeof QUESTIONS.questions;
 
 export interface ProgressInput {
   /** This checkpoint's answers, by question id. */
-  responses: Record<string, { option_id: string | null; carry_status?: CarryStatus | null } | undefined>;
+  responses: Record<string, AnswerLike | undefined>;
   /** Evidence attached at this checkpoint. */
   evidence: readonly { question_id: string | null }[];
   /** Evidence from the previous submitted checkpoint, or null when there is none. It still counts
@@ -47,7 +48,19 @@ export interface Progress {
   unanswered: UnansweredQuestion[];
 }
 
-export const isAnswered = (r: { option_id: string | null } | undefined) => !!r?.option_id;
+/** The parts of a response that decide whether it counts as answered. */
+export interface AnswerLike {
+  option_id: string | null;
+  carry_status?: CarryStatus | null;
+  narrative?: string | null;
+}
+
+/**
+ * Whether a question counts as answered in the progress count: an option is chosen, or the earlier
+ * answer is marked "Lost" with the explanation written. "Lost" with no explanation is not answered.
+ */
+export const isAnswered = (r: AnswerLike | undefined) =>
+  !!r?.option_id || (r?.carry_status === "lost" && !!r.narrative?.trim());
 
 export function computeProgress(
   input: ProgressInput,

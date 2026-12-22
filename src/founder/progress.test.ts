@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DIMENSIONS } from "../../framework/schema";
 import { QUESTIONS } from "@/scoring/framework";
-import { computeProgress, type ProgressInput } from "./progress";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { scoreCheckpoint, type Submission } from "@/scoring/engine";
+import { VPAF } from "@/scoring/framework";
+import { computeProgress, isAnswered, type ProgressInput } from "./progress";
 
 const bank = QUESTIONS.questions;
 const empty: ProgressInput = { responses: {}, evidence: [], previousEvidence: null };
@@ -20,7 +24,7 @@ describe("computeProgress", () => {
     expect(p.dimensions.map((d) => d.step)).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
-  it("answered means an option is chosen: a note alone or a carry choice alone does not count", () => {
+  it("answered means an option is chosen, or Lost with its explanation: a note alone or a carry choice alone does not count", () => {
     const p = computeProgress({
       ...empty,
       responses: {
@@ -67,5 +71,58 @@ describe("computeProgress", () => {
     ]);
     expect(computeProgress(empty).unanswered).toHaveLength(50);
     expect(computeProgress(empty).unanswered[0]).toMatchObject({ dimension: "CUS", number: 1 });
+  });
+});
+
+describe("Lost answers in the progress count", () => {
+  // Marking an earlier answer "Lost" clears the option (form.tsx); the explanation is the narrative.
+  const lost = (narrative: string | null) => ({ option_id: null, carry_status: "lost" as const, narrative });
+
+  it("counts Lost with its explanation written as answered", () => {
+    expect(isAnswered(lost("The pilot customer cancelled in October."))).toBe(true);
+    const p = computeProgress({ ...empty, responses: { [cus1!.id]: lost("The pilot customer cancelled in October.") } });
+    expect(p.answered).toBe(1);
+    expect(p.dimensions[0]).toMatchObject({ answered: 1, total: 10, needProof: 0 });
+    expect(p.unanswered.map((u) => u.id)).not.toContain(cus1!.id);
+  });
+
+  it("still counts Lost without an explanation, or with only spaces, as unanswered", () => {
+    for (const r of [lost(null), lost(""), lost("   \n ")]) {
+      expect(isAnswered(r)).toBe(false);
+      const p = computeProgress({ ...empty, responses: { [cus1!.id]: r } });
+      expect(p.answered).toBe(0);
+      expect(p.unanswered[0]).toMatchObject({ id: cus1!.id, dimension: "CUS", number: 1 });
+    }
+  });
+
+  it("does not count Still true or Changed with a note but no option", () => {
+    expect(isAnswered({ option_id: null, carry_status: "still_true", narrative: "Same as before." })).toBe(false);
+    expect(isAnswered({ option_id: null, carry_status: "changed", narrative: "Different now." })).toBe(false);
+  });
+});
+
+describe("scoring is unchanged by the Lost counting rule", () => {
+  it("the scoring engine does not use the progress count", () => {
+    const engine = readFileSync(join(__dirname, "..", "scoring", "engine.ts"), "utf8");
+    expect(engine).not.toMatch(/founder\/progress|isAnswered|computeProgress/);
+  });
+
+  it("scores a Midline with Lost answers, explained and not, exactly as before: the loss alone does not lower the stage", () => {
+    const prd = bank.find((q) => q.id === "prd.what_exists")!;
+    const submission = (narrative: string | null): Submission => ({
+      answers: [{ questionId: prd.id, optionId: null, carry: "lost", narrative }],
+      evidence: [],
+      anchors: { PRD: { stage: 3, evidence: [{ id: "a1", dimension: "PRD", evidenceType: "demo_media", review: "accepted", questionId: prd.id, carried: true }] } },
+    });
+    const explained = scoreCheckpoint(VPAF, QUESTIONS, submission("The prototype was destroyed in a flood."));
+    const unexplained = scoreCheckpoint(VPAF, QUESTIONS, submission(null));
+    const stages = (s: typeof explained) => s.map((d) => [d.dimension, d.stage]);
+    // Before this change: the earlier stage holds, the lost proof is dropped, nothing else moves.
+    expect(stages(explained)).toEqual(stages(unexplained));
+    const prdScore = explained.find((d) => d.dimension === "PRD")!;
+    expect(prdScore.stage).toBe(3);
+    expect(prdScore.evidenceUsed).toHaveLength(0);
+    // Counting it as answered gives the engine nothing new: the full results are identical.
+    expect(JSON.stringify(explained.filter((d) => d.dimension !== "PRD"))).toBe(JSON.stringify(unexplained.filter((d) => d.dimension !== "PRD")));
   });
 });
