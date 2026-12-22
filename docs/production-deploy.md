@@ -69,6 +69,24 @@ Then set up sign-in emails through Resend, by hand in the dashboard (Authenticat
 
 Save, then send yourself a test sign-in link from the site. It must arrive from `hello@getpave.si` with no List-Unsubscribe header (in Gmail: Show original).
 
+### 2.1 Production email
+
+Do these in one sitting, in this order:
+1. In Resend, create a separate API key named `pave-production`. Do not reuse the staging key.
+2. Paste it straight into the Supabase production secret `RESEND_API_KEY` (Edge Functions → Secrets). Never paste it into chat, a file or this document.
+3. Set the production secret `EMAIL_FROM` to `PAVE <hello@getpave.si>`.
+4. Set Auth custom SMTP (Authentication → Emails → SMTP Settings) as in the table above:
+   - host `smtp.resend.com`;
+   - port `465`;
+   - username `resend`;
+   - password: the `pave-production` key;
+   - sender email `hello@getpave.si`;
+   - sender name `PAVE`.
+5. Under Authentication → Emails → Templates → Magic Link:
+   - set the subject to "Your PAVE sign-in link";
+   - paste the PAVE Magic Link template body. It is not kept in this repository; use the approved version.
+6. Send one test sign-in to the test inbox. It arrives from `hello@getpave.si` with the subject "Your PAVE sign-in link", and the link signs in once.
+
 **Emergency fallback to Brevo:** set `EMAIL_PROVIDER` to `brevo` (with `BREVO_API_KEY` set) and service emails go through Brevo again, with no code change. Sign-in emails follow the SMTP setting above, not this switch. Set `EMAIL_PROVIDER` back to unset once Resend works again.
 
 **Rollback:** setting a secret changes nothing until a function reads it. To undo, restore the earlier value from the password manager. Do not rotate `UNSUBSCRIBE_SECRET` after reminder emails have gone out. To undo the SMTP step, turn custom SMTP off again; sign-in emails then come from Supabase's built-in sender, which is rate-limited and not meant for production.
@@ -99,6 +117,8 @@ For each file below, in this order:
 4. Optional: record it with the repository timestamp (`supabase migration repair --status applied <timestamp> --linked`), so the history matches git from here on.
 
 ### 3.3 Files, in order
+
+Production migrations are applied one by one, by the rule in 3.2, never with `supabase db push`.
 
 In the checks, `fn('x')` stands for:
 
@@ -136,6 +156,8 @@ select count(*) > 0 from pg_proc where pronamespace = 'public'::regnamespace and
 | 26 | `20261220180000_consent_purposes.sql` | Separate essential, research and marketing consent with a history. **Extra check first (below).** | `select to_regclass('public.consent_events') is not null and fn('my_consent') and fn('record_consent');` |
 | 27 | `20261221130000_privacy_requests.sql` | Privacy requests as a new kind of lead (`request_type`, `handled_at`). **Extra check first (below).** | `select count(*) = 2 from information_schema.columns where table_schema = 'public' and table_name = 'leads' and column_name in ('request_type', 'handled_at');` |
 | 28 | `20261221150000_my_data_export.sql` | "Download my data" on `/account/privacy`: one function, `my_data_export()`, that returns only the caller's own data. Additive; no table or policy changes. | `select fn('my_data_export') and has_function_privilege('authenticated', 'public.my_data_export()', 'execute') and not has_function_privilege('anon', 'public.my_data_export()', 'execute');` |
+| 29 | `20261221160000_leads_phone.sql` | Optional phone or WhatsApp number on demo and contact enquiries: one nullable column, at most 30 characters. Additive. Apply before deploying the new `lead` function, which writes it. | `select count(*) = 1 from information_schema.columns where table_schema = 'public' and table_name = 'leads' and column_name = 'phone';` |
+| 30 | `20261222120000_security_fixes.sql` | Security fixes from the 22 December 2026 review (B1, S8, S9, S10): the profile email can no longer be changed by its owner, accounts are found by their sign-in email, `add_cofounder` is server-only, plan actions touch only their own evidence, and website and proof links must be http or https. **Apply only as part of 3.5 (security fixes rollout).** | `select fn('auth_user_ids') and fn('sync_profile_email') and not has_column_privilege('authenticated', 'public.profiles', 'email', 'UPDATE') and to_regprocedure('public.add_cofounder(uuid,uuid,uuid)') is not null and to_regprocedure('public.add_cofounder(uuid,uuid)') is null;` |
 
 ### 3.4 Extra checks before three migrations
 
@@ -154,6 +176,16 @@ select count(*) > 0 from pg_proc where pronamespace = 'public'::regnamespace and
 3. **Before #27 (privacy requests):** apply it **before** deploying the new `lead` function. The new function writes `request_type` on every lead, so without this column every public form fails.
    - Check first that the kind check has its default name: `select conname from pg_constraint where conrelid = 'public.leads'::regclass and contype = 'c';` must list `leads_kind_check`.
    - If the name differs, stop: the migration would fail on purpose.
+
+### 3.5 Security fixes rollout (#30)
+
+When you reach #30, do these steps in order, with no other change in between:
+1. Apply migration #30 on production, by the rule in 3.2.
+2. Deploy `pave` and `lead` together with it, straight after, both with `--no-verify-jwt` (the commands in section 4). The old `pave` function breaks adding a co-founder and the account lookups against the new database.
+3. Run `supabase/tests/rls.sql` on production in the SQL editor, as one batch. It rolls back everything it creates. Expect every row to show `true`. If any row is `false`, stop and keep the output.
+4. In Supabase Auth settings (Authentication → Sign In / Providers), turn off "Allow new users to sign up" on production. Then test:
+   1. Invite a new test address and confirm its first sign-in works.
+   2. Request a sign-in link for an address that was never invited and confirm it is refused.
 
 **Rollback:** there are no down migrations.
 - A migration that failed in one transaction left nothing behind: fix it and re-run.
@@ -179,6 +211,8 @@ Both carry the new email wording from the shared email formatting:
 
 Migration #28 is needed by the site's "Download my data" button (step 5), not by the functions. Apply it before the Hostinger deploy.
 
+Once migration #30 is applied, deploy both functions straight after it (3.5).
+
 What they carry:
 - **pave:**
   - invitations: customer admin, manager, founder, co-founder;
@@ -202,19 +236,20 @@ Check: in the dashboard, both functions show the new deploy time. A `GET` to `/f
 
 ## 5. Hostinger
 
-1. Set the build environment variables (names only):
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_PUBLISHABLE_KEY`
+1. **Hostinger build variables:** set these as Hostinger environment variables **before the first build** (names only):
+   - `VITE_SUPABASE_URL`: the production project URL
+   - `VITE_SUPABASE_PUBLISHABLE_KEY`: the production publishable key
    - `VITE_TURNSTILE_SITE_KEY` (the production widget's site key)
    - `VITE_FUNCTION_REGION` (optional: the production database region)
 
-   They are fixed into the build. A change needs a new build.
+   They are fixed into the build when it runs. A build made before they are set stops with a missing-setting error, and a build made with staging values talks to staging until it is rebuilt. A change needs a new build.
 2. Merge the `launch` pull request into `main` (Merstra merges; no direct push to `main`).
 3. Wait for Hostinger's deploy from `main` to finish. Check that:
    - the site loads;
    - `/.htaccess` legacy redirects still work (open one old URL);
    - an unknown path shows the PAVE not-found page;
-   - `robots.txt` and `sitemap.xml` load.
+   - `robots.txt` and `sitemap.xml` load;
+   - in the browser's network tab (DevTools → Network, then sign in), every Supabase call goes to project `osgporxbqlmrufqyborv` and never to the staging project `fiowxejikdxvwfjgorel`. If any call goes to staging, set the variables and rebuild before going further.
 
 **Rollback:** revert the merge commit on `main` through a pull request and let Hostinger redeploy, or redeploy the `main` commit noted in step 1. Migrations stay; the old site works with them, except for founder consent after #26.
 
