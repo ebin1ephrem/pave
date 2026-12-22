@@ -139,7 +139,7 @@ select count(*) > 0 from pg_proc where pronamespace = 'public'::regnamespace and
 | 9 | `20261211120000_dispatch_secret_job.sql` | Daily reminder job (03:30 UTC) sends the dispatch secret from Vault | `select count(*) = 1 from cron.job where jobname = 'pave-reminders' and command like '%x-dispatch-secret%';` |
 | 10 | `20261211130000_rate_limits.sql` | Rate limiter for the functions (hashed keys only) | `select to_regclass('public.rate_limits') is not null and fn('rate_limit_hit');` |
 | 11 | `20261213120000_leads.sql` | Leads table for public forms, readable by Merstra admins only | `select to_regclass('public.leads') is not null;` |
-| 12 | `20261213130000_programs_admin_only.sql` | Only Merstra admins create or delete programs | `select with_check like '%is_merstra_admin%' and with_check not like '%manages%' from pg_policies where tablename = 'programs' and policyname = 'programs_insert';` |
+| 12 | `20261213130000_programs_admin_only.sql` | Only Merstra admins create or delete programs | `select count(*) = 3 from pg_policies where schemaname = 'public' and tablename = 'programs' and ((policyname = 'programs_insert' and with_check not like '%is_tenant_admin%') or (policyname = 'programs_delete' and qual not like '%is_tenant_admin%') or (policyname = 'programs_update' and qual like '%manages_program%'));` |
 | 13 | `20261213140000_programs_update_columns.sql` | Signed-in users update only allowed program columns; admin changes go through `admin_update_program` | `select fn('admin_update_program') and not has_table_privilege('authenticated', 'public.programs', 'update');` |
 | 14 | `20261214120000_startup_import.sql` | Bulk startup upload | `select fn('import_startups') and fn('program_invites');` |
 | 15 | `20261215120000_cofounders.sql` | Co-founders, at most 5 per startup | `select fn('add_cofounder') and fn('startup_founders');` |
@@ -158,6 +158,10 @@ select count(*) > 0 from pg_proc where pronamespace = 'public'::regnamespace and
 | 28 | `20261221150000_my_data_export.sql` | "Download my data" on `/account/privacy`: one function, `my_data_export()`, that returns only the caller's own data. Additive; no table or policy changes. | `select fn('my_data_export') and has_function_privilege('authenticated', 'public.my_data_export()', 'execute') and not has_function_privilege('anon', 'public.my_data_export()', 'execute');` |
 | 29 | `20261221160000_leads_phone.sql` | Optional phone or WhatsApp number on demo and contact enquiries: one nullable column, at most 30 characters. Additive. Apply before deploying the new `lead` function, which writes it. | `select count(*) = 1 from information_schema.columns where table_schema = 'public' and table_name = 'leads' and column_name = 'phone';` |
 | 30 | `20261222120000_security_fixes.sql` | Security fixes from the 22 December 2026 review (B1, S8, S9, S10): the profile email can no longer be changed by its owner, accounts are found by their sign-in email, `add_cofounder` is server-only, plan actions touch only their own evidence, and website and proof links must be http or https. **Apply only as part of 3.5 (security fixes rollout).** | `select fn('auth_user_ids') and fn('sync_profile_email') and not has_column_privilege('authenticated', 'public.profiles', 'email', 'UPDATE') and to_regprocedure('public.add_cofounder(uuid,uuid,uuid)') is not null and to_regprocedure('public.add_cofounder(uuid,uuid)') is null;` |
+
+**The RLS test is the proof, not the check queries.** After applying all migrations on production, run `supabase/tests/rls.sql` there (SQL editor, one batch; it rolls back everything it creates). The check queries above only test one detail each. On 22 December 2026 the first run on production showed that #12 had been judged present by a weak check and still had to be applied.
+
+**Known exception on production:** test 66 ("audit rows hold ids and changed column names only") stays `false`. The reason is two audit rows (ids 319 and 346) that the older trigger wrote before migration #16. They are history from the sample cohort, not a fault. Every other row must be `true`.
 
 ### 3.4 Extra checks before three migrations
 
@@ -182,7 +186,7 @@ select count(*) > 0 from pg_proc where pronamespace = 'public'::regnamespace and
 When you reach #30, do these steps in order, with no other change in between:
 1. Apply migration #30 on production, by the rule in 3.2.
 2. Deploy `pave` and `lead` together with it, straight after, both with `--no-verify-jwt` (the commands in section 4). The old `pave` function breaks adding a co-founder and the account lookups against the new database.
-3. Run `supabase/tests/rls.sql` on production in the SQL editor, as one batch. It rolls back everything it creates. Expect every row to show `true`. If any row is `false`, stop and keep the output.
+3. Run `supabase/tests/rls.sql` on production in the SQL editor, as one batch. It rolls back everything it creates. Expect every row to show `true`, except test 66 (the known exception in 3.3). If any other row is `false`, stop and keep the output.
 4. In Supabase Auth settings (Authentication → Sign In / Providers), turn off "Allow new users to sign up" on production. Then test:
    1. Invite a new test address and confirm its first sign-in works.
    2. Request a sign-in link for an address that was never invited and confirm it is refused.
