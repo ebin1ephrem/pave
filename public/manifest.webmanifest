@@ -1,0 +1,12 @@
+{
+  "name": "PAVE",
+  "short_name": "PAVE",
+  "description": "Venture progression assessment for startup programs.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#151515",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

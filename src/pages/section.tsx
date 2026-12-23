@@ -6,11 +6,16 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Brand } from "@/components/shell/brand";
 import { findNavItem } from "@/components/shell/nav";
 import { Button } from "@/components/ui/button";
+import { noAccessMessage } from "@/founder/profile";
+import { usePageTitle } from "@/lib/page-title";
+import { contactFor } from "@/site/config";
 
 /** Signed-in screen for a nav item that has no content yet: page header plus its empty state. */
 export default function SectionPage() {
   const { loading, user, signOut } = useSession();
   const { pathname } = useLocation();
+  // The loading and no-access screens have no PageHeader; the section page itself is titled by it.
+  usePageTitle(loading ? "Loading" : user && !user.role ? "No access" : null);
 
   if (loading) {
     return (
@@ -28,8 +33,8 @@ export default function SectionPage() {
           <Brand className="mb-6" />
           <EmptyState
             icon={Lock}
-            title="You do not have access yet"
-            body={`${user.email} is signed in but has not been added to a program. Ask your program manager to invite you.`}
+            title="You no longer have access to a startup"
+            body={noAccessMessage(user.email, contactFor("general"))}
             action={
               <Button size="sm" variant="secondary" onClick={() => void signOut()}>
                 Sign out

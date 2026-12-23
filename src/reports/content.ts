@@ -1,5 +1,5 @@
 import { DIMENSIONS, STAGES, type DimensionCode } from "../../framework/schema";
-import { CHECKPOINT_ORDER, checkpointLabel, type CheckpointType } from "@/founder/api";
+import { CHECKPOINT_ORDER, checkpointLabel, reportsChange, type CheckpointType } from "@/founder/api";
 import type { Plan } from "@/manager/collab";
 import { averageStage, bottleneckOf, type DimensionResult } from "@/manager/compute";
 import type { StartupResult } from "@/manager/results";
@@ -90,7 +90,8 @@ export function dimensionSection(d: DimensionResult, plan: Plan | null): Dimensi
     adjusted: !!d.override,
     rationale,
     reliedOn: [...new Set(relied)],
-    missing: d.system.evidenceMissing,
+    // Proof for the stages above, then what each unproven lower stage still needs (rule 12).
+    missing: [...d.system.evidenceMissing, ...d.system.unprovenNeeds.map((u) => `For Stage ${u.stage}: ${u.needs.join("; ")}`)],
     nextActions: nextActions(d, plan),
   };
 }
@@ -132,6 +133,8 @@ export interface CohortSummary {
   total: number;
   bands: { band: string; count: number }[];
   delta: { startup: string; changes: (number | null)[] }[];
+  /** False in an Evaluation-only program: it has no Endline, so change is never reported or mentioned. */
+  showsChange: boolean;
 }
 
 export function cohortSummary(startups: StartupResult[], type: CheckpointType, program: string, tenant: string | null): CohortSummary {
@@ -167,6 +170,7 @@ export function cohortSummary(startups: StartupResult[], type: CheckpointType, p
     total: rows.length,
     bands: ["Explore", "Validate", "Scale"].map((band) => ({ band, count: all.filter((st) => BAND.get(st) === band).length })),
     delta,
+    showsChange: reportsChange(startups[0]?.checkpointSetup),
   };
 }
 

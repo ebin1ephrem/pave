@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -31,9 +31,10 @@ export function StatusCard({
   return (
     <article
       className={cn(
-        "group relative flex min-w-0 flex-col rounded-[12px] border border-line bg-canvas p-4 sm:p-5",
+        "group relative flex min-w-0 flex-col rounded-[12px] border border-line p-4 sm:p-5",
         href && "card-interactive",
-        muted && "opacity-70",
+        // Muted (not open yet, closed): a subtle tint instead of fading, so every text keeps 4.5:1.
+        muted ? "bg-subtle" : "bg-canvas",
       )}
     >
       <div className="mb-3 flex items-start justify-between gap-3">
@@ -83,9 +84,9 @@ export function StatusCard({
       ) : null}
 
       {cta ? (
-        <span className="mt-4 inline-flex items-center gap-1 text-[13.5px] font-medium text-ink">
+        <span className="mt-4 inline-flex items-center gap-1 text-[13.5px] font-medium text-ink max-sm:min-h-11">
           {cta}
-          <ArrowUpRight
+          <ArrowRight
             className="size-3.5 transition-transform duration-[230ms] group-hover:translate-x-[5px]"
             strokeWidth={1.8}
             aria-hidden="true"

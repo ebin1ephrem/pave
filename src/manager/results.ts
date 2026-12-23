@@ -1,7 +1,7 @@
 import type { DimensionCode } from "../../framework/schema";
 import { enabledCheckpoints, type Checkpoint, type CheckpointData, type CheckpointSetup, type EvidenceRow, type ResponseRow } from "@/founder/api";
 import { supabase } from "@/lib/supabase";
-import { pave, type EmailResult } from "@/ops/api";
+import { assertWindowOpen, emailAfterSave, pave, type EmailResult } from "@/ops/api";
 import { MIN_JUSTIFICATION } from "@/scoring/engine";
 import { computeEnrollment, type EnrollmentComputation, type StoredOverride, type StoredScore } from "./compute";
 
@@ -220,24 +220,15 @@ export async function markReviewed(checkpointId: string): Promise<void> {
 
 /**
  * Emails the founders asking for evidence. A submitted checkpoint is locked, so with `reopen`
- * it is reopened first; otherwise the founder could not add anything.
+ * it is reopened first; otherwise the founder could not add anything. Reopening is refused
+ * (WindowClosed, before anything changes or is sent) while the checkpoint's window is closed.
  */
 export async function requestEvidence(input: { checkpointId: string; dimensionName: string; note: string; reopen: boolean }): Promise<EmailResult[]> {
-  if (input.reopen) {
-    const { error } = await db().rpc("reopen_checkpoint", { _checkpoint: input.checkpointId });
-    fail(error);
-  }
-  return pave("request_evidence", { checkpoint_id: input.checkpointId, dimension: input.dimensionName, note: input.note });
-}
-
-// Anonymised aggregate --------------------------------------------------------------------
-
-/** Startups with at least one founder who opted in to anonymised research use. */
-export async function researchOptIns(): Promise<{ optedIn: Set<string> }> {
-  const [members, consents] = await Promise.all([
-    fetchAll<{ startup_id: string; user_id: string }>((f, t) => db().from("startup_members").select("startup_id, user_id").order("startup_id").range(f, t)),
-    fetchAll<{ user_id: string; research_opt_in: boolean }>((f, t) => db().from("consents").select("user_id, research_opt_in").order("user_id").range(f, t)),
-  ]);
-  const yes = new Set(consents.filter((c) => c.research_opt_in).map((c) => c.user_id));
-  return { optedIn: new Set(members.filter((m) => yes.has(m.user_id)).map((m) => m.startup_id)) };
+  const body = { checkpoint_id: input.checkpointId, dimension: input.dimensionName, note: input.note };
+  if (!input.reopen) return pave("request_evidence", body);
+  await assertWindowOpen(input.checkpointId);
+  const { error } = await db().rpc("reopen_checkpoint", { _checkpoint: input.checkpointId });
+  fail(error);
+  // Reopened from here on: an email failure throws EmailsNotSent, so the screen still refreshes.
+  return emailAfterSave("Reopened", "request_evidence", body);
 }

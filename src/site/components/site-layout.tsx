@@ -5,9 +5,10 @@ import { ROLE_HOME, useSession } from "@/auth/session";
 import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { SITE } from "@/site/config";
-import { CookieNotice } from "./cookie-notice";
-import { Pending } from "./primitives";
+import { SITE, contactFor } from "@/site/config";
+import { CookieNotice, openCookieSettings } from "./cookie-notice";
+import { FooterQuestionForm } from "./footer-question";
+import { SiteAnalytics } from "./site-analytics";
 
 const NAV = [
   { to: "/product", label: "Product" },
@@ -17,7 +18,7 @@ const NAV = [
   { to: "/about", label: "About" },
 ];
 
-const FOOTER: { title: string; links: { to: string; label: string }[] }[] = [
+export const FOOTER: { title: string; links: { to: string; label: string }[] }[] = [
   {
     title: "Product",
     links: [
@@ -53,7 +54,9 @@ const FOOTER: { title: string; links: { to: string; label: string }[] }[] = [
       { to: "/demo", label: "Contact" },
       { to: "/faq", label: "FAQ" },
       { to: "/privacy", label: "Privacy" },
+      { to: "/privacy-request", label: "Privacy request" },
       { to: "/terms", label: "Terms" },
+      { to: "/accessibility", label: "Accessibility" },
       { to: "/sign-in", label: "Sign in" },
     ],
   },
@@ -107,9 +110,8 @@ function SiteHeader() {
       )}
     >
       <div className="page-shell flex h-16 items-center justify-between gap-6">
-        <Link to="/" className="inline-flex items-baseline gap-1.5" aria-label="PAVE by Merstra, home">
+        <Link to="/" className="inline-flex items-baseline gap-1.5" aria-label="PAVE, home">
           <Brand />
-          <span className="hidden text-[12px] text-muted sm:inline">by Merstra</span>
         </Link>
 
         <nav aria-label="Main" className="hidden lg:block">
@@ -182,6 +184,7 @@ function SiteHeader() {
 }
 
 function SiteFooter() {
+  const email = contactFor("general");
   return (
     <footer className="on-dark bg-ink text-on-dark">
       <div className="page-shell py-16 md:py-20">
@@ -191,8 +194,16 @@ function SiteFooter() {
               <Brand className="text-on-dark" />
             </Link>
             <p className="mt-4 max-w-[34ch] text-[14px] leading-relaxed text-on-dark-muted">
-              PAVE is the Venture Progression Assessment tool from Merstra.
+              PAVE is the Venture Progression Assessment tool.
             </p>
+            {email ? (
+              <p className="mt-3 text-[13.5px]">
+                <a href={`mailto:${email}`} className="text-on-dark-muted underline underline-offset-2 transition-colors hover:text-on-dark">
+                  {email}
+                </a>
+              </p>
+            ) : null}
+            <FooterQuestionForm />
           </div>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
             {FOOTER.map((col) => (
@@ -212,10 +223,17 @@ function SiteFooter() {
           </div>
         </div>
         <div className="mt-14 flex flex-col gap-2 border-t border-line pt-6 text-[12.5px] text-on-dark-faint sm:flex-row sm:justify-between">
-          <p>© 2026 Merstra. All rights reserved.</p>
-          <Pending note="Office addresses to show">
-            <p>{SITE.offices}</p>
-          </Pending>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>© 2026 Merstra Foundation</span>
+            <button
+              type="button"
+              onClick={openCookieSettings}
+              className="cursor-pointer text-on-dark-muted underline underline-offset-2 transition-colors hover:text-on-dark max-sm:min-h-11"
+            >
+              Cookie settings
+            </button>
+          </p>
+          {SITE.officesConfirmed ? <p>{SITE.offices}</p> : null}
         </div>
       </div>
     </footer>
@@ -269,6 +287,7 @@ export function SiteLayout() {
       </main>
       <SiteFooter />
       <CookieNotice />
+      <SiteAnalytics />
     </div>
   );
 }

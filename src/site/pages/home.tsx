@@ -2,18 +2,21 @@ import { ArrowRight, ArrowUpRight, Building2, Calculator, FileStack, GraduationC
 import { Link } from "react-router-dom";
 import { DIMENSIONS } from "../../../framework/schema";
 import { Button } from "@/components/ui/button";
-import { SITE } from "@/site/config";
-import { CHECKPOINT_RULES, DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
-import { CheckList, Eyebrow, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
+import { PROOF_ONLY_LINE, SHOW_COHORT_RESULTS, SHOW_STAGE_DETAIL, SITE } from "@/site/config";
+import {
+  COHORT_EYEBROW,
+  COHORT_LEDE_NAMED,
+  COHORT_LEDE_UNNAMED,
+  COHORT_RESULTS,
+  COHORT_SOURCE,
+  COHORT_TITLE,
+} from "@/site/cohort-results-content";
+import { DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
+import { STATS } from "@/site/stats";
+import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content";
+import { CheckList, Eyebrow, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 import { CohortGridPreview, EvidenceGapPreview, ProfilePreview } from "@/site/components/visuals";
 import { FaqList } from "./faq";
-
-const STATS = [
-  { value: "6", label: "dimensions assessed" },
-  { value: "9", label: "stages per dimension" },
-  { value: "3", label: "checkpoints: Benchmark, Midline, Endline" },
-  { value: "1", label: "report per startup: the Venture Progression Profile" },
-];
 
 const PROBLEMS = [
   { icon: ShieldOff, title: "Scores without proof.", body: "A founder says they have customers. Nobody asked to see the invoice." },
@@ -23,8 +26,8 @@ const PROBLEMS = [
 
 const DOES = [
   { title: "Founders complete a structured assessment.", body: "Six short sections. Plain-language answer choices. An evidence slot on every question." },
-  { title: "PAVE places each venture on a stage.", body: "The highest stage with proof is awarded. Weak proof scores one stage lower. Claims with no proof are not counted." },
-  { title: "Managers see the whole cohort.", body: "Stage by dimension for every startup, the evidence behind it, and a list of what is still missing." },
+  { title: "PAVE places each venture on a stage.", body: SHOW_STAGE_DETAIL ? HOME_SCORING_LINE : PROOF_ONLY_LINE },
+  { title: "Managers see the whole cohort.", body: "Stage by dimension for every startup, the proof attached, and a list of what is still missing." },
 ];
 
 const STEPS = [
@@ -36,24 +39,19 @@ const STEPS = [
 ];
 
 const AUDIENCES = [
-  { icon: Building2, title: "Incubators", body: "A baseline for every incubatee and a record of what your support changed.", anchor: "incubators" },
+  { icon: Building2, title: "Incubators", body: "A Benchmark for every incubatee and a record of what your support changed.", anchor: "incubators" },
   { icon: Rocket, title: "Accelerators", body: "Measurable movement within a fixed program window.", anchor: "accelerators" },
   { icon: GraduationCap, title: "Universities", body: "One consistent way to assess spin-outs and student ventures.", anchor: "universities" },
   { icon: Landmark, title: "Government and donor programs", body: "The same measure across many implementing partners.", anchor: "government" },
 ];
 
-const FIELD_RESULTS = [
-  { value: "2.61 → 3.39", label: "Average stage across the cohort" },
-  { value: "31 of 54", label: "Dimension scores advanced" },
-  { value: "8 of 9", label: "Startups advanced on Customer, the largest move" },
-  { value: "0", label: "Dimensions that declined for any startup" },
-];
+// The sections after the report alternate white and grey. "In practice" (grey) and the method
+// panel (white) are each optional, so the last two sections take whichever tone keeps the
+// alternation: with the method shown and "In practice" hidden they swap.
+const TAIL_SWAPPED = SHOW_STAGE_DETAIL && !SHOW_COHORT_RESULTS;
 
 export default function Home() {
-  usePageMeta(
-    "PAVE — Venture progression assessment for startup programs",
-    "PAVE shows where every startup in your program stands across six dimensions and nine stages, with the evidence behind each score and a clear view of what is missing.",
-  );
+  usePageMeta("/");
 
   return (
     <>
@@ -71,7 +69,8 @@ export default function Home() {
               </span>
             </h1>
             <p className="lede mt-6 max-w-[62ch]">
-              PAVE assesses each venture across six dimensions and nine stages, backed by evidence founders upload. Program
+              PAVE assesses each venture across six dimensions and nine stages. Early stages are answered in writing; later stages
+              need proof that founders upload. Program
               managers see what is proven, what is missing, and what changed between the start and end of the program.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
@@ -84,7 +83,6 @@ export default function Home() {
                 <Link to="/framework">Explore the framework</Link>
               </Button>
             </div>
-            <p className="mt-5 text-[13px] text-muted">Built by Merstra from assessment work with live incubation cohorts.</p>
           </div>
 
           <div className="mt-14 md:mt-20">
@@ -96,7 +94,7 @@ export default function Home() {
       {/* Stat strip */}
       <div className="border-y border-line bg-subtle">
         <div className="page-shell">
-          <dl className="grid grid-cols-2 gap-px bg-line lg:grid-cols-4">
+          <dl className="grid grid-cols-1 gap-px bg-line sm:grid-cols-3">
             {STATS.map((s) => (
               <div key={s.label} className="flex flex-col-reverse justify-end gap-2 bg-subtle px-4 py-8 lg:px-8">
                 <dt className="max-w-[24ch] text-[13.5px] leading-snug text-muted">{s.label}</dt>
@@ -240,58 +238,57 @@ export default function Home() {
         </div>
       </Section>
 
-      {/* Method */}
-      <Section>
-        <div className="on-dark relative overflow-hidden rounded-[22px] bg-ink px-6 py-14 text-on-dark md:px-14 md:py-16">
-          <div aria-hidden="true" className="dot-grid-dark absolute inset-0 opacity-40" />
-          <div className="relative">
-            <p className="text-[11px] font-semibold tracking-[0.09em] text-on-dark-faint uppercase">The method</p>
-            <h2 className="display-md mt-3 max-w-[20ch]">A founder who says less has not gone backwards.</h2>
-            <p className="mt-5 max-w-[60ch] text-[16px] leading-relaxed text-on-dark-muted">
-              Re-scoring from scratch at every review makes steady ventures look as if they regressed. PAVE avoids that with three rules.
-            </p>
-            <div className="mt-10 grid gap-3 md:grid-cols-3">
-              {CHECKPOINT_RULES.map((r) => (
-                <div key={r.name} className="rounded-[12px] border border-white/10 bg-white/[0.03] p-6">
-                  <span className="block h-[3px] w-9 rounded-full bg-accent" />
-                  <p className="mt-5 font-display text-[22px] tracking-[-0.03em]">{r.name}</p>
-                  <p className="mt-2 text-[14.5px] leading-relaxed text-on-dark-muted">{r.text}</p>
-                </div>
-              ))}
+      {/* Method: the three checkpoint rules, held back until the independent review. */}
+      {SHOW_STAGE_DETAIL ? (
+        <Section>
+          <div className="on-dark relative overflow-hidden rounded-[22px] bg-ink px-6 py-14 text-on-dark md:px-14 md:py-16">
+            <div aria-hidden="true" className="dot-grid-dark absolute inset-0 opacity-40" />
+            <div className="relative">
+              <p className="text-[11px] font-semibold tracking-[0.09em] text-on-dark-faint uppercase">The method</p>
+              <h2 className="display-md mt-3 max-w-[20ch]">A founder who says less has not gone backwards.</h2>
+              <p className="mt-5 max-w-[60ch] text-[16px] leading-relaxed text-on-dark-muted">
+                Re-scoring from scratch at every review makes steady ventures look as if they regressed. PAVE avoids that with three rules.
+              </p>
+              <div className="mt-10 grid gap-3 md:grid-cols-3">
+                {CHECKPOINT_RULES.map((r) => (
+                  <div key={r.name} className="rounded-[12px] border border-white/10 bg-white/[0.03] p-6">
+                    <span className="block h-[3px] w-9 rounded-full bg-accent" />
+                    <p className="mt-5 font-display text-[22px] tracking-[-0.03em]">{r.name}</p>
+                    <p className="mt-2 text-[14.5px] leading-relaxed text-on-dark-muted">{r.text}</p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      </Section>
+        </Section>
+      ) : null}
 
-      {/* Proof from the field */}
-      <Section tone="subtle">
-        <div className="grid gap-12 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
-          <div>
-            <SectionTitle eyebrow="In practice" title="Tested on a live cohort before it became a product." />
-            <Pending note="IPTIF's written permission to be named and to publish these figures" block>
-              <p className="lede mt-5">
-                {SITE.iptifNamed
-                  ? "In the IPTIF EIR 2026 program, nine startups were assessed at the start and at the end."
-                  : "In a technology incubation program at a national institute, nine startups were assessed at the start and at the end."}
-              </p>
-            </Pending>
+      {/* Proof from the field: shown with the program's written permission (SHOW_COHORT_RESULTS). */}
+      {SHOW_COHORT_RESULTS ? (
+        <Section tone="subtle">
+          <div className="grid gap-12 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
+            <div>
+              <SectionTitle eyebrow={COHORT_EYEBROW} title={COHORT_TITLE} />
+              <p className="lede mt-5">{SITE.iptifNamed ? COHORT_LEDE_NAMED : COHORT_LEDE_UNNAMED}</p>
+              <p className="mt-5 text-[13px] leading-relaxed text-muted">{COHORT_SOURCE}</p>
+            </div>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              {COHORT_RESULTS.map((r, i) => (
+                <div key={r.label} className="flex flex-col-reverse justify-end rounded-[12px] border border-line bg-canvas p-6">
+                  <dt className="mt-2 text-[13.5px] leading-snug text-muted">{r.label}</dt>
+                  <dd className="font-display text-[34px] leading-none font-medium tracking-[-0.035em] tabular-nums">
+                    {r.value}
+                    {i === 0 ? <span className="mt-3 block h-[3px] w-9 rounded-full bg-accent" /> : null}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
-          <dl className="grid gap-3 sm:grid-cols-2">
-            {FIELD_RESULTS.map((r, i) => (
-              <div key={r.label} className="flex flex-col-reverse justify-end rounded-[12px] border border-line bg-canvas p-6">
-                <dt className="mt-2 text-[13.5px] leading-snug text-muted">{r.label}</dt>
-                <dd className="font-display text-[34px] leading-none font-medium tracking-[-0.035em] tabular-nums">
-                  {r.value}
-                  {i === 0 ? <span className="mt-3 block h-[3px] w-9 rounded-full bg-accent" /> : null}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </Section>
+        </Section>
+      ) : null}
 
       {/* Who it's for */}
-      <Section>
+      <Section tone={TAIL_SWAPPED ? "subtle" : "default"}>
         <SectionTitle eyebrow="Built for programs" title="For the people who run and fund startup support." />
         <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {AUDIENCES.map(({ icon: Icon, title, body, anchor }) => (
@@ -314,7 +311,7 @@ export default function Home() {
       </Section>
 
       {/* FAQ teaser */}
-      <Section tone="subtle">
+      <Section tone={TAIL_SWAPPED ? "default" : "subtle"}>
         <div className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
           <div>
             <SectionTitle eyebrow="Questions" title="What programs ask first." />

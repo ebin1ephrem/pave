@@ -1,4 +1,5 @@
-import { ExternalLink, FileText, Link2, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, FileText, Link2, X } from "lucide-react";
+import { needsProof, PROOF_RULE } from "@/lib/proof-rule";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
@@ -7,6 +8,7 @@ import { PlanEditor } from "@/components/collab/plan-editor";
 import { ReviewControls } from "@/components/collab/review-controls";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterChips } from "@/components/patterns/filter-chips";
+import { CheckpointOpenHint } from "@/components/patterns/no-program";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { StageBadge } from "@/components/patterns/stage-badge";
 import { StatStrip } from "@/components/patterns/stat-tile";
@@ -19,12 +21,13 @@ import { Hint, Label, Select, Textarea } from "@/components/ui/input";
 import { CHECKPOINT_ORDER, checkpointLabel, enabledCheckpoints, evidenceHref, type CheckpointType, type EvidenceRow } from "@/founder/api";
 import { useCheckpoints } from "@/lib/checkpoints";
 import { useLoad } from "@/lib/use-load";
+import { useModal } from "@/lib/modal";
 import { cn } from "@/lib/utils";
 import { averageStage, bottleneckOf, latestSubmitted, type DimensionResult, type Gap } from "@/manager/compute";
 import { listComments, loadPlans, type Comment, type Plan } from "@/manager/collab";
 import { addOverride, loadResults, markReviewed, requestEvidence, type StartupResult } from "@/manager/results";
 import { DIMENSION_NAME, ISSUE_LABEL, useCanManage } from "@/manager/shared";
-import { describeEmails } from "@/ops/api";
+import { describeEmails, EmailsNotSent } from "@/ops/api";
 import { MIN_JUSTIFICATION } from "@/scoring/engine";
 import { VPAF } from "@/scoring/framework";
 
@@ -81,6 +84,7 @@ export default function StartupDetail() {
       <PageHeader
         eyebrow={startup ? `${startup.programName}${startup.sector ? ` · ${startup.sector}` : ""}` : undefined}
         title={startup?.name ?? "Startup"}
+        pageTitle="Startup"
         description={result?.dims ? "Each dimension shows the system score, its rationale and evidence, and any manager override." : undefined}
         actions={
           startup && type ? (
@@ -95,9 +99,12 @@ export default function StartupDetail() {
         }
       />
       <PageBody className="grid gap-6">
-        <LoadState loading={loading} error={error}>
+        <Link to="/manager" className="inline-flex w-fit items-center gap-1.5 text-[13px] text-muted underline-offset-2 hover:text-ink hover:underline">
+          <ArrowLeft className="size-3.5" aria-hidden="true" /> Back to cohort
+        </Link>
+        <LoadState loading={loading} error={error} onRetry={reload}>
           {!startup || !type ? (
-            <EmptyState title="Startup not found" body="It may have been deleted, or it is not in a program you can see." />
+            <EmptyState title="Startup not found" body="It may have been deleted, or it is not in a program you can see." action={<Button asChild size="sm" variant="secondary"><Link to="/manager">Back to cohort</Link></Button>} />
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-3">
@@ -120,7 +127,7 @@ export default function StartupDetail() {
                   <PlanEditor plan={data!.plans[result.checkpoint.id] ?? null} checkpoint={result.checkpoint} dims={result.dims} canManage={canManage} onChanged={reload} />
                 </>
               ) : (
-                <Unscored gaps={result?.gaps ?? []} status={result?.checkpoint.status ?? "not_started"} />
+                <Unscored gaps={result?.gaps ?? []} status={result?.checkpoint.status ?? "not_started"} canManage={canManage} />
               )}
             </>
           )}
@@ -141,12 +148,13 @@ export default function StartupDetail() {
   );
 }
 
-function Unscored({ gaps, status }: { gaps: Gap[]; status: string }) {
+function Unscored({ gaps, status, canManage }: { gaps: Gap[]; status: string; canManage: boolean }) {
   return (
     <div className="grid gap-4">
       <Notice tone="info">
         {status === "not_started" ? "Not started yet." : "In progress."} Scores appear once the checkpoint is submitted.
       </Notice>
+      {canManage ? <CheckpointOpenHint /> : null}
       {gaps.length ? (
         <Card className="p-5">
           <h2 className="text-[17px] font-medium tracking-[-0.02em]">Claims without proof so far</h2>
@@ -261,6 +269,7 @@ function DimensionCard({
             <p className="eyebrow">System score</p>
             <p className="mt-1.5 text-[14px]">
               <span className="font-medium">Stage {system.stage}</span> · {CONFIDENCE[system.confidence]}
+              {system.unprovenBelow.length ? <span className="text-muted"> · unbroken to Stage {system.unbrokenStage}</span> : null}
               {system.anchorStage !== null ? <span className="text-muted"> · previous checkpoint Stage {system.anchorStage}</span> : null}
             </p>
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">{system.rationale}</p>
@@ -329,12 +338,18 @@ function DimensionCard({
 
           <div>
             <p className="eyebrow">Missing evidence</p>
-            {system.evidenceMissing.length || gaps.length ? (
+            {system.evidenceMissing.length || system.unprovenNeeds.length || gaps.some((g) => g.issue !== "unproven_below") ? (
               <ul className="mt-1.5 grid gap-1.5 text-[13.5px]">
                 {system.evidenceMissing.map((m) => (
                   <li key={m} className="flex gap-2"><span className="mt-[9px] size-1 shrink-0 rounded-full bg-danger" />{m}</li>
                 ))}
-                {gaps.map((g) => (
+                {system.unprovenNeeds.map((u) => (
+                  <li key={`below-${u.stage}`} className="flex gap-2">
+                    <span className="mt-[9px] size-1 shrink-0 rounded-full bg-warn" />
+                    <span>Stage {u.stage} has no proof of its own <span className="text-muted">(needs {u.needs.join("; ")})</span></span>
+                  </li>
+                ))}
+                {gaps.filter((g) => g.issue !== "unproven_below").map((g) => (
                   <li key={g.questionId} className="flex gap-2">
                     <span className="mt-[9px] size-1 shrink-0 rounded-full bg-warn" />
                     <span>{ISSUE_LABEL[g.issue]} for “{g.answer}” <span className="text-muted">({g.questionText})</span></span>
@@ -346,12 +361,14 @@ function DimensionCard({
             )}
             {system.nextStage ? (
               <Hint className="mt-2">
-                Stage {system.nextStage.stage} needs: {system.nextStage.needs.length ? system.nextStage.needs.join("; ") : "proof already attached, an updated answer"}.
+                {needsProof(system.nextStage.stage)
+                  ? `Stage ${system.nextStage.stage} needs: ${system.nextStage.needs.length ? system.nextStage.needs.join("; ") : "proof already attached, an updated answer"}.`
+                  : `Stage ${system.nextStage.stage} needs a real written answer. ${PROOF_RULE}`}
               </Hint>
             ) : null}
           </div>
 
-          {canManage ? <RequestEvidence checkpoint={startup.checkpoints[type]!.checkpoint} dimension={code} defaultNote={[...system.evidenceMissing, ...gaps.map((g) => g.questionText)].slice(0, 3).join("; ")} /> : null}
+          {canManage ? <RequestEvidence checkpoint={startup.checkpoints[type]!.checkpoint} dimension={code} onChanged={onChanged} defaultNote={[...system.evidenceMissing, ...gaps.map((g) => g.questionText)].slice(0, 3).join("; ")} /> : null}
         </div>
       </div>
       <div className="mt-5 border-t border-line pt-4">
@@ -424,6 +441,16 @@ function OverrideForm({ result, checkpointId, onSaved }: { result: DimensionResu
   return (
     <form onSubmit={onSubmit} className="grid gap-3 rounded-[8px] border border-line p-3.5">
       <p className="text-[13px] text-muted">The system score (Stage {result.system.stage}) is kept. Your override is recorded beside it with your name and the date.</p>
+      {result.system.unprovenBelow.length ? (
+        <p className="text-[13px]">
+          To lower this to the unbroken stage, choose Stage {result.system.unbrokenStage}.{" "}
+          {stage !== String(result.system.unbrokenStage) ? (
+            <button type="button" className="underline underline-offset-2" onClick={() => setStage(String(result.system.unbrokenStage))}>
+              Use Stage {result.system.unbrokenStage}
+            </button>
+          ) : null}
+        </p>
+      ) : null}
       <div>
         <Label htmlFor={`${id}-stage`}>Stage</Label>
         <Select id={`${id}-stage`} className="field-sm w-auto" value={stage} onChange={(e) => setStage(e.target.value)}>
@@ -446,7 +473,7 @@ function OverrideForm({ result, checkpointId, onSaved }: { result: DimensionResu
   );
 }
 
-function RequestEvidence({ checkpoint, dimension, defaultNote }: { checkpoint: { id: string; status: string }; dimension: DimensionCode; defaultNote: string }) {
+function RequestEvidence({ checkpoint, dimension, defaultNote, onChanged }: { checkpoint: { id: string; status: string }; dimension: DimensionCode; defaultNote: string; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(defaultNote ? `Please attach: ${defaultNote}` : "");
   const locked = checkpoint.status === "submitted" || checkpoint.status === "reviewed";
@@ -463,8 +490,16 @@ function RequestEvidence({ checkpoint, dimension, defaultNote }: { checkpoint: {
       const emails = await requestEvidence({ checkpointId: checkpoint.id, dimensionName: DIMENSION_NAME[dimension], note, reopen: locked && reopen });
       setResult({ tone: "ok", text: `${locked && reopen ? "Reopened and requested" : "Requested"}. ${describeEmails(emails)}` });
       setOpen(false);
+      onChanged();
     } catch (err) {
-      setResult({ tone: "error", text: err instanceof Error ? err.message : "That did not work." });
+      if (err instanceof EmailsNotSent) {
+        // Reopened all the same: refresh so the checkpoint shows as open again.
+        setResult({ tone: "error", text: err.message });
+        setOpen(false);
+        onChanged();
+      } else {
+        setResult({ tone: "error", text: err instanceof Error ? err.message : "That did not work." });
+      }
     } finally {
       setBusy(false);
     }
@@ -510,17 +545,16 @@ function Preview({
 }) {
   const [href, setHref] = useState<string | null | undefined>(undefined);
   const close = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  // Focus kept inside, page behind inert and not scrolling, Escape closes, focus back to the opener.
+  useModal(dialog, onClose, close);
   useEffect(() => {
     let cancelled = false;
     evidenceHref(item).then((h) => !cancelled && setHref(h)).catch(() => !cancelled && setHref(null));
-    close.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
     return () => {
       cancelled = true;
-      window.removeEventListener("keydown", onKey);
     };
-  }, [item.id, onClose]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const name = (item.file_name ?? item.url ?? "").toLowerCase();
   const isImage = item.kind === "file" && /\.(png|jpe?g|webp|gif)$/.test(name);
@@ -528,7 +562,7 @@ function Preview({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-ink/40" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-labelledby="preview-title" className="flex h-full w-full max-w-[720px] flex-col bg-canvas shadow-[var(--shadow-lifted)]" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="preview-title" className="flex h-full w-full max-w-[720px] flex-col bg-canvas shadow-[var(--shadow-lifted)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3 border-b border-line p-5">
           <div className="min-w-0">
             <p className="eyebrow">{EVIDENCE_LABEL.get(item.evidence_type) ?? item.evidence_type}</p>

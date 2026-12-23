@@ -6,8 +6,9 @@ import {
   type CheckpointType,
   type EvidenceRow,
 } from "@/founder/api";
-import { scoreCheckpoint, type DimensionScore, type EvidenceInput, type Submission } from "@/scoring/engine";
+import { scoreCheckpoint, unprovenSentence, type DimensionScore, type EvidenceInput, type Submission } from "@/scoring/engine";
 import { FRAMEWORK_VERSION, QUESTIONS, VPAF } from "@/scoring/framework";
+import { needsProof } from "@/lib/proof-rule";
 
 /**
  * Pure computation behind every results screen: scores each submitted checkpoint of one
@@ -72,7 +73,12 @@ export interface DimensionResult {
   evidence: DimensionEvidence[];
 }
 
-export type GapIssue = "missing" | "weak" | "rejected";
+/**
+ * missing, weak, rejected: an answer above Stage 1 whose own proof is missing, only weak, or rejected.
+ * unproven_below: an awarded stage with stages below it that have no proof of their own (rule 12 in
+ * docs/scoring.md); one per dimension, on submitted checkpoints only.
+ */
+export type GapIssue = "missing" | "weak" | "rejected" | "unproven_below";
 
 export interface Gap {
   checkpointId: string;
@@ -85,6 +91,10 @@ export interface Gap {
   claimedStage: number;
   issue: GapIssue;
   evidenceTypes: string[];
+  /** unproven_below only: the stages below the awarded one with no proof of their own. */
+  unprovenStages?: number[];
+  /** unproven_below only: the highest stage with no gap below it, which a manager may lower to. */
+  unbrokenStage?: number;
 }
 
 export interface CheckpointResult {
@@ -135,7 +145,11 @@ function sameScore(stored: StoredScore, s: DimensionScore): boolean {
 const newest = <T extends { created_at?: string; computed_at?: string }>(rows: T[]) =>
   [...rows].sort((a, b) => (b.created_at ?? b.computed_at ?? "").localeCompare(a.created_at ?? a.computed_at ?? ""));
 
-/** Claims above Stage 1 whose proof is missing, only weak, or rejected. */
+/**
+ * Claims whose proof is missing, only weak, or rejected. Stages 2 and 3 are answered in writing,
+ * so there a missing or rejected proof is not a gap; proof reviewed as weak still is, because the
+ * engine scores the stage one lower for it. From Stage 4 every issue counts.
+ */
 export function findGaps(
   checkpoint: Checkpoint,
   data: CheckpointData,
@@ -156,6 +170,7 @@ export function findGaps(
     if (usable.length === 0) issue = items.length > 0 ? "rejected" : "missing";
     else if (usable.every((e) => e.review_status === "weak")) issue = "weak";
     if (!issue) continue;
+    if (issue !== "weak" && !needsProof(option.stage)) continue;
     gaps.push({
       checkpointId: checkpoint.id,
       checkpointType: checkpoint.type,
@@ -167,6 +182,42 @@ export function findGaps(
       claimedStage: option.stage,
       issue,
       evidenceTypes: q.evidence_types,
+    });
+  }
+  return gaps;
+}
+
+const STAGE_PROOF = new Map(
+  VPAF.dimensions.flatMap((d) => d.stages.map((s) => [`${d.code}:${s.stage}`, s.evidence_groups.flat()] as const)),
+);
+
+/**
+ * One unproven_below gap per dimension whose awarded system stage has unproven stages below it.
+ * The engine decides which stages those are: only when the awarded stage passed its own proof
+ * test, at the held stage when it was held, and never Stages 2 or 3 when a real written answer
+ * covers them. The proof types listed are every type the
+ * unproven stages' tests accept, from the framework.
+ */
+export function unprovenGaps(checkpoint: Checkpoint, dims: Record<DimensionCode, DimensionResult>): Gap[] {
+  const gaps: Gap[] = [];
+  for (const { code } of DIMENSIONS) {
+    const s = dims[code].system;
+    if (s.unprovenBelow.length === 0) continue;
+    const types: string[] = [];
+    for (const stage of s.unprovenBelow) for (const t of STAGE_PROOF.get(`${code}:${stage}`) ?? []) if (!types.includes(t)) types.push(t);
+    gaps.push({
+      checkpointId: checkpoint.id,
+      checkpointType: checkpoint.type,
+      checkpointStatus: checkpoint.status,
+      dimension: code,
+      questionId: `unproven_below:${code}`,
+      questionText: unprovenSentence(s.unprovenBelow),
+      answer: "Awarded",
+      claimedStage: s.stage,
+      issue: "unproven_below",
+      evidenceTypes: types,
+      unprovenStages: s.unprovenBelow,
+      unbrokenStage: s.unbrokenStage,
     });
   }
   return gaps;
@@ -244,6 +295,7 @@ export function computeEnrollment(input: EnrollmentInput): EnrollmentComputation
       };
     }
     result.dims = dims;
+    result.gaps.push(...unprovenGaps(checkpoint, dims));
     previousFinal = Object.fromEntries(DIMENSIONS.map((d) => [d.code, dims[d.code].finalStage]));
 
     const lost = new Set(data.responses.filter((r) => r.carry_status === "lost").map((r) => r.question_id));

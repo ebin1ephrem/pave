@@ -16,17 +16,18 @@ Proportion rule: about 78% white or off-white, about 18% charcoal, under 5% lime
 | `ink-2` | `#202020` | Dark surface variant |
 | `ink-3` | `#2a2a2a` | Primary button hover |
 | `body` | `#151515` | Body text |
-| `muted` | `#707070` | Secondary text, eyebrow |
-| `faint` | `#9a9a9a` | Placeholder, inactive icons, fact labels |
+| `muted` | `#5f5f5f` | Secondary text, eyebrow |
+| `faint` | `#707070` | Placeholder, inactive icons, fact labels |
 | `on-dark` | `#ffffff` | Text on ink |
 | `on-dark-muted` | `#a6a6a6` | Secondary text on ink |
-| `on-dark-faint` | `#707070` | Tertiary text on ink |
+| `on-dark-faint` | `#8a8a8a` | Tertiary text on ink |
 | `accent` | `#b9ff5a` | Accent button, active nav icon, emphasis bar, selection |
 | `accent-hover` | `#aaf04d` | Accent button hover |
 | `line` | `#e7e7e7` | Default 1px border |
 | `line-strong` | `#d8d8d8` | Hover border, dashed empty-state border |
+| `control` | `#8a8a8a` | Border of form controls and switch tracks (at least 3:1) |
 | `ok` | `#1f7a4d` | Positive status |
-| `warn` | `#b76e00` | Caution status |
+| `warn` | `#9a5c00` | Caution status |
 | `danger` | `#c0392b` | Error and destructive status |
 
 Other colour values used in source: secondary button hover border `#b9b9b9`; focus ring `rgba(185, 255, 90, 0.4)` (accent at 40%); line on dark `rgba(255, 255, 255, 0.08)`; status badge fills are the status colour at 5% with a 30% border (40% for warn).

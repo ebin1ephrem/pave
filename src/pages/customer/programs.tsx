@@ -1,16 +1,18 @@
 import { Layers } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useSession } from "@/auth/session";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadState, Notice } from "@/components/patterns/notice";
+import { WhoToContact } from "@/components/patterns/who-to-contact";
 import { LogoCard } from "@/components/reports/logo-card";
+import { ProgramDetailsEdit } from "@/components/programs/program-details-form";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Hint, Input, Label, Select } from "@/components/ui/input";
+import { Hint, Select } from "@/components/ui/input";
 import { useLoad } from "@/lib/use-load";
-import { assignManager, createProgram, listPrograms, listTenantMembers, unassignManager, type Member, type ProgramRow } from "@/ops/api";
+import { assignManager, listPrograms, listTenantMembers, unassignManager, type Member, type ProgramRow } from "@/ops/api";
 
 const date = (d: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
 
@@ -21,71 +23,15 @@ export default function CustomerPrograms() {
     const [programs, members] = await Promise.all([listPrograms(tenantId!), listTenantMembers(tenantId!)]);
     return { programs, members };
   });
-  const [form, setForm] = useState({ name: "", start_date: "", end_date: "", tags: "" });
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-
-  const onCreate = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!tenantId) return;
-    if (form.start_date && form.end_date && form.end_date < form.start_date) {
-      return setResult({ tone: "error", text: "The end date is before the start date." });
-    }
-    setBusy(true);
-    setResult(null);
-    try {
-      await createProgram(tenantId, {
-        name: form.name,
-        start_date: form.start_date,
-        end_date: form.end_date,
-        sector_tags: [...new Set(form.tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))],
-      });
-      setForm({ name: "", start_date: "", end_date: "", tags: "" });
-      setResult({ tone: "ok", text: "Program created. Assign its managers below. Reload the page to see it in the program switcher." });
-      reload();
-    } catch (err) {
-      setResult({ tone: "error", text: err instanceof Error ? err.message : "That did not work." });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <AppShell>
-      <PageHeader title="Programs" description="Create a program with its dates and sector tags, then assign the managers who will run it." />
+      <PageHeader title="Programs" description="Your programs and their managers. Merstra creates programs; you can edit their details and assign the managers who run them." />
       <PageBody className="grid gap-6">
-        <Card className="p-5">
-          <h2 className="text-[17px] font-medium tracking-[-0.02em]">New program</h2>
-          <form onSubmit={onCreate} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
-            <div className="sm:col-span-2 lg:col-span-1">
-              <Label htmlFor="p-name">Name</Label>
-              <Input id="p-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </div>
-            <div>
-              <Label htmlFor="p-start">Start date</Label>
-              <Input id="p-start" type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} />
-            </div>
-            <div>
-              <Label htmlFor="p-end">End date</Label>
-              <Input id="p-end" type="date" value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} />
-            </div>
-            <div className="sm:col-span-2">
-              <Label htmlFor="p-tags">Sector tags</Label>
-              <Input id="p-tags" placeholder="agritech, medtech" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} />
-              <Hint className="mt-1.5">Separate tags with commas.</Hint>
-            </div>
-            <div className="flex items-end">
-              <Button type="submit" disabled={busy || !form.name.trim()}>{busy ? "Creating…" : "Create program"}</Button>
-            </div>
-          </form>
-          {result ? <div className="mt-3"><Notice tone={result.tone}>{result.text}</Notice></div> : null}
-        </Card>
-
         {tenantId ? <LogoCard tenantId={tenantId} /> : null}
 
-        <LoadState loading={loading} error={error}>
+        <LoadState loading={loading} error={error} onRetry={reload}>
           {data && data.programs.length === 0 ? (
-            <EmptyState icon={Layers} title="No programs yet" body="Create your first program above." />
+            <EmptyState icon={Layers} title="No programs yet" body={<>Merstra sets up your programs. <WhoToContact ask="Contact your Merstra account team to add one" /></>} />
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               {(data?.programs ?? []).map((p) => <ProgramCard key={p.id} program={p} members={data!.members} onChanged={reload} />)}
@@ -149,6 +95,7 @@ function ProgramCard({ program, members, onChanged }: { program: ProgramRow; mem
       </div>
       <Hint className="mt-2">Someone missing? Invite them on the Managers page first.</Hint>
       {error ? <div className="mt-3"><Notice tone="error">{error}</Notice></div> : null}
+      <ProgramDetailsEdit program={program} onSaved={onChanged} />
     </Card>
   );
 }

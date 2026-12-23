@@ -1,5 +1,5 @@
 import { ArrowRight, FileSearch, Plus, Upload } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterChips } from "@/components/patterns/filter-chips";
@@ -14,20 +14,25 @@ import { Button } from "@/components/ui/button";
 import { Card, DarkPanel } from "@/components/ui/card";
 import { Hint, Input, Label, Select, Textarea } from "@/components/ui/input";
 
+// Development only: the sample profile builder. In a production build DEV is false, so the import
+// below is dropped and neither the builder nor the sample data is shipped.
+const SampleProfileDownload = import.meta.env.DEV ? lazy(() => import("./styleguide-sample")) : null;
+
 const COLOURS: { name: string; token: string; hex: string; dark?: boolean }[] = [
   { name: "Canvas", token: "canvas", hex: "#ffffff" },
   { name: "Subtle", token: "subtle", hex: "#f6f7f4" },
   { name: "Line", token: "line", hex: "#e7e7e7" },
   { name: "Line strong", token: "line-strong", hex: "#d8d8d8" },
-  { name: "Faint", token: "faint", hex: "#9a9a9a" },
-  { name: "Muted", token: "muted", hex: "#707070", dark: true },
+  { name: "Control", token: "control", hex: "#8a8a8a", dark: true },
+  { name: "Faint", token: "faint", hex: "#707070", dark: true },
+  { name: "Muted", token: "muted", hex: "#5f5f5f", dark: true },
   { name: "Ink 3", token: "ink-3", hex: "#2a2a2a", dark: true },
   { name: "Ink 2", token: "ink-2", hex: "#202020", dark: true },
   { name: "Ink", token: "ink", hex: "#151515", dark: true },
   { name: "Accent", token: "accent", hex: "#b9ff5a" },
   { name: "Accent hover", token: "accent-hover", hex: "#aaf04d" },
   { name: "OK", token: "ok", hex: "#1f7a4d", dark: true },
-  { name: "Warn", token: "warn", hex: "#b76e00", dark: true },
+  { name: "Warn", token: "warn", hex: "#9a5c00", dark: true },
   { name: "Danger", token: "danger", hex: "#c0392b", dark: true },
 ];
 
@@ -110,7 +115,7 @@ export default function Styleguide() {
             size="lg"
             eyebrow="Design system"
             title="PAVE style guide"
-            lede="Every component in each state. Tokens are taken from the FundRadar source so the two products read as one family: mostly white, some charcoal, very little lime."
+            lede="Every component in each state."
           />
         </div>
 
@@ -159,7 +164,7 @@ export default function Styleguide() {
             <div>
               <p className="eyebrow mb-2">Body · 16px / 1.55</p>
               <p className="max-w-[60ch]">
-                Each dimension is scored at the highest stage whose test is passed with proof.
+                Each dimension is scored at the highest stage whose test is met. Stages 2 and 3 are answered in writing. From Stage 4 an attached proof is required.
               </p>
             </div>
             <div>
@@ -333,7 +338,7 @@ export default function Styleguide() {
             <SectionHeader
               eyebrow="Evidence"
               title="Claims without proof"
-              lede="Every answer that points above Stage 1 needs a file or link a manager can open."
+              lede="Stages 2 and 3 are answered in writing. From Stage 4 an attached proof is required."
               actions={<Button size="sm">Request evidence</Button>}
             />
             <DarkPanel className="relative overflow-hidden px-6 py-12 lg:px-14">
@@ -503,6 +508,14 @@ export default function Styleguide() {
             />
           </div>
         </Block>
+
+        {SampleProfileDownload ? (
+          <Block id="sample-profile" title="Sample profile (development only)" note="Builds the public sample profile PDF from the fixed sample answers. Every page is marked Sample data.">
+            <Suspense fallback={null}>
+              <SampleProfileDownload />
+            </Suspense>
+          </Block>
+        ) : null}
 
         <footer className="border-t border-line pt-8 text-[12.5px] text-muted">Merstra 2026</footer>
       </main>

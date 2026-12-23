@@ -1,4 +1,5 @@
 import { Eyebrow, PageHero, Section, usePageMeta } from "@/site/components/primitives";
+import { SITE } from "@/site/config";
 
 const BELIEFS = [
   "Progress should be shown with evidence.",
@@ -7,10 +8,7 @@ const BELIEFS = [
 ];
 
 export default function About() {
-  usePageMeta(
-    "About PAVE and Merstra",
-    "PAVE is built by Merstra, a strategy and execution organisation working with startup programs in India and internationally.",
-  );
+  usePageMeta("/about");
 
   return (
     <>
@@ -21,9 +19,9 @@ export default function About() {
           <Eyebrow>Our story</Eyebrow>
           <div className="grid max-w-[64ch] gap-6 text-[17px] leading-relaxed">
             <p>
-              Merstra designs and delivers incubation, acceleration and market-access programs, based in Kochi, India, with a
-              presence in Sweden. PAVE came out of a practical problem in that work: funders asked what a program had changed,
-              and nobody could answer with evidence.
+              Merstra designs and delivers incubation, acceleration and market-access programs
+              {SITE.officesConfirmed ? ", based in Kochi, India, with a presence in Sweden" : ""}. PAVE came out of a practical
+              problem in that work: funders asked what a program had changed, and nobody could answer with evidence.
             </p>
             <p className="text-muted">
               We started assessing every startup the same way at the start, middle and end of a program. The method became the

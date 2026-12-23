@@ -12,7 +12,12 @@ const ev = (checkpoint: string, question_id: string, evidence_type: string, dime
 });
 const bench: CheckpointData = {
   responses: [{ question_id: "prd.testing_done", option_id: "measured", narrative: null, carry_status: null }],
-  evidence: [ev("cp-benchmark", "prd.testing_done", "test_report", "PRD")],
+  // Product Stage 4 on a test report, with Stages 2 and 3 proven too, so no stage below it is unproven.
+  evidence: [
+    ev("cp-benchmark", "prd.build_plan", "design_document", "PRD"),
+    ev("cp-benchmark", "prd.what_exists", "demo_media", "PRD"),
+    ev("cp-benchmark", "prd.testing_done", "test_report", "PRD"),
+  ],
 };
 const wrap = (computed: ReturnType<typeof computeEnrollment>, name = "Alpha"): StartupResult => ({
   ...computed, enrollmentId: `e-${name}`, startupId: `s-${name}`, name, sector: null, programId: "p", programName: "Cohort 1", checkpointSetup: "full",
@@ -79,6 +84,21 @@ describe("startupProfile", () => {
   });
 });
 
+describe("unproven lower stages in the profile", () => {
+  it("keeps the note in Why this stage and lists the missing lower-stage proof under Evidence missing", () => {
+    // Product Stage 4 on a test report alone: Stages 2 and 3 have no proof of their own.
+    const only4: CheckpointData = {
+      responses: [{ question_id: "prd.testing_done", option_id: "measured", narrative: null, carry_status: null }],
+      evidence: [ev("cp-benchmark", "prd.testing_done", "test_report", "PRD")],
+    };
+    const s = wrap(computeEnrollment({ checkpoints: [cp("benchmark")], data: { "cp-benchmark": only4 }, scores: [], overrides: [] }));
+    const prd = startupProfile(s, "benchmark", null).dimensions.find((d) => d.code === "PRD")!;
+    expect(prd).toMatchObject({ stage: 4, confidence: "Low" });
+    expect(prd.rationale).toContain("Stages 2 and 3 have no proof of their own.");
+    expect(prd.missing).toEqual(expect.arrayContaining(["For Stage 2: Design document / schematic", "For Stage 3: Demo, photo, video"]));
+  });
+});
+
 describe("cohortSummary", () => {
   it("lists every startup, averages only submitted ones, and counts bands", () => {
     const a = wrap(computeEnrollment({ checkpoints: [cp("benchmark")], data: { "cp-benchmark": bench }, scores: [], overrides: [] }), "Alpha");
@@ -89,6 +109,20 @@ describe("cohortSummary", () => {
     expect(c.rows[1]).toMatchObject({ startup: "Beta", average: null });
     expect(c.averages[1]).toBe(4);
     expect(c.bands).toEqual([{ band: "Explore", count: 5 }, { band: "Validate", count: 1 }, { band: "Scale", count: 0 }]);
+    expect(c.showsChange).toBe(true);
+  });
+
+  it("in an Evaluation-only program, names the checkpoint Evaluation and reports no change", () => {
+    const evaluation = { ...wrap(computeEnrollment({ checkpoints: [cp("benchmark")], data: { "cp-benchmark": bench }, scores: [], overrides: [] })), checkpointSetup: "evaluation" as const };
+    const c = cohortSummary([evaluation], "benchmark", "Cohort 1", null);
+    expect(c.checkpoint).toBe("Evaluation");
+    expect(c.showsChange).toBe(false);
+    expect(c.delta).toEqual([]);
+    const p = startupProfile(evaluation, "benchmark", null);
+    expect(p.checkpoint).toBe("Evaluation");
+    expect(p.delta).toBeNull();
+    // Nothing the PDFs print from these summaries names another checkpoint.
+    expect(JSON.stringify([c, p])).not.toMatch(/Benchmark|Midline|Endline/);
   });
 });
 

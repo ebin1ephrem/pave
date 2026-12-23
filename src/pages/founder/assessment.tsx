@@ -1,11 +1,11 @@
 import { ClipboardList } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useSession } from "@/auth/session";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { LoadState } from "@/components/patterns/notice";
 import { StatusCard } from "@/components/patterns/status-card";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import type { BadgeTone } from "@/components/ui/badge";
-import { loadEnrollment, type CheckpointStatus, type Enrollment } from "@/founder/api";
+import type { CheckpointStatus } from "@/founder/api";
+import { useEnrollment } from "@/founder/use-enrollment";
 import { useCheckpoints } from "@/lib/checkpoints";
 
 const STATUS: Record<CheckpointStatus, { label: string; tone: BadgeTone; cta: string }> = {
@@ -21,42 +21,24 @@ const ABOUT: Record<string, string> = {
   endline: "Where you stand at the end. Your reported progress is Benchmark to Endline.",
 };
 
-export function useEnrollment() {
-  const { user, programId } = useSession();
-  const [state, setState] = useState<{ status: "loading" | "ready" | "error"; enrollment: Enrollment | null }>({
-    status: "loading",
-    enrollment: null,
-  });
-  useEffect(() => {
-    if (!programId || user?.preview) return setState({ status: "ready", enrollment: null });
-    let cancelled = false;
-    setState({ status: "loading", enrollment: null });
-    loadEnrollment(programId)
-      .then((enrollment) => !cancelled && setState({ status: "ready", enrollment }))
-      .catch(() => !cancelled && setState({ status: "error", enrollment: null }));
-    return () => {
-      cancelled = true;
-    };
-  }, [programId, user?.preview]);
-  return state;
-}
-
 export default function FounderAssessment() {
   const { label: cpLabel } = useCheckpoints();
-  const { status, enrollment } = useEnrollment();
+  const { status, enrollment, reload } = useEnrollment();
 
   return (
     <AppShell>
       <PageHeader
         eyebrow={enrollment?.startupName}
         title="Assessment"
-        description="Three checkpoints across the program. Each has six steps, one per dimension, and saves as you go."
+        description="Each checkpoint has six steps, one per dimension, and saves as you go."
       />
       <PageBody>
         {status === "loading" ? (
           <p className="text-[14px] text-muted" aria-busy="true">Loading…</p>
         ) : status === "error" ? (
-          <EmptyState title="We could not load your checkpoints" body="Check your connection and reload the page." />
+          <LoadState loading={false} error="Your checkpoints could not be loaded." onRetry={reload}>
+            {null}
+          </LoadState>
         ) : !enrollment ? (
           <EmptyState
             icon={ClipboardList}

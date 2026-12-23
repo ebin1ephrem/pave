@@ -52,7 +52,8 @@ export function ProductFrame({ title, children, className }: { title: string; ch
 export function CohortGridPreview({ compact = false }: { compact?: boolean }) {
   return (
     <ProductFrame title="Cohort grid · Benchmark">
-      <div className="overflow-x-auto">
+      {/* Scrolls sideways on narrow screens, so it must be reachable by keyboard (WCAG 2.1.1). */}
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Sample cohort grid, scrolls sideways">
         <table className="w-full min-w-[620px] border-collapse text-left text-[12.5px]">
           <caption className="sr-only">Sample cohort grid showing stage by dimension for five startups</caption>
           <thead>
@@ -137,9 +138,18 @@ export function ProfileChart({
       })}
       {DIMENSIONS.map((d, i) => {
         const [x, y] = point(i, 11.6);
+        // A name of more than one word goes on two lines, so a label beside a side corner
+        // ("Business Model") stays inside the chart instead of being clipped at its edge.
+        const words = d.name.split(" ");
         return (
           <text key={d.code} x={x} y={y} textAnchor="middle" dominantBaseline="middle" fontSize="11" fill="var(--color-muted)" fontFamily="var(--font-sans)">
-            {d.name}
+            {words.length > 1
+              ? [words[0], words.slice(1).join(" ")].map((line, n) => (
+                  <tspan key={n} x={x} dy={n === 0 ? "-0.6em" : "1.2em"}>
+                    {line}
+                  </tspan>
+                ))
+              : d.name}
           </text>
         );
       })}

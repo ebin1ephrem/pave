@@ -20,4 +20,9 @@ export function defaultCheckpoint(startups: StartupResult[]): CheckpointType {
 }
 
 
-export const ISSUE_LABEL = { missing: "No evidence", weak: "Weak evidence", rejected: "Evidence rejected" } as const;
+export const ISSUE_LABEL = {
+  missing: "No evidence",
+  weak: "Weak evidence",
+  rejected: "Evidence rejected",
+  unproven_below: "Unproven lower stages",
+} as const;

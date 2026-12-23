@@ -1,6 +1,7 @@
 import type { DimensionCode } from "../../framework/schema";
 import type { CheckpointType, Enrollment, EvidenceRow, ReviewStatusValue } from "@/founder/api";
 import { checkFile } from "@/founder/api";
+import { safeHref } from "@/lib/safe-href";
 import { supabase } from "@/lib/supabase";
 import type { DraftAction } from "./plan";
 
@@ -185,7 +186,9 @@ export async function completeAction(
     return;
   }
   if ("url" in proof) {
-    fail((await db().rpc("complete_plan_action", { _action: action.id, _done: true, _url: proof.url })).error);
+    const url = safeHref(proof.url);
+    if (!url) throw new Error("The link must start with http:// or https://.");
+    fail((await db().rpc("complete_plan_action", { _action: action.id, _done: true, _url: url })).error);
     return;
   }
   const problem = checkFile(proof.file);
@@ -205,12 +208,12 @@ export async function completeAction(
   }
 }
 
-/** A short-lived link to the proof attached to a completed action. */
+/** A short-lived link to the proof attached to a completed action. Only ever an http(s) link. */
 export async function actionProofHref(action: PlanAction): Promise<string | null> {
-  if (action.proof_url) return action.proof_url;
+  if (action.proof_url) return safeHref(action.proof_url);
   if (!action.proof_storage_path) return null;
   const { data } = await db().storage.from("evidence").createSignedUrl(action.proof_storage_path, 300);
-  return data?.signedUrl ?? null;
+  return safeHref(data?.signedUrl);
 }
 
 export type { EvidenceRow };
