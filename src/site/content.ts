@@ -91,7 +91,7 @@ export const FAQ: FaqItem[] = [
   },
   {
     q: "What if a founder has no evidence?",
-    a: "The claim is not counted towards the stage, and the gap appears on the manager's list. Nothing is hidden and nobody is disqualified.",
+    a: "Early stages are answered in writing, so a written answer can still count there. Later stages need attached proof: without it the claim is not counted, and the gap appears on the manager's list. Nothing is hidden and nobody is disqualified.",
   },
   { q: "Can a manager change a score?", a: "Yes, with a written reason. The original score and the override are both kept." },
   {

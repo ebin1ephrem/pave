@@ -40,6 +40,6 @@ export function formAccess({ asManager, adminView, submitted, windowOpen }: Form
         ? "This checkpoint is not open. Your program manager opens and closes each checkpoint; you can read your answers but not change them."
         : asManager
           ? "You are filling this in on the founder's behalf. Everything you enter is marked as entered by a manager."
-          : "Pick the option that describes where you are today, and attach the proof. You can leave and come back; everything saves as you go.";
+          : "Pick the option that describes where you are today. Stages 2 and 3 are answered in writing. From Stage 4 an attached proof is required. You can leave and come back; everything saves as you go.";
   return { locked, badge, description, canComment: !adminView };
 }

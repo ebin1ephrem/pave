@@ -66,7 +66,7 @@ export const SITE = {
 
     /** What one evaluation includes. */
     included: [
-      "Benchmark measurement across the six dimensions, with the evidence behind each score",
+      "Benchmark measurement across the six dimensions, with the written answers and attached proof behind each score",
       "Endline measurement and the change from Benchmark to Endline",
       "A Venture Progression Profile report for the startup",
       "Evidence review and the program dashboard for managers",
@@ -117,7 +117,7 @@ export const SHOW_STAGE_DETAIL = false;
 export const SHOW_COHORT_RESULTS = true;
 
 /** Shown in place of held-back scoring rules. */
-export const PROOF_ONLY_LINE = "Higher stages need proof a program manager can open.";
+export const PROOF_ONLY_LINE = "Early stages are answered in writing. Later stages need attached proof that a program manager can open.";
 
 export const contactFor = (kind: "general" | "partnerships") =>
   kind === "partnerships" ? (SITE.partnershipsEmail ?? SITE.contactEmail) : SITE.contactEmail;

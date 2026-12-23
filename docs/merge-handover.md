@@ -96,4 +96,4 @@ Keep working on `launch`. When it is ready, open a pull request from `launch` in
 
 ## Still open (not part of this merge)
 
-- `docs/unbroken-stage-spec.md` is being built on `launch`. Merstra has not yet decided whether written answers count as proof for Stages 2 and 3; build the spec default (they do not) until told otherwise.
+- `docs/unbroken-stage-spec.md` is being built on `launch`. Decided by Merstra on 14 December 2026: a real written answer covers Stages 2 and 3; from Stage 4 an attached proof is required.

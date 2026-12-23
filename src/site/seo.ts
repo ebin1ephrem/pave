@@ -39,7 +39,7 @@ export function pageMeta(path: PublicPath): PageMeta {
       return {
         title: "PAVE — Venture progression assessment for startup programs",
         description:
-          "PAVE assesses each venture across six dimensions, backed by evidence founders upload.",
+          "PAVE assesses each venture across six dimensions. Later stages need attached proof that a program manager can open.",
       };
     case "/product":
       return {

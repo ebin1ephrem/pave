@@ -112,10 +112,10 @@ For the Merstra person supporting founders and program managers during a cohort.
 
 ## 10. A founder disputes a score
 
-- **Check:** on the startup's page, each stage shows its rationale and evidence.
+- **Check:** on the startup's page, each stage shows its rationale and any attached proof (Stages 2 and 3 are answered in writing; from Stage 4 an attached proof is required).
 - **How overrides work:** a manager can override a stage with a written justification of at least 50 characters. The system score is kept alongside the override, not replaced, and the change is recorded in the audit log.
 - **Fix:** the manager reviews the evidence and either overrides with a justification, or asks the founder for more evidence (reopen if needed, case 5).
-- **Tell them:** "Your program manager will review the evidence behind that stage. If it changes, the original score and the reason for the change are both kept on record."
+- **Tell them:** "Your program manager will review what supports that stage. If it changes, the original score and the reason for the change are both kept on record."
 
 ## 11. A founder says they stopped getting reminders
 

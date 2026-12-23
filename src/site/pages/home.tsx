@@ -27,7 +27,7 @@ const PROBLEMS = [
 const DOES = [
   { title: "Founders complete a structured assessment.", body: "Six short sections. Plain-language answer choices. An evidence slot on every question." },
   { title: "PAVE places each venture on a stage.", body: SHOW_STAGE_DETAIL ? HOME_SCORING_LINE : PROOF_ONLY_LINE },
-  { title: "Managers see the whole cohort.", body: "Stage by dimension for every startup, the evidence behind it, and a list of what is still missing." },
+  { title: "Managers see the whole cohort.", body: "Stage by dimension for every startup, the proof attached, and a list of what is still missing." },
 ];
 
 const STEPS = [
@@ -69,7 +69,8 @@ export default function Home() {
               </span>
             </h1>
             <p className="lede mt-6 max-w-[62ch]">
-              PAVE assesses each venture across six dimensions and nine stages, backed by evidence founders upload. Program
+              PAVE assesses each venture across six dimensions and nine stages. Early stages are answered in writing; later stages
+              need proof that founders upload. Program
               managers see what is proven, what is missing, and what changed between the start and end of the program.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">

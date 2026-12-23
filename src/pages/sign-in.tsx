@@ -125,10 +125,10 @@ export default function SignIn() {
         <div className="dot-grid-dark h-24 rounded-[12px] opacity-40" />
         <div>
           <p className="text-[26px] leading-[1.15] font-medium tracking-[-0.03em] text-on-dark">
-            Where a venture stands, and the evidence behind it.
+            Where a venture stands, and what shows it.
           </p>
           <p className="mt-4 max-w-[38ch] text-[14px] leading-relaxed text-on-dark-muted">
-            Six dimensions, nine stages, three checkpoints. Higher stages need proof a program manager can open.
+            Six dimensions, nine stages, three checkpoints. Early stages are answered in writing. Later stages need attached proof that a program manager can open.
           </p>
         </div>
         <p className="text-[12px] tracking-[0.06em] text-on-dark-faint uppercase">Venture Progression Assessment</p>

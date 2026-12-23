@@ -164,7 +164,7 @@ export default function Styleguide() {
             <div>
               <p className="eyebrow mb-2">Body · 16px / 1.55</p>
               <p className="max-w-[60ch]">
-                Each dimension is scored at the highest stage whose test is passed with proof.
+                Each dimension is scored at the highest stage whose test is met. Stages 2 and 3 are answered in writing. From Stage 4 an attached proof is required.
               </p>
             </div>
             <div>
@@ -338,7 +338,7 @@ export default function Styleguide() {
             <SectionHeader
               eyebrow="Evidence"
               title="Claims without proof"
-              lede="Every answer that points above Stage 1 needs a file or link a manager can open."
+              lede="Stages 2 and 3 are answered in writing. From Stage 4 an attached proof is required."
               actions={<Button size="sm">Request evidence</Button>}
             />
             <DarkPanel className="relative overflow-hidden px-6 py-12 lg:px-14">
