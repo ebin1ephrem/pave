@@ -232,15 +232,3 @@ export async function requestEvidence(input: { checkpointId: string; dimensionNa
   // Reopened from here on: an email failure throws EmailsNotSent, so the screen still refreshes.
   return emailAfterSave("Reopened", "request_evidence", body);
 }
-
-// Anonymised aggregate --------------------------------------------------------------------
-
-/** Startups with at least one founder who opted in to anonymised research use. */
-export async function researchOptIns(): Promise<{ optedIn: Set<string> }> {
-  const [members, consents] = await Promise.all([
-    fetchAll<{ startup_id: string; user_id: string }>((f, t) => db().from("startup_members").select("startup_id, user_id").order("startup_id").range(f, t)),
-    fetchAll<{ user_id: string; research_opt_in: boolean }>((f, t) => db().from("consents").select("user_id, research_opt_in").order("user_id").range(f, t)),
-  ]);
-  const yes = new Set(consents.filter((c) => c.research_opt_in).map((c) => c.user_id));
-  return { optedIn: new Set(members.filter((m) => yes.has(m.user_id)).map((m) => m.startup_id)) };
-}
