@@ -5,7 +5,7 @@ import { ROLE_HOME, useSession } from "@/auth/session";
 import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
 import { LegalPending } from "@/components/patterns/legal-pending";
-import { CONSENT } from "@/content/consent";
+import { CONSENT, SHOW_MARKETING_CHOICE } from "@/content/consent";
 import { usePageTitle } from "@/lib/page-title";
 
 /** Shown to a founder before anything else, until they have answered every part it asks. */
@@ -16,7 +16,7 @@ export default function Consent() {
   const [error, setError] = useState<string | null>(null);
   usePageTitle(CONSENT.title);
 
-  const onAccept = async (choices: { research: boolean; marketing: boolean }) => {
+  const onAccept = async (choices: { marketing: boolean }) => {
     setBusy(true);
     const failed = await acceptConsent(choices);
     setError(failed);
@@ -48,8 +48,10 @@ export function canContinue(needs: ConsentNeeds, ageConfirmed: boolean, busy: bo
  * The screen itself. The notice (essential use) is always shown and has no checkbox: continuing
  * is how it is accepted. When the notice is asked, the age confirmation is a required checkbox:
  * accepting the notice records it, through the notice version (src/content/consent.ts). Research
- * and marketing are separate, unticked choices, shown only when they still need an answer; declining either keeps full access. Analytics is never shown while
- * the product does not use it (CONSENT.purposes.analytics.shown).
+ * use is decided by the program, so it is a plain notice with no control. Marketing is an unticked
+ * choice, shown only while SHOW_MARKETING_CHOICE is on and it still needs an answer; declining keeps
+ * full access. Analytics is never shown while the product does not use it
+ * (CONSENT.purposes.analytics.shown).
  */
 export function ConsentView({
   needs,
@@ -57,18 +59,20 @@ export function ConsentView({
   error,
   onAccept,
   onSignOut,
+  showMarketing = SHOW_MARKETING_CHOICE,
 }: {
   needs: ConsentNeeds;
   busy: boolean;
   error: string | null;
-  onAccept: (choices: { research: boolean; marketing: boolean }) => void;
+  onAccept: (choices: { marketing: boolean }) => void;
   onSignOut: () => void;
+  /** For tests: the marketing switch-back-on path. */
+  showMarketing?: boolean;
 }) {
-  const [research, setResearch] = useState(false);
   const [marketing, setMarketing] = useState(false);
   const [adult, setAdult] = useState(false);
   const { essential } = CONSENT.purposes;
-  const optional = needs.research || needs.marketing;
+  const askMarketing = showMarketing && needs.marketing;
 
   return (
     <main className="min-h-dvh bg-subtle px-5 py-10">
@@ -92,6 +96,10 @@ export function ConsentView({
               </h2>
               <p className="mt-1 text-[13px] leading-relaxed text-muted">{essential.body}</p>
             </section>
+            <section aria-labelledby="consent-program-research" className="mt-3 rounded-[8px] bg-subtle p-4">
+              <h2 id="consent-program-research" className="text-[14.5px] font-medium">{CONSENT.programResearch.label}</h2>
+              <p className="mt-1 text-[13px] leading-relaxed text-muted">{CONSENT.programResearch.body}</p>
+            </section>
             {needs.notice ? (
               <label htmlFor="consent-age" className="mt-4 flex cursor-pointer items-start gap-3 rounded-[8px] border border-line p-4">
                 <input
@@ -108,15 +116,10 @@ export function ConsentView({
                 </span>
               </label>
             ) : null}
-            {optional ? (
+            {askMarketing ? (
               <fieldset className="mt-6 grid gap-3">
                 <legend className="eyebrow mb-3">{CONSENT.optionalHeading}</legend>
-                {needs.research ? (
-                  <Choice id="consent-research" checked={research} onChange={setResearch} label={CONSENT.purposes.research.label} body={CONSENT.purposes.research.body} />
-                ) : null}
-                {needs.marketing ? (
-                  <Choice id="consent-marketing" checked={marketing} onChange={setMarketing} label={CONSENT.purposes.marketing.label} body={CONSENT.purposes.marketing.body} />
-                ) : null}
+                <Choice id="consent-marketing" checked={marketing} onChange={setMarketing} label={CONSENT.purposes.marketing.label} body={CONSENT.purposes.marketing.body} />
                 {/* Analytics: CONSENT.purposes.analytics.shown is false. Add its choice here, with its own
                     version and column, only once the product uses analytics. */}
               </fieldset>
@@ -127,7 +130,7 @@ export function ConsentView({
             <button type="button" className="cursor-pointer text-[13px] text-muted underline-offset-2 hover:text-ink hover:underline" onClick={onSignOut}>
               {CONSENT.decline}
             </button>
-            <Button onClick={() => onAccept({ research, marketing })} disabled={!canContinue(needs, adult, busy)}>
+            <Button onClick={() => onAccept({ marketing: askMarketing && marketing })} disabled={!canContinue(needs, adult, busy)}>
               {busy ? "Saving…" : CONSENT.accept}
             </Button>
           </div>

@@ -11,8 +11,11 @@
  * - AGE: the notice can only be accepted with the age box ticked, so a stored notice version of
  *   "2026-12-age18" or later also records that the person confirmed they are 18 or older. Keep the
  *   age line in every later notice version.
- * - Change the research text: bump RESEARCH_VERSION. Only that choice is asked again, unticked.
- * - Change the marketing text: bump MARKETING_VERSION, likewise.
+ * - RESEARCH: not asked any more. Research use is decided by the program, not by each founder
+ *   (decided 22 Dec 2026); founders see CONSENT.programResearch instead. The research text and
+ *   RESEARCH_VERSION stay, so answers given earlier can still be read against their text.
+ * - MARKETING: asked only while SHOW_MARKETING_CHOICE is true. Change the marketing text: bump
+ *   MARKETING_VERSION; only that choice is asked again, unticked.
  * src/content/consent.test.ts fails when a text changes without its version: update the
  * fingerprint there in the same change.
  */
@@ -30,6 +33,12 @@ export const NOTICE_VERSION = "2026-12-age18";
 export const RESEARCH_VERSION = "2026-11";
 /** Version of the marketing choice. */
 export const MARKETING_VERSION = "2026-12";
+
+/**
+ * The marketing choice (news emails) is hidden everywhere until a newsletter exists: on the
+ * consent screen and on the Privacy page. Turn it back on here, in this one place.
+ */
+export const SHOW_MARKETING_CHOICE = false;
 
 export const CONSENT = {
   // [LEGAL]
@@ -56,6 +65,13 @@ export const CONSENT = {
       body: "Until you or your program ask for it to be deleted. You can ask your program manager for a copy of everything held about your startup, or for it to be deleted.",
     },
   ],
+  /** Research use is agreed by the program, so it is a notice, not a choice. */
+  programResearch: {
+    // [LEGAL]
+    label: "Research use",
+    // [LEGAL]
+    body: "Your program has agreed that anonymised results are used for Merstra's research.",
+  },
   /** Required with the notice: the continue button stays disabled until it is ticked. */
   // [LEGAL] Lawyer to approve.
   ageConfirmation: "I confirm that I am 18 years or older.",
@@ -67,14 +83,17 @@ export const CONSENT = {
       // [LEGAL]
       body: "PAVE needs this data to run your assessment and show it to the people above. This is required to use PAVE. If you do not want it, sign out and tell your program manager.",
     },
-    /** Optional, unticked. Declining keeps full access. */
+    /** No longer asked (the program decides). Kept with RESEARCH_VERSION for earlier answers. */
     research: {
       // [LEGAL]
       label: "Allow anonymised research use",
       // [LEGAL]
       body: "Merstra may study patterns across many ventures to improve the framework. If you agree, your scores are included with your startup's name, your name and your evidence removed. This is optional and does not affect your assessment.",
     },
-    /** Optional, unticked. Declining keeps full access. Nothing is sent yet: any future sender must check it. */
+    /**
+     * Optional, unticked; asked only while SHOW_MARKETING_CHOICE is true. Declining keeps full
+     * access. Nothing is sent yet: any future sender must check it.
+     */
     marketing: {
       // [LEGAL]
       label: "Send me news about PAVE and Merstra",

@@ -22,7 +22,7 @@ import { LoadState, Notice } from "@/components/patterns/notice";
 import { SectionHeader } from "@/components/patterns/section-header";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
-import { CONSENT } from "@/content/consent";
+import { CONSENT, SHOW_MARKETING_CHOICE } from "@/content/consent";
 import { cn } from "@/lib/utils";
 import { privacyContact } from "@/site/config";
 
@@ -47,7 +47,7 @@ export default function AccountPrivacy() {
 
   return (
     <AppShell>
-      <PageHeader title="Privacy" description="Your data notice, and the choices about your data that you can change." />
+      <PageHeader title="Privacy" description="Your data notice, how your data is used, and copies of your data." />
       <PageBody>
         <PrivacyView role={user?.role ?? null} record={record} loadError={loadError} onReload={() => setAttempt((n) => n + 1)} />
       </PageBody>
@@ -55,20 +55,26 @@ export default function AccountPrivacy() {
   );
 }
 
-/** The page body: loading, a load failure with Try again, or the notice, the two choices and "Your data". */
+/**
+ * The page body: loading, a load failure with Try again, or the notice, research use (decided by the
+ * program, so no switch), the marketing choice while SHOW_MARKETING_CHOICE is on, and "Your data".
+ */
 export function PrivacyView({
   role,
   record,
   loadError,
   onReload,
   save = saveChoice,
+  showMarketing = SHOW_MARKETING_CHOICE,
 }: {
-  /** The signed-in person's role: the switches are for founders and anyone with a record. */
+  /** The signed-in person's role: the switch is for founders and anyone with a record. */
   role: Role | null;
   record: PrivacyRecord | null;
   loadError: string | null;
   onReload: () => void;
-  save?: (purpose: Purpose, granted: boolean) => Promise<PrivacyRecord["research"]>;
+  save?: (purpose: Purpose, granted: boolean) => Promise<PrivacyRecord["marketing"]>;
+  /** For tests: the marketing switch-back-on path. */
+  showMarketing?: boolean;
 }) {
   return (
     <div className="grid max-w-[720px] gap-10">
@@ -85,22 +91,29 @@ export function PrivacyView({
                   <p className="mt-1 text-[13px] leading-relaxed text-muted">{CONSENT.purposes.essential.body}</p>
                   <p className="mt-3 text-[12.5px] text-muted">{noticeMeta(record.notice)}</p>
                 </div>
+                <div className="mt-3 rounded-[12px] border border-line p-4">
+                  <h2 id="privacy-program-research" className="text-[14.5px] font-medium">
+                    {CONSENT.programResearch.label}
+                  </h2>
+                  <p className="mt-1 text-[13px] leading-relaxed text-muted">{CONSENT.programResearch.body}</p>
+                </div>
               </LegalPending>
             </section>
 
-            <section aria-label={CONSENT.optionalHeading}>
-              <SectionHeader eyebrow={CONSENT.optionalHeading} title="Your choices" />
-              {showsChoices(role, record) ? (
-                <div className="mt-4 grid gap-3">
-                  <ChoiceSwitch purpose="research" initial={record.research} save={save} />
-                  <ChoiceSwitch purpose="marketing" initial={record.marketing} save={save} />
-                </div>
-              ) : (
-                <p className="mt-4 text-[14px] leading-relaxed">
-                  {NOT_A_FOUNDER} <ContactLine />
-                </p>
-              )}
-            </section>
+            {showMarketing ? (
+              <section aria-label={CONSENT.optionalHeading}>
+                <SectionHeader eyebrow={CONSENT.optionalHeading} title="Your choices" />
+                {showsChoices(role, record) ? (
+                  <div className="mt-4 grid gap-3">
+                    <ChoiceSwitch purpose="marketing" initial={record.marketing} save={save} />
+                  </div>
+                ) : (
+                  <p className="mt-4 text-[14px] leading-relaxed">
+                    {NOT_A_FOUNDER} <ContactLine />
+                  </p>
+                )}
+              </section>
+            ) : null}
           </>
         ) : null}
       </LoadState>

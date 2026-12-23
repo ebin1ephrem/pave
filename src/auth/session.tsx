@@ -61,7 +61,7 @@ interface SessionValue {
    * Records the notice and the optional choices the screen asked about (record_consent).
    * Resolves to an error message or null.
    */
-  acceptConsent: (choices: { research: boolean; marketing: boolean }) => Promise<string | null>;
+  acceptConsent: (choices: { marketing: boolean }) => Promise<string | null>;
   /** Records a program's new checkpoint setup in the session, after it was saved. */
   setProgramSetup: (programId: string, setup: CheckpointSetup) => void;
   signOut: () => Promise<void>;
@@ -156,7 +156,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const acceptConsent = useCallback(
-    async (choices: { research: boolean; marketing: boolean }) => {
+    async (choices: { marketing: boolean }) => {
       if (!supabase) return "PAVE is not connected to its database.";
       const { data } = await supabase.auth.getUser();
       if (!data.user) return "Sign in again.";

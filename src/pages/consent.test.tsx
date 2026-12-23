@@ -1,13 +1,19 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NOTHING_NEEDED, type ConsentNeeds } from "@/auth/consent";
-import { CONSENT } from "@/content/consent";
+import { CONSENT, SHOW_MARKETING_CHOICE } from "@/content/consent";
 import { ConsentView, canContinue } from "./consent";
 
-const ALL: ConsentNeeds = { notice: true, research: true, marketing: true, any: true };
-const render = (needs: ConsentNeeds = ALL) =>
+const NOTICE: ConsentNeeds = { notice: true, marketing: false, any: true };
+const ALL: ConsentNeeds = { notice: true, marketing: true, any: true };
+/** The screen as shipped: marketing follows SHOW_MARKETING_CHOICE (off). */
+const render = (needs: ConsentNeeds = NOTICE) =>
   renderToStaticMarkup(<ConsentView needs={needs} busy={false} error={null} onAccept={() => undefined} onSignOut={() => undefined} />);
+/** The screen with the marketing choice switched back on. */
+const renderWithMarketing = (needs: ConsentNeeds = ALL) =>
+  renderToStaticMarkup(<ConsentView needs={needs} busy={false} error={null} onAccept={() => undefined} onSignOut={() => undefined} showMarketing />);
 const checkboxes = (html: string) => html.match(/<input[^>]*type="checkbox"[^>]*>/g) ?? [];
+const RESEARCH_NOTICE = "Your program has agreed that anonymised results are used for Merstra&#x27;s research.";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -17,20 +23,42 @@ describe("the consent screen", () => {
     expect(html).toContain(CONSENT.title);
     expect(html).toContain(CONSENT.purposes.essential.label);
     expect(html).toContain("Required");
-    // The essential purpose has no checkbox: the two optional choices and the age confirmation do.
-    expect(checkboxes(html)).toHaveLength(3);
+    // Only the age confirmation has a checkbox.
+    expect(checkboxes(html)).toHaveLength(1);
     expect(html).not.toMatch(/<input[^>]*id="consent-essential"/);
   });
 
-  it("offers research and marketing as separate choices, both unticked", () => {
+  it("states that the program has agreed to research use, as a notice with no control", () => {
     const html = render();
-    const boxes = checkboxes(html);
-    expect(html).toContain('id="consent-research"');
+    expect(CONSENT.programResearch.body).toBe("Your program has agreed that anonymised results are used for Merstra's research.");
+    expect(html).toContain(RESEARCH_NOTICE);
+    expect(html).not.toContain('id="consent-research"');
+    expect(html).not.toContain(CONSENT.purposes.research.label);
+    // The notice section holds text only: no input, switch or button.
+    const section = html.slice(html.indexOf('aria-labelledby="consent-program-research"'), html.indexOf("</section>", html.indexOf('aria-labelledby="consent-program-research"')));
+    expect(section).toContain(RESEARCH_NOTICE);
+    expect(section).not.toMatch(/<input|<button|role="switch"/);
+  });
+
+  it("shows no marketing control while SHOW_MARKETING_CHOICE is off, even if marketing were needed", () => {
+    expect(SHOW_MARKETING_CHOICE).toBe(false);
+    for (const needs of [NOTICE, ALL]) {
+      const html = render(needs);
+      expect(html).not.toContain('id="consent-marketing"');
+      expect(html).not.toContain(CONSENT.purposes.marketing.label);
+      expect(html).not.toContain(CONSENT.optionalHeading);
+      expect(checkboxes(html)).toHaveLength(1);
+    }
+  });
+
+  it("offers marketing as an unticked choice once switched back on, and still no research control", () => {
+    const html = renderWithMarketing();
     expect(html).toContain('id="consent-marketing"');
-    expect(html).toContain(CONSENT.purposes.research.label);
     expect(html).toContain(CONSENT.purposes.marketing.label);
-    for (const box of boxes) expect(box).not.toMatch(/checked/);
-    expect(boxes.filter((b) => /consent-(research|marketing)/.test(b))).toHaveLength(2);
+    expect(html).not.toContain('id="consent-research"');
+    expect(html).toContain(RESEARCH_NOTICE);
+    for (const box of checkboxes(html)) expect(box).not.toMatch(/checked/);
+    expect(checkboxes(html)).toHaveLength(2);
   });
 
   it("never shows analytics", () => {
@@ -38,7 +66,7 @@ describe("the consent screen", () => {
   });
 
   it("asks only what still needs an answer", () => {
-    const onlyMarketing = render({ notice: false, research: false, marketing: true, any: true });
+    const onlyMarketing = renderWithMarketing({ notice: false, marketing: true, any: true });
     expect(onlyMarketing).toContain('id="consent-marketing"');
     expect(onlyMarketing).not.toContain('id="consent-research"');
     // An optional choice alone: the notice was accepted with the age confirmation, so no age box.
@@ -109,9 +137,9 @@ describe("the consent screen", () => {
     });
 
     it("is not asked when only an optional choice is asked: the accepted notice already recorded it", () => {
-      const onlyResearch: ConsentNeeds = { notice: false, research: true, marketing: false, any: true };
-      expect(render(onlyResearch)).not.toContain('id="consent-age"');
-      expect(canContinue(onlyResearch, false, false)).toBe(true);
+      const onlyMarketing: ConsentNeeds = { notice: false, marketing: true, any: true };
+      expect(renderWithMarketing(onlyMarketing)).not.toContain('id="consent-age"');
+      expect(canContinue(onlyMarketing, false, false)).toBe(true);
     });
   });
 });

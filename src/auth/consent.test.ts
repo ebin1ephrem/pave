@@ -1,24 +1,37 @@
 import { describe, expect, it } from "vitest";
+import { SHOW_MARKETING_CHOICE } from "@/content/consent";
 import { CURRENT_VERSIONS, fromMyConsent, needsConsent, recordConsentArgs, type StoredConsent } from "./consent";
 
 const V = { notice: "n2", research: "r1", marketing: "m1" };
 const answered: StoredConsent = { noticeVersion: "n2", research: false, researchVersion: "r1", marketing: false, marketingVersion: "m1" };
 
 describe("needsConsent", () => {
-  it("asks a new person everything", () => {
-    expect(needsConsent(null, V)).toEqual({ notice: true, research: true, marketing: true, any: true });
+  it("hides the marketing choice until a newsletter exists", () => {
+    expect(SHOW_MARKETING_CHOICE).toBe(false);
   });
-  it("asks nothing once every part was answered for the current text, even when both choices were no", () => {
-    expect(needsConsent(answered, V)).toEqual({ notice: false, research: false, marketing: false, any: false });
+  it("asks a new person the notice only: research is decided by the program, marketing is hidden", () => {
+    expect(needsConsent(null, V)).toEqual({ notice: true, marketing: false, any: true });
   });
-  it("asks only the notice again when the notice changes, keeping the choices", () => {
-    expect(needsConsent(answered, { ...V, notice: "n3" })).toEqual({ notice: true, research: false, marketing: false, any: true });
+  it("never asks about research, even when it was never answered or its text changed", () => {
+    expect(needsConsent({ ...answered, researchVersion: null }, V)).toEqual({ notice: false, marketing: false, any: false });
+    expect(needsConsent(answered, { ...V, research: "r2" })).toEqual({ notice: false, marketing: false, any: false });
   });
-  it("asks only research again when its text changes", () => {
-    expect(needsConsent({ ...answered, research: true }, { ...V, research: "r2" })).toEqual({ notice: false, research: true, marketing: false, any: true });
+  it("lets a founder who accepted the notice but never answered research or marketing straight in", () => {
+    expect(needsConsent({ ...answered, researchVersion: null, marketingVersion: null }, V).any).toBe(false);
   });
-  it("asks marketing of someone who answered before it existed (the backfilled founders)", () => {
-    expect(needsConsent({ ...answered, marketingVersion: null }, V)).toEqual({ notice: false, research: false, marketing: true, any: true });
+  it("asks only the notice again when the notice changes", () => {
+    expect(needsConsent(answered, { ...V, notice: "n3" })).toEqual({ notice: true, marketing: false, any: true });
+  });
+  describe("with the marketing choice switched back on", () => {
+    it("asks a new person the notice and marketing", () => {
+      expect(needsConsent(null, V, true)).toEqual({ notice: true, marketing: true, any: true });
+    });
+    it("asks nothing once both were answered, even when marketing was no", () => {
+      expect(needsConsent(answered, V, true)).toEqual({ notice: false, marketing: false, any: false });
+    });
+    it("asks marketing of someone who answered before it existed", () => {
+      expect(needsConsent({ ...answered, marketingVersion: null }, V, true)).toEqual({ notice: false, marketing: true, any: true });
+    });
   });
   it("uses the content module's versions by default", () => {
     expect(needsConsent({ noticeVersion: CURRENT_VERSIONS.notice, research: true, researchVersion: CURRENT_VERSIONS.research, marketing: false, marketingVersion: CURRENT_VERSIONS.marketing }).any).toBe(false);
@@ -39,16 +52,11 @@ describe("fromMyConsent", () => {
 });
 
 describe("recordConsentArgs", () => {
-  it("always records the notice, and only the choices that were asked", () => {
-    expect(recordConsentArgs({ notice: true, research: true, marketing: true, any: true }, { research: true, marketing: false }, V)).toEqual({
-      _notice_version: "n2",
-      _research: true,
-      _research_version: "r1",
-      _marketing: false,
-      _marketing_version: "m1",
-    });
-    // Research was not on the screen: it is left out, so the stored choice is kept.
-    expect(recordConsentArgs({ notice: false, research: false, marketing: true, any: true }, { research: false, marketing: true }, V)).toEqual({
+  it("records the notice and never sends research, so an earlier research answer is kept", () => {
+    expect(recordConsentArgs({ notice: true, marketing: false, any: true }, { marketing: false }, V)).toEqual({ _notice_version: "n2" });
+  });
+  it("sends marketing only when the screen asked it", () => {
+    expect(recordConsentArgs({ notice: true, marketing: true, any: true }, { marketing: true }, V)).toEqual({
       _notice_version: "n2",
       _marketing: true,
       _marketing_version: "m1",
