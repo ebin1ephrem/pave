@@ -112,19 +112,9 @@ export const PRIVACY: LegalDocument = {
     {
       heading: "6. Who we share data with",
       blocks: [
-        { type: "p", text: "We use these service providers (“processors”). They handle data only to provide their service to us." },
         {
-          type: "table",
-          caption: "Service providers",
-          head: ["Provider", "What for", "Where"],
-          rows: [
-            ["Supabase", "Database, sign-in, files and server functions", "Region West EU (Ireland)"],
-            ["Resend", "Sending invitations, reminders, sign-in links and enquiry emails", "Sending region Ireland; company in the US"],
-            ["Hostinger", "Website hosting and our mailboxes", "Data centre region of the hosting plan for getpave.si"],
-            ["Cloudflare", "Turnstile check on forms", "Global"],
-            ["Brevo", "Newsletters and the contact list for demo and sample requests", "France"],
-            ["Google (Analytics)", "Website statistics, only after you accept cookies", "United States"],
-          ],
+          type: "p",
+          text: `We use trusted service providers (“processors”) for hosting, database and sign-in, email delivery, form protection, newsletters and website statistics. They handle data only to provide their service to us. We will send you the current list of providers on request at ${EMAIL}.`,
         },
         {
           type: "p",

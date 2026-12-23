@@ -69,14 +69,12 @@ describe("the legal pages: final text", () => {
     expect(source.match(/24 December 2026/g)).toHaveLength(1);
   });
 
-  it("render the retention and processor tables as tables, with column and row headers", () => {
+  it("render the retention table as a table, with column and row headers", () => {
     const html = render("privacy");
-    expect(html.match(/<table/g)).toHaveLength(2);
-    expect(html).toMatch(/<th scope="col"[^>]*>Provider<\/th><th scope="col"[^>]*>What for<\/th><th scope="col"[^>]*>Where<\/th>/);
-    expect(html).toMatch(/<th scope="row"[^>]*>Supabase<\/th><td[^>]*>Database, sign-in, files and server functions<\/td><td[^>]*>Region West EU \(Ireland\)<\/td>/);
+    expect(html.match(/<table/g)).toHaveLength(1);
     expect(html).toMatch(/<th scope="col"[^>]*>Data<\/th><th scope="col"[^>]*>Kept<\/th>/);
     expect(html).toMatch(/<th scope="row"[^>]*>Demo, sample, footer and contact enquiries \(including the phone number if given\)<\/th><td[^>]*>12 months after the request<\/td>/);
-    expect(html.match(/<tbody>[\s\S]*?<\/tbody>/g)?.map((b) => b.match(/<tr/g)?.length)).toEqual([6, 8]);
+    expect(html.match(/<tbody>[\s\S]*?<\/tbody>/g)?.map((b) => b.match(/<tr/g)?.length)).toEqual([8]);
     expect(render("terms")).not.toContain("<table");
   });
 
