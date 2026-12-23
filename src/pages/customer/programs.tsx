@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { WhoToContact } from "@/components/patterns/who-to-contact";
 import { LogoCard } from "@/components/reports/logo-card";
+import { ProgramDetailsEdit } from "@/components/programs/program-details-form";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ export default function CustomerPrograms() {
   });
   return (
     <AppShell>
-      <PageHeader title="Programs" description="Your programs and their managers. Merstra creates programs; you assign the managers who run them." />
+      <PageHeader title="Programs" description="Your programs and their managers. Merstra creates programs; you can edit their details and assign the managers who run them." />
       <PageBody className="grid gap-6">
         {tenantId ? <LogoCard tenantId={tenantId} /> : null}
 
@@ -94,6 +95,7 @@ function ProgramCard({ program, members, onChanged }: { program: ProgramRow; mem
       </div>
       <Hint className="mt-2">Someone missing? Invite them on the Managers page first.</Hint>
       {error ? <div className="mt-3"><Notice tone="error">{error}</Notice></div> : null}
+      <ProgramDetailsEdit program={program} onSaved={onChanged} />
     </Card>
   );
 }
