@@ -557,6 +557,30 @@
   .scrollbar-hidden::-webkit-scrollbar {
     display: none;
   }
+
+  /* Footer question steps (components/footer-question.tsx) ------------------------------------
+     The new step fades in and slides 8px from the side it came from, once, in 160ms; the progress
+     bar grows in 200ms. Nothing loops. With reduced motion there is no animation at all. */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .footer-step {
+      animation: footer-step-in 160ms var(--ease-out) both;
+    }
+
+    .footer-step[data-direction="back"] {
+      --footer-step-from: -8px;
+    }
+
+    .footer-progress-fill {
+      transition: width 200ms var(--ease-out);
+    }
+  }
+}
+
+@keyframes footer-step-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--footer-step-from, 8px));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
