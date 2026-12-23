@@ -11,7 +11,7 @@ describe("the proof rule used by the screen counts", () => {
 
   it("agrees with the scoring engine: a written answer covers Stages 2 and 3, never Stage 4", () => {
     const engine = readFileSync("src/scoring/engine.ts", "utf8");
-    expect(engine).toContain("const writtenCovers = (stage: number) => stage >= 2 && stage <= 3 &&");
+    expect(engine).toContain("return stage >= 2 && stage <= 3 && claims.some((c) => c.stage >= stage && c.narrated);");
   });
 
   it("is the sentence the founder form, overview and Evidence gaps page show", () => {
