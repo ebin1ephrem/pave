@@ -2,6 +2,7 @@ import { useEffect, useId, useReducer, useRef, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
+  CONSENT_CHANGED_EVENT,
   OPEN_SETTINGS_EVENT,
   browserStorage,
   initialNotice,
@@ -21,8 +22,8 @@ export const CHOICE_BUTTON = "min-w-[96px] flex-1 max-sm:min-h-11 sm:flex-none";
 
 /**
  * Consent notice for the public site. Asks until a choice is made, and again once it is older
- * than six months (src/site/consent.ts). Nothing non-essential runs today; anything added later
- * must check analyticsAllowed() first. Not modal: the page stays usable while it is open.
+ * than six months (src/site/consent.ts). Google Analytics, the one non-essential purpose, runs only
+ * after Accept (src/site/components/site-analytics.tsx). Not modal: the page stays usable while it is open.
  */
 export function CookieNotice() {
   const [state, dispatch] = useReducer(noticeReducer, null, () => initialNotice(readConsent(browserStorage())));
@@ -87,6 +88,7 @@ export function CookieNotice() {
 
   const decide = (analytics: boolean) => {
     saveConsent(browserStorage(), analytics);
+    window.dispatchEvent(new Event(CONSENT_CHANGED_EVENT));
     dispatch({ type: "decided" });
   };
 
@@ -107,8 +109,8 @@ export function CookieNotice() {
         <>
           <Pending note="Cookie wording with legal" block>
             <p className="text-[13.5px] leading-relaxed text-ink">
-              This site uses only the storage it needs to work. We do not use analytics today. If we add them, they will run
-              only if you allow them here.
+              This site uses the storage it needs to work. If you accept, we also use Google Analytics to count visits to
+              these public pages. It sets cookies, and the data goes to Google. Nothing runs unless you accept.
             </p>
           </Pending>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -184,7 +186,7 @@ export function SettingsPanel({
           <Purpose
             id={`${ids}-analytics`}
             title="Analytics"
-            body="We do not use analytics today. If we add them, they will run only if this is on."
+            body="Google Analytics counts visits to these public pages. It sets cookies (_ga), and the data goes to Google. It runs only if this is on; turning it off stops it and removes its cookies."
             checked={draftAnalytics}
             onToggle={onToggle}
           />

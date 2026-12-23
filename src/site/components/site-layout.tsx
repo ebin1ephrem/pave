@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { SITE, contactFor } from "@/site/config";
 import { CookieNotice, openCookieSettings } from "./cookie-notice";
 import { FooterQuestionForm } from "./footer-question";
+import { SiteAnalytics } from "./site-analytics";
 
 const NAV = [
   { to: "/product", label: "Product" },
@@ -55,6 +56,7 @@ export const FOOTER: { title: string; links: { to: string; label: string }[] }[]
       { to: "/privacy", label: "Privacy" },
       { to: "/privacy-request", label: "Privacy request" },
       { to: "/terms", label: "Terms" },
+      { to: "/accessibility", label: "Accessibility" },
       { to: "/sign-in", label: "Sign in" },
     ],
   },
@@ -285,6 +287,7 @@ export function SiteLayout() {
       </main>
       <SiteFooter />
       <CookieNotice />
+      <SiteAnalytics />
     </div>
   );
 }

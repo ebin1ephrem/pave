@@ -28,6 +28,7 @@ export const PUBLIC_PATHS = [
   "/faq",
   "/privacy",
   "/terms",
+  "/accessibility",
   "/privacy-request",
   "/unsubscribe",
 ] as const;
@@ -86,6 +87,11 @@ export function pageMeta(path: PublicPath): PageMeta {
       return { title: "Privacy Policy — PAVE", description: "The Privacy Policy for PAVE, the Venture Progression Assessment tool." };
     case "/terms":
       return { title: "Terms of Service — PAVE", description: "The Terms of Service for PAVE, the Venture Progression Assessment tool." };
+    case "/accessibility":
+      return {
+        title: "Accessibility statement — PAVE",
+        description: "How accessible PAVE is: what we checked, the problems we know about, and how to report one.",
+      };
     case "/privacy-request":
       return {
         title: "Privacy request — PAVE",

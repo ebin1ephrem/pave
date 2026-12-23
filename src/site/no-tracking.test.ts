@@ -17,6 +17,8 @@ function sources(dir: string): string[] {
 const site = sources(join(ROOT, "src", "site"));
 const app = sources(join(ROOT, "src"));
 const files = [...app.map((p) => ({ path: rel(p), text: readFileSync(p, "utf8") })), { path: "index.html", text: readFileSync(join(ROOT, "index.html"), "utf8") }];
+/** Every analytics or tracking product other than the one Google Analytics loader. */
+const TRACKERS = /sendBeacon|posthog|mixpanel|hotjar|clarity\.ms|plausible|umami|segment\.(com|io)|analytics\.(track|page)\(|facebook\.net|fbq\(|connect\.facebook|linkedin\.com\/(px|insight)|_linkedin_partner|snap\.licdn|doubleclick|googleadservices|googlesyndication|adservice\.google|ttq\.|analytics\.tiktok|matomo|_paq|heap(analytics)?\.|amplitude|fullstory|mouseflow|crazyegg|yandex|metrika|newrelic|nr-data|sentry|datadog|logrocket|intercom|hs-scripts|hubspot|cdn\.segment/i;
 const hits = (re: RegExp, among = files) => among.filter((f) => re.test(f.text)).map((f) => f.path);
 
 describe("no pointer, mouse or scroll tracking", () => {
@@ -41,8 +43,28 @@ describe("no pointer, mouse or scroll tracking", () => {
     expect(layout).toContain('window.addEventListener("scroll", onScroll, { passive: true });');
   });
 
-  it("sends no beacons and loads no analytics script", () => {
-    expect(hits(/sendBeacon|gtag\(|dataLayer|googletagmanager|google-analytics|posthog|mixpanel|hotjar|clarity\.ms|plausible|umami|segment\.(com|io)|analytics\.(track|page)\(/i)).toEqual([]);
+  it("sends no beacons and loads no other analytics or tracking script", () => {
+    expect(hits(TRACKERS)).toEqual([]);
+  });
+
+  it("allows Google Analytics in one loader only: src/site/analytics.ts", () => {
+    expect(hits(/gtag|dataLayer|googletagmanager|google-analytics|analytics\.google|ga-disable/i)).toEqual(["src/site/analytics.ts"]);
+  });
+
+  it("lets that loader reach only the exact Google hosts", () => {
+    const loader = files.find((f) => f.path === "src/site/analytics.ts")!.text;
+    const hosts = [...loader.matchAll(/https?:\/\/[^\s"'`/]+/g)].map((m) => m[0]);
+    expect([...new Set(hosts)].sort()).toEqual(["https://*.analytics.google.com", "https://*.google-analytics.com", "https://www.googletagmanager.com"]);
+  });
+
+  it("only lazy-loads the loader, from the one component the public site layout renders", () => {
+    expect(hits(/from\s+["']@\/site\/analytics["']|import\(\s*["']@\/site\/analytics["']\s*\)/)).toEqual(["src/site/components/site-analytics.tsx"]);
+    expect(files.find((f) => f.path === "src/site/components/site-analytics.tsx")!.text).not.toMatch(/^import[^;]*["']@\/site\/analytics["']/m);
+    expect(hits(/<SiteAnalytics\b/)).toEqual(["src/site/components/site-layout.tsx"]);
+  });
+
+  it("would catch other trackers: the pattern is not blind", () => {
+    for (const sample of ["posthog.init()", "fbq('track')", "https://cdn.segment.com/x.js", "https://stats.g.doubleclick.net", "window._paq.push()", "mixpanel.track()", "navigator.sendBeacon(u)"]) expect(sample).toMatch(TRACKERS);
   });
 });
 

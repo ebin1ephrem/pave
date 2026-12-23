@@ -245,8 +245,14 @@ Check: in the dashboard, both functions show the new deploy time. A `GET` to `/f
    - `VITE_SUPABASE_PUBLISHABLE_KEY`: the production publishable key
    - `VITE_TURNSTILE_SITE_KEY` (the production widget's site key)
    - `VITE_FUNCTION_REGION` (optional: the production database region)
+   - `VITE_GA_MEASUREMENT_ID` (optional: the GA4 measurement ID, `G-…`. With no ID, no analytics code is loaded.) The ID is public, not a secret.
 
    They are fixed into the build when it runs. A build made before they are set stops with a missing-setting error, and a build made with staging values talks to staging until it is rebuilt. A change needs a new build.
+
+   **Google Analytics settings:** in the GA4 property, before the first build with the ID:
+   - turn **off** enhanced measurement (Admin → Data streams → the web stream);
+   - keep Google signals **off**;
+   - set data retention to **2 months**.
 2. Merge the `launch` pull request into `main` (Merstra merges; no direct push to `main`).
 3. Wait for Hostinger's deploy from `main` to finish. Check that:
    - the site loads;

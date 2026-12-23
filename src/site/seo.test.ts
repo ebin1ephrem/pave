@@ -20,7 +20,7 @@ afterEach(() => vi.unstubAllEnvs());
 /** "Stage 4", "nine stages", "9 stages" and the like: stage detail the public site does not show. */
 const STAGE_DETAIL = /\bstage\s+\d|\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+stages\b/i;
 
-const INDEXED = ["/", "/product", "/framework", "/who-its-for", "/pricing", "/about", "/demo", "/faq", "/privacy", "/terms"] as const;
+const INDEXED = ["/", "/product", "/framework", "/who-its-for", "/pricing", "/about", "/demo", "/faq", "/privacy", "/terms", "/accessibility"] as const;
 
 describe("titles and descriptions", () => {
   it("are under 60 and 155 characters on every public page", () => {
@@ -58,6 +58,7 @@ describe("titles and descriptions", () => {
       "who.tsx": 'usePageMeta("/who-its-for")',
       "pricing.tsx": 'usePageMeta("/pricing")',
       "about.tsx": 'usePageMeta("/about")',
+      "accessibility.tsx": 'usePageMeta("/accessibility")',
       "demo.tsx": 'usePageMeta("/demo", { noindex: status === "sent" })',
       "faq.tsx": 'usePageMeta("/faq")',
       "legal.tsx": 'usePageMeta(kind === "privacy" ? "/privacy" : "/terms")',

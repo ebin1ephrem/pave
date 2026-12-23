@@ -1,14 +1,17 @@
 // Cookie consent on the public site: what is stored, when it expires, and what the notice shows.
-// No analytics run today. Anything non-essential added later must check `analyticsAllowed()` first,
-// and must not run before a choice: with no stored choice (or an expired one) it returns false.
+// The one non-essential purpose is Google Analytics (src/site/components/site-analytics.tsx). It
+// checks `analyticsAllowed()` first and never runs before a choice: with no stored choice (or an
+// expired one) it returns false.
 
 export const CONSENT_KEY = "pave.cookie-consent";
 /** Raise this when the purposes or the wording change in a way that needs a fresh choice. */
-export const CONSENT_VERSION = 1;
+export const CONSENT_VERSION = 2; // 2: Google Analytics named (22 Dec 2026); earlier choices are asked again
 /** About six months. After this the stored choice counts as no choice and the notice asks again. */
 export const CONSENT_MAX_AGE_DAYS = 183;
 /** Window event that reopens the settings panel (the footer's "Cookie settings" link sends it). */
 export const OPEN_SETTINGS_EVENT = "pave:cookie-settings";
+/** Window event sent after a choice is saved, so analytics can start or stop at once. */
+export const CONSENT_CHANGED_EVENT = "pave:cookie-consent-changed";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
