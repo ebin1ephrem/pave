@@ -1,7 +1,6 @@
 import { CheckCircle2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { LegalPending } from "@/components/patterns/legal-pending";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { PRIVACY_REQUEST } from "@/content/consent";
@@ -32,18 +31,16 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   ) : null;
 }
 
-/** The notice line from src/content/consent.ts, outlined as pending in development. */
+/** The notice line from src/content/consent.ts. */
 export function PrivacyRequestNotice() {
   return (
-    <LegalPending>
-      <p className="text-[13.5px] leading-relaxed text-muted">
-        {PRIVACY_REQUEST.noticeBefore}{" "}
-        <Link to="/privacy" className="underline underline-offset-2 hover:text-ink">
-          {PRIVACY_REQUEST.noticeLink}
-        </Link>
-        .
-      </p>
-    </LegalPending>
+    <p className="text-[13.5px] leading-relaxed text-muted">
+      {PRIVACY_REQUEST.noticeBefore}{" "}
+      <Link to="/privacy" className="underline underline-offset-2 hover:text-ink">
+        {PRIVACY_REQUEST.noticeLink}
+      </Link>
+      .
+    </p>
   );
 }
 
@@ -121,7 +118,7 @@ export default function PrivacyRequestPage() {
       <PageHero
         eyebrow="Privacy"
         title="Privacy request"
-        lede="Ask to see, correct, download or delete your data in PAVE, or to withdraw your consent. We reply by email."
+        lede="Ask to see, correct, download or delete your data in PAVE, or to withdraw your consent. We reply by email within 14 days."
       />
       <Section>
         {import.meta.env.DEV ? (

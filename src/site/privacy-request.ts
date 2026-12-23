@@ -15,7 +15,7 @@ import type { PrivacyRequest, PrivacyRequestErrors } from "../../supabase/functi
 import { submitLead, type SubmitExtras, type SubmitResult } from "./demo-request";
 
 /** Shown once the request is stored. */
-export const PRIVACY_THANK_YOU = "Thank you. We have your request and will reply by email.";
+export const PRIVACY_THANK_YOU = "Thank you. We have your request and will reply by email within 14 days.";
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 

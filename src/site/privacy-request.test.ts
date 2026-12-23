@@ -50,7 +50,7 @@ describe("the privacy request form's data", () => {
   });
 
   it("thanks the requester with the agreed line", () => {
-    expect(PRIVACY_THANK_YOU).toBe("Thank you. We have your request and will reply by email.");
+    expect(PRIVACY_THANK_YOU).toBe("Thank you. We have your request and will reply by email within 14 days.");
   });
 });
 

@@ -105,8 +105,7 @@ export const FAQ: FaqItem[] = [
   { q: "Do founders pay?", a: "No." },
   {
     q: "Who can see a startup's data?",
-    a: "The founders, the managers of the program they are enrolled in, that organisation's admins, and Merstra staff who run the platform.",
-    pending: "Final access rules, including Merstra's own access and anonymised research use",
+    a: "The founders, the managers of the program they are enrolled in, and that organisation's admins. Merstra admins can open any startup, and each time is logged with a reason. Anonymised results are used for Merstra's research, published only as combined figures for groups of at least 5 startups.",
   },
   {
     q: "Where is data stored?",

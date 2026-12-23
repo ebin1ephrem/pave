@@ -36,11 +36,15 @@ describe("/privacy-request", () => {
     expect(html).toMatch(new RegExp(`<a [^>]*href="/privacy"[^>]*>${PRIVACY_REQUEST.noticeLink}</a>`));
   });
 
-  it("outlines the notice as pending legal text in development only", () => {
+  it("shows the notice plainly, with no pending marker in development or production", () => {
     vi.stubEnv("DEV", true);
-    expect(render(<PrivacyRequestPage />)).toContain('data-pending="Consent wording: final text from the lawyer"');
+    expect(render(<PrivacyRequestPage />)).not.toContain("data-pending");
     vi.stubEnv("DEV", false);
     expect(render(<PrivacyRequestPage />)).not.toContain("data-pending");
+  });
+
+  it("promises the reply time the Privacy Policy gives: within 14 days", () => {
+    expect(render(<PrivacyRequestPage />)).toContain("We reply by email within 14 days.");
   });
 
   it("runs the spam check with the privacy_request action when a site key is set", () => {
@@ -53,13 +57,13 @@ describe("/privacy-request", () => {
   it("thanks the requester once sent", () => {
     const html = render(<PrivacyRequestSent />);
     expect(html).toContain('role="status"');
-    expect(html).toContain("Thank you. We have your request and will reply by email.");
+    expect(html).toContain("Thank you. We have your request and will reply by email within 14 days.");
   });
 });
 
 describe("the Privacy Policy page", () => {
-  it("links to the privacy request form; the Terms page does not", () => {
+  it("links to the privacy request form, as do the Terms (section 4, delete requests)", () => {
     expect(render(<Legal kind="privacy" />)).toContain('href="/privacy-request"');
-    expect(render(<Legal kind="terms" />)).not.toContain('href="/privacy-request"');
+    expect(render(<Legal kind="terms" />)).toContain('href="/privacy-request"');
   });
 });

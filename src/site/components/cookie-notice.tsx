@@ -10,7 +10,6 @@ import {
   readConsent,
   saveConsent,
 } from "@/site/consent";
-import { Pending } from "./primitives";
 
 /** Reopens the settings panel, from anywhere on the public site (the footer link uses it). */
 export function openCookieSettings() {
@@ -107,12 +106,11 @@ export function CookieNotice() {
     >
       {state.view === "banner" ? (
         <>
-          <Pending note="Cookie wording with legal" block>
-            <p className="text-[13.5px] leading-relaxed text-ink">
-              This site uses the storage it needs to work. If you accept, we also use Google Analytics to count visits to
-              these public pages. It sets cookies, and the data goes to Google. Nothing runs unless you accept.
-            </p>
-          </Pending>
+          <p className="text-[13.5px] leading-relaxed text-ink">
+            This site uses the storage it needs to work. If you accept, we also use Google Analytics to count visits to
+            these public pages. It sets cookies that last up to 2 years, and the data goes to Google in the United States.
+            Nothing runs unless you accept.
+          </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" className={CHOICE_BUTTON} onClick={() => decide(true)}>
               Accept
@@ -174,24 +172,22 @@ export function SettingsPanel({
       <h2 id={`${ids}-title`} ref={headingRef} tabIndex={-1} className="text-[15px] font-medium tracking-[-0.01em]">
         Cookie settings
       </h2>
-      <Pending note="Cookie wording with legal" block>
-        <ul className="mt-3 grid gap-3">
-          <Purpose
-            id={`${ids}-essential`}
-            title="Essential"
-            body="Keeps the site working, for example remembering this choice and keeping you signed in. Always on."
-            checked
-            locked
-          />
-          <Purpose
-            id={`${ids}-analytics`}
-            title="Analytics"
-            body="Google Analytics counts visits to these public pages. It sets cookies (_ga), and the data goes to Google. It runs only if this is on; turning it off stops it and removes its cookies."
-            checked={draftAnalytics}
-            onToggle={onToggle}
-          />
-        </ul>
-      </Pending>
+      <ul className="mt-3 grid gap-3">
+        <Purpose
+          id={`${ids}-essential`}
+          title="Essential"
+          body="Keeps the site working, for example remembering this choice and keeping you signed in. Always on."
+          checked
+          locked
+        />
+        <Purpose
+          id={`${ids}-analytics`}
+          title="Analytics"
+          body="Google Analytics counts visits to these public pages. It sets cookies (_ga) that last up to 2 years, and the data goes to Google in the United States. It runs only if this is on; turning it off stops it and removes its cookies."
+          checked={draftAnalytics}
+          onToggle={onToggle}
+        />
+      </ul>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" className={CHOICE_BUTTON} onClick={() => onDecide(true)}>
           Accept

@@ -17,7 +17,6 @@ import {
   type Purpose,
 } from "@/account/privacy";
 import { useSession, type Role } from "@/auth/session";
-import { LegalPending } from "@/components/patterns/legal-pending";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { SectionHeader } from "@/components/patterns/section-header";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
@@ -83,21 +82,19 @@ export function PrivacyView({
           <>
             <section aria-labelledby="privacy-notice">
               <SectionHeader eyebrow="Required" title="Data notice" />
-              <LegalPending>
-                <div className="mt-4 rounded-[12px] border border-line p-4">
-                  <h2 id="privacy-notice" className="text-[14.5px] font-medium">
-                    {CONSENT.purposes.essential.label}
-                  </h2>
-                  <p className="mt-1 text-[13px] leading-relaxed text-muted">{CONSENT.purposes.essential.body}</p>
-                  <p className="mt-3 text-[12.5px] text-muted">{noticeMeta(record.notice)}</p>
-                </div>
-                <div className="mt-3 rounded-[12px] border border-line p-4">
-                  <h2 id="privacy-program-research" className="text-[14.5px] font-medium">
-                    {CONSENT.programResearch.label}
-                  </h2>
-                  <p className="mt-1 text-[13px] leading-relaxed text-muted">{CONSENT.programResearch.body}</p>
-                </div>
-              </LegalPending>
+              <div className="mt-4 rounded-[12px] border border-line p-4">
+                <h2 id="privacy-notice" className="text-[14.5px] font-medium">
+                  {CONSENT.purposes.essential.label}
+                </h2>
+                <p className="mt-1 text-[13px] leading-relaxed text-muted">{CONSENT.purposes.essential.body}</p>
+                <p className="mt-3 text-[12.5px] text-muted">{noticeMeta(record.notice)}</p>
+              </div>
+              <div className="mt-3 rounded-[12px] border border-line p-4">
+                <h2 id="privacy-program-research" className="text-[14.5px] font-medium">
+                  {CONSENT.programResearch.label}
+                </h2>
+                <p className="mt-1 text-[13px] leading-relaxed text-muted">{CONSENT.programResearch.body}</p>
+              </div>
             </section>
 
             {showMarketing ? (
@@ -244,17 +241,15 @@ export function ChoiceSwitch({
   return (
     <div className="grid gap-2">
       <div className="flex items-start justify-between gap-4 rounded-[12px] border border-line p-4">
-        <LegalPending>
-          <div className="min-w-0">
-            <p id={`${id}-label`} className="text-[14px] font-medium">
-              {text.label}
-            </p>
-            <p id={`${id}-hint`} className="mt-1 text-[13px] leading-relaxed text-muted">
-              {text.body}
-            </p>
-            <p className="mt-2 text-[12.5px] text-muted">{choiceMeta(state.stored)}</p>
-          </div>
-        </LegalPending>
+        <div className="min-w-0">
+          <p id={`${id}-label`} className="text-[14px] font-medium">
+            {text.label}
+          </p>
+          <p id={`${id}-hint`} className="mt-1 text-[13px] leading-relaxed text-muted">
+            {text.body}
+          </p>
+          <p className="mt-2 text-[12.5px] text-muted">{choiceMeta(state.stored)}</p>
+        </div>
         <button
           type="button"
           role="switch"

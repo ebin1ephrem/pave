@@ -86,7 +86,7 @@ export function pageMeta(path: PublicPath): PageMeta {
     case "/privacy":
       return { title: "Privacy Policy — PAVE", description: "The Privacy Policy for PAVE, the Venture Progression Assessment tool." };
     case "/terms":
-      return { title: "Terms of Service — PAVE", description: "The Terms of Service for PAVE, the Venture Progression Assessment tool." };
+      return { title: "Terms of Use — PAVE", description: "The Terms of Use for PAVE, the Venture Progression Assessment tool." };
     case "/accessibility":
       return {
         title: "Accessibility statement — PAVE",

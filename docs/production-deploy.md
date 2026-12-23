@@ -9,7 +9,7 @@ Work through the steps in order. Do not start a step until the one before it is 
 
 1. CI is green on the latest `launch` commit: typecheck, tests, `validate:framework`, `check:banned`, build and `check:bundle` (`.github/workflows/ci.yml`).
 2. The pull request from `launch` into `main` is open, reviewed and ready to merge. Do not merge it yet (step 5).
-3. Legal text status is written down. While `LEGAL_TEXT_PENDING` is true in `src/content/consent.ts`, the consent wording, the privacy request notice and the Privacy Policy and Terms pages are placeholders. Either the lawyer's text is in, or Merstra has agreed in writing to launch with the placeholders.
+3. Legal text is final: the Privacy Policy and Terms of Use (`src/site/legal-content.ts`, last updated 24 December 2026) are word for word `docs/legal-source/privacy.md` and `terms.md`, and the consent notice (`src/content/consent.ts`, notice version `2026-12-24`) matches the Privacy Policy. Founders who accepted an earlier notice see the notice once more at their next sign-in.
 4. Email sender ready: Resend sends every service email (invitations, reminders, evidence requests, lead staff notifications, visitor confirmations, privacy request notifications) and, through Supabase Auth's SMTP setting, the sign-in emails.
    - `getpave.si` is verified in Resend (SPF and DKIM records added in DNS and shown as verified).
    - A production Resend API key exists and is stored in the password manager.

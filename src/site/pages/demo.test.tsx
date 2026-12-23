@@ -29,7 +29,7 @@ describe("/demo form", () => {
   it("offers an optional phone or WhatsApp field, marked optional, with its helper text", () => {
     expect(labels).toContainEqual(["phone", "Phone or WhatsApp number (optional)"]);
     expect(html).toContain(`<p id="demo-phone-hint" class="mt-1.5 text-[12.5px] text-muted">${PHONE_HINT}</p>`);
-    expect(PHONE_HINT).toBe("Only if you prefer a call or WhatsApp. Email is enough.");
+    expect(PHONE_HINT).toBe("Only if you prefer a call or WhatsApp. Email is enough. We keep it for 12 months.");
     const input = html.match(/<input[^>]*id="demo-phone"[^>]*>/)?.[0] ?? "";
     expect(input).toContain('type="tel"');
     expect(input).toContain('autoComplete="tel"');

@@ -19,7 +19,7 @@ import { type DemoErrors, type DemoRequest, HONEYPOT_FIELD } from "../../supabas
 import { TOKEN_FIELD } from "../../supabase/functions/_shared/turnstile";
 
 /** Helper text under the demo form's optional phone field. */
-export const PHONE_HINT = "Only if you prefer a call or WhatsApp. Email is enough.";
+export const PHONE_HINT = "Only if you prefer a call or WhatsApp. Email is enough. We keep it for 12 months.";
 
 const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"] as const;
 
