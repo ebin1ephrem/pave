@@ -8,6 +8,7 @@ import {
 } from "@/founder/api";
 import { scoreCheckpoint, unprovenSentence, type DimensionScore, type EvidenceInput, type Submission } from "@/scoring/engine";
 import { FRAMEWORK_VERSION, QUESTIONS, VPAF } from "@/scoring/framework";
+import { needsProof } from "@/lib/proof-rule";
 
 /**
  * Pure computation behind every results screen: scores each submitted checkpoint of one
@@ -144,7 +145,11 @@ function sameScore(stored: StoredScore, s: DimensionScore): boolean {
 const newest = <T extends { created_at?: string; computed_at?: string }>(rows: T[]) =>
   [...rows].sort((a, b) => (b.created_at ?? b.computed_at ?? "").localeCompare(a.created_at ?? a.computed_at ?? ""));
 
-/** Claims above Stage 1 whose proof is missing, only weak, or rejected. */
+/**
+ * Claims whose proof is missing, only weak, or rejected. Stages 2 and 3 are answered in writing,
+ * so there a missing or rejected proof is not a gap; proof reviewed as weak still is, because the
+ * engine scores the stage one lower for it. From Stage 4 every issue counts.
+ */
 export function findGaps(
   checkpoint: Checkpoint,
   data: CheckpointData,
@@ -165,6 +170,7 @@ export function findGaps(
     if (usable.length === 0) issue = items.length > 0 ? "rejected" : "missing";
     else if (usable.every((e) => e.review_status === "weak")) issue = "weak";
     if (!issue) continue;
+    if (issue !== "weak" && !needsProof(option.stage)) continue;
     gaps.push({
       checkpointId: checkpoint.id,
       checkpointType: checkpoint.type,

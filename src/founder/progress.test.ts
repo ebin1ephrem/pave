@@ -9,8 +9,10 @@ import { computeProgress, isAnswered, type ProgressInput } from "./progress";
 
 const bank = QUESTIONS.questions;
 const empty: ProgressInput = { responses: {}, evidence: [], previousEvidence: null };
-/** A low option (no stage, or Stage 1: never needs proof) or the first above Stage 1, for a question. */
-const at = (q: (typeof bank)[number], high: boolean) => q.options.find((o) => ((o.stage ?? 0) > 1) === high)!.id;
+/** A low option (no stage, or Stage 1: never needs proof) or the first at Stage 4 or above (proof required), for a question. */
+const at = (q: (typeof bank)[number], high: boolean) => q.options.find((o) => (high ? (o.stage ?? 0) >= 4 : (o.stage ?? 0) <= 1))!.id;
+/** The option at exactly this stage. */
+const atStage = (q: (typeof bank)[number], stage: number) => q.options.find((o) => o.stage === stage)!.id;
 const [cus1, cus2, cus3] = bank.filter((q) => q.dimension === "CUS");
 
 describe("computeProgress", () => {
@@ -37,9 +39,20 @@ describe("computeProgress", () => {
     expect(p.dimensions[0]).toMatchObject({ answered: 1, total: 10 });
   });
 
-  it("an answer above Stage 1 needs proof unless evidence is attached now", () => {
+  it("Stage 2 and Stage 3 answers without an attachment do not need proof; Stage 4 does", () => {
+    // cus.segment_clarity has options at Stages 1 to 4.
+    const one = (stage: number) => ({ [cus1!.id]: { option_id: atStage(cus1!, stage) } });
+    expect(computeProgress({ ...empty, responses: one(1) }).needProof).toBe(0);
+    expect(computeProgress({ ...empty, responses: one(2) }).needProof).toBe(0);
+    expect(computeProgress({ ...empty, responses: one(3) }).needProof).toBe(0);
+    expect(computeProgress({ ...empty, responses: one(4) }).needProof).toBe(1);
+    expect(computeProgress({ ...empty, responses: one(4) }).dimensions[0]!.needProof).toBe(1);
+    expect(computeProgress({ ...empty, responses: one(4), evidence: [{ question_id: cus1!.id }] }).needProof).toBe(0);
+  });
+
+  it("an answer at Stage 4 or above needs proof unless evidence is attached now", () => {
     const responses = { [cus1!.id]: { option_id: at(cus1!, true) }, [cus2!.id]: { option_id: at(cus2!, false) } };
-    expect(computeProgress({ ...empty, responses }).needProof).toBe(1); // no stage or Stage 1 never needs proof
+    expect(computeProgress({ ...empty, responses }).needProof).toBe(1); // Stage 1 or below never needs proof
     expect(computeProgress({ ...empty, responses, evidence: [{ question_id: cus1!.id }] }).needProof).toBe(0);
     expect(computeProgress({ ...empty, responses, evidence: [{ question_id: cus2!.id }, { question_id: null }] }).needProof).toBe(1);
   });

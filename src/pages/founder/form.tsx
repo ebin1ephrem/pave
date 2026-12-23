@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight, Check, ExternalLink, FileText, Link2, Lock, Paperclip, X } from "lucide-react";
+import { needsProof, PROOF_RULE } from "@/lib/proof-rule";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
@@ -389,6 +390,7 @@ export default function FounderForm({
               {totals.answered} of {totals.total} questions answered
               {totals.missing ? `, ${totals.missing} without proof` : ""}
             </h3>
+            <p className="mt-1.5 text-[13px] text-muted">{PROOF_RULE}</p>
             <ul className="mt-3 grid gap-1.5 text-[13.5px] sm:grid-cols-2">
               {progress.dimensions.map((p) => (
                 <li key={p.code} className="flex justify-between gap-3 border-b border-line py-1.5">
@@ -505,7 +507,9 @@ function QuestionCard({
   const mustConfirm = !!priorOption && !carry && !selected;
   const carriedEvidence = carry === "lost" ? [] : (previous?.evidence ?? []);
   const hasProof = evidence.length + carriedEvidence.length > 0;
-  const needsProof = !!selected && selected.stage !== null && selected.stage > 1;
+  // Stages 2 and 3 are answered in writing: no "Evidence missing" there, but an attachment is still shown.
+  const proofRequired = !!selected && needsProof(selected.stage);
+  const showProof = proofRequired || (!!selected && (selected.stage ?? 0) > 1 && hasProof);
   // After submission, proof a manager marked weak or rejected can be replaced; answers stay locked.
   const resubmit = canResubmit && evidence.some((e) => e.review_status === "weak" || e.review_status === "rejected");
   const name = `q-${question.id}`;
@@ -523,7 +527,7 @@ function QuestionCard({
       <div className="flex flex-wrap items-start gap-2">
         <p className="mr-auto font-display text-[12px] font-medium text-muted tabular-nums">{String(index).padStart(2, "0")}</p>
         {response?.entered_by_manager ? <Badge>Entered by manager</Badge> : null}
-        {needsProof ? (
+        {showProof ? (
           hasProof ? (
             <Badge tone="ok"><Paperclip className="size-3" aria-hidden="true" /> Evidence attached</Badge>
           ) : (

@@ -1,4 +1,5 @@
 import { ArrowLeft, ExternalLink, FileText, Link2, X } from "lucide-react";
+import { needsProof, PROOF_RULE } from "@/lib/proof-rule";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
@@ -360,7 +361,9 @@ function DimensionCard({
             )}
             {system.nextStage ? (
               <Hint className="mt-2">
-                Stage {system.nextStage.stage} needs: {system.nextStage.needs.length ? system.nextStage.needs.join("; ") : "proof already attached, an updated answer"}.
+                {needsProof(system.nextStage.stage)
+                  ? `Stage ${system.nextStage.stage} needs: ${system.nextStage.needs.length ? system.nextStage.needs.join("; ") : "proof already attached, an updated answer"}.`
+                  : `Stage ${system.nextStage.stage} needs a real written answer. ${PROOF_RULE}`}
               </Hint>
             ) : null}
           </div>

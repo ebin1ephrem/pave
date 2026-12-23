@@ -2,6 +2,8 @@
 // is open; a manager or customer admin writes on the founder's behalf; a Merstra admin only reads
 // (the database refuses their answers, evidence, comments and submissions).
 
+import { PROOF_RULE } from "@/lib/proof-rule";
+
 export const ADMIN_READ_ONLY = "You are viewing this as a Merstra admin. A Merstra admin can read these answers but not edit them.";
 export const ADMIN_SUBMITTED = "This checkpoint has been submitted and is locked. A program manager can reopen it.";
 
@@ -40,6 +42,6 @@ export function formAccess({ asManager, adminView, submitted, windowOpen }: Form
         ? "This checkpoint is not open. Your program manager opens and closes each checkpoint; you can read your answers but not change them."
         : asManager
           ? "You are filling this in on the founder's behalf. Everything you enter is marked as entered by a manager."
-          : "Pick the option that describes where you are today. Stages 2 and 3 are answered in writing. From Stage 4 an attached proof is required. You can leave and come back; everything saves as you go.";
+          : `Pick the option that describes where you are today. ${PROOF_RULE} You can leave and come back; everything saves as you go.`;
   return { locked, badge, description, canComment: !adminView };
 }

@@ -3,6 +3,7 @@
 // "Answered" means an option is chosen, or (at Midline and Endline) the earlier answer is marked
 // "Lost" and the loss is explained. Counting only: scoring is unchanged (src/scoring/engine.ts).
 
+import { needsProof } from "@/lib/proof-rule";
 import { DIMENSIONS } from "../../framework/schema";
 import type { CarryStatus } from "@/scoring/engine";
 import { QUESTIONS } from "@/scoring/framework";
@@ -26,7 +27,7 @@ export interface DimensionProgress {
   step: number;
   total: number;
   answered: number;
-  /** Answered at a stage above 1 with no proof, at this checkpoint or carried from the last. */
+  /** Answered at Stage 4 or above with no proof, at this checkpoint or carried from the last (Stages 2 and 3 are answered in writing). */
   needProof: number;
 }
 
@@ -85,7 +86,7 @@ export function computeProgress(
       }
       answered++;
       const stage = q.options.find((o) => o.id === r!.option_id)?.stage ?? null;
-      if (stage !== null && stage > 1 && !hasProof(q.id)) needProof++;
+      if (needsProof(stage) && !hasProof(q.id)) needProof++;
     });
     return { code: d.code, name: d.name, step, total: qs.length, answered, needProof };
   });

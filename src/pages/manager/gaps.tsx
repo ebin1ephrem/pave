@@ -75,7 +75,7 @@ export default function EvidenceGaps() {
       <PageHeader
         eyebrow={program ? `${program.name}${program.tenant ? ` · ${program.tenant}` : ""}` : undefined}
         title="Evidence gaps"
-        description="Every answer above Stage 1 whose proof is missing, only weak, or rejected, and every awarded stage with stages below it that have no proof of their own. Unreviewed proof is not listed as a gap."
+        description="Stages 2 and 3 are answered in writing. From Stage 4 an attached proof is required. Listed: every answer at Stage 4 or above whose proof is missing, only weak, or rejected; every answer at Stage 2 or 3 whose proof was reviewed as weak; and every awarded stage with stages below it that are not covered. Unreviewed proof is not listed as a gap."
         actions={all.length ? <Button size="sm" variant="secondary" onClick={exportCsv}><Download className="size-3.5" aria-hidden="true" /> Export CSV</Button> : null}
       />
       <PageBody className="grid gap-5">
@@ -112,7 +112,7 @@ export default function EvidenceGaps() {
             <p className="text-[13px] text-muted" role="status">{rows.length} of {all.length} gaps shown.</p>
 
             {all.length === 0 ? (
-              <EmptyState icon={FileSearch} title="No gaps to show" body="Every claim above Stage 1 has proof attached, or nothing has been answered yet." />
+              <EmptyState icon={FileSearch} title="No gaps to show" body="Every claim at Stage 4 or above has proof attached, or nothing has been answered yet. Stages 2 and 3 are answered in writing." />
             ) : rows.length === 0 ? (
               <Notice tone="info">No gaps match these filters.</Notice>
             ) : (
