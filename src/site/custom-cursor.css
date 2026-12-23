@@ -1,17 +1,20 @@
-/* Custom cursor for the public site (UI-2, item 3). Cosmetic only, and CSS only: the browser draws
-   it, no script ever sees where the pointer is, and nothing is stored or sent.
+/* Custom cursor for the public site (UI-2, item 3). Cosmetic only: nothing is stored or sent.
 
-   - Only on a desktop with a fine pointer (mouse or trackpad) and no reduced-motion preference.
-     Touch screens, pens and reduced motion keep the system cursor everywhere.
-   - On plain page areas the arrow becomes a small ink dot with a white edge (visible on light and
-     dark sections). Links, buttons, form fields and other controls keep the system cursor: the hand
-     for things to press, the text cursor for fields.
-   - The cursor property never changes layout.
-   - Imported in src/index.css into the components layer, so a control's own cursor utility (for
-     example cursor-not-allowed on a disabled field) still wins. Remove: delete this file and its
-     @import line. */
+   - Only on a desktop with a fine pointer (mouse or trackpad). Touch screens, pens and coarse
+     pointers keep the system cursor everywhere. Reduced motion keeps the cursor but drops every
+     transition: the dot and ring appear and disappear at once.
+   - Fallback, CSS only: on plain page areas the arrow becomes a small ink dot with a white edge
+     (visible on light and dark sections); links, buttons and fields keep the system hand or text
+     cursor. This is all there is if the script does not load, and until the first mouse move.
+   - Drawn cursor (components/site-cursor.tsx, mounted only in SiteLayout): after the first mouse
+     move it sets data-site-cursor="on" on <html>, the system cursor is hidden and the same dot is
+     drawn instead, with a thin accent ring over things to press. Fields keep the system cursor.
+     It fades in and out with the pointer entering and leaving the window. pointer-events: none,
+     never focusable.
+   - Imported in src/index.css into the components layer. Remove: delete this file, site-cursor.tsx,
+     cursor.ts and the @import line. */
 
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+@media (hover: hover) and (pointer: fine) {
   .site {
     cursor:
       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='4.5' fill='%23151515' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E")
@@ -32,5 +35,89 @@
   /* Controls that cannot be used right now. */
   .site :where(:disabled, [aria-disabled="true"]) {
     cursor: not-allowed;
+  }
+
+  /* Drawn cursor showing: hide the system one, except in fields (input, textarea, select,
+     contenteditable), which keep their own system cursor (the rules above), and "not allowed" on
+     disabled controls. The drawn cursor steps aside in both (cursor.ts). !important so a control's
+     own cursor utility cannot bring the hand back on top of the ring. */
+  html[data-site-cursor="on"],
+  html[data-site-cursor="on"] *:not(:is(input, textarea, select, [contenteditable]:not([contenteditable="false"])), :is(input, textarea, select, [contenteditable]:not([contenteditable="false"])) *) {
+    cursor: none !important;
+  }
+
+  html[data-site-cursor="on"] :is(:disabled, [aria-disabled="true"]),
+  html[data-site-cursor="on"] :is(:disabled, [aria-disabled="true"]) * {
+    cursor: not-allowed !important;
+  }
+
+  .site-cursor-anchor {
+    /* Remove the halo by setting this to none. Accent at 25%, 6px blur. */
+    --cursor-ring-halo: 0 0 6px color-mix(in srgb, var(--color-accent) 25%, transparent);
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 2147483647;
+    pointer-events: none;
+    will-change: transform;
+  }
+
+  .site-cursor {
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 200ms ease-out;
+  }
+
+  .site-cursor[data-shown="true"] {
+    opacity: 1;
+  }
+
+  /* The same dot as the CSS cursor above: same image, same 10 10 centre. */
+  .site-cursor-dot {
+    position: absolute;
+    top: -10px;
+    left: -10px;
+    width: 20px;
+    height: 20px;
+    pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='4.5' fill='%23151515' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E") no-repeat;
+  }
+
+  /* Leaving: back to 0.6 and transparent over 150ms. */
+  .site-cursor-ring {
+    position: absolute;
+    top: -16px;
+    left: -16px;
+    width: 32px;
+    height: 32px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--color-accent);
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: var(--cursor-ring-halo);
+    pointer-events: none;
+    opacity: 0;
+    transform: scale(0.6);
+    transition:
+      opacity 150ms ease-in,
+      transform 150ms ease-in;
+  }
+
+  /* Entering: fades in over 150ms and scales 0.6 to 1 over 220ms with a slight overshoot
+     (peaks about 1.08), no loop. */
+  .site-cursor-ring[data-on="true"] {
+    opacity: 1;
+    transform: scale(1);
+    transition:
+      opacity 150ms ease-out,
+      transform 220ms cubic-bezier(0.34, 1.85, 0.64, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-cursor,
+  .site-cursor-ring,
+  .site-cursor-ring[data-on="true"] {
+    transition: none;
   }
 }

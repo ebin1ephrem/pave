@@ -13,6 +13,7 @@ import { CookieNotice, openCookieSettings } from "./cookie-notice";
 import { FooterQuestionForm } from "./footer-question";
 import { Offices } from "./primitives";
 import { BackToTop, ScrollProgress, useInert, useScrollChrome } from "./scroll-chrome";
+import { SiteCursor } from "./site-cursor";
 
 const NAV = [
   { to: "/product", label: "Product" },
@@ -347,6 +348,7 @@ export function SiteLayout() {
       <SiteFooter />
       <BackToTop shown={pastScreen} focusId={HOME_LINK_ID} />
       <CookieNotice />
+      <SiteCursor />
     </div>
   );
 }

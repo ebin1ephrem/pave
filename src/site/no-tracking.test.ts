@@ -25,12 +25,23 @@ describe("no pointer, mouse or scroll tracking", () => {
     expect(site.map(rel)).toContain("src/site/pages/demo.tsx");
   });
 
-  it("has no pointer, mouse or touch movement listeners anywhere in the app", () => {
-    expect(hits(/(mouse|pointer|touch)(move|over|out|rawupdate)\b|on(Mouse|Pointer|Touch)(Move|Over|Out)\b/i)).toEqual([]);
+  /** The one exception: the public site's drawn cursor, which must follow the pointer to draw the dot
+   * under it. What it reads goes only into the dot's position for the next frame. */
+  const CURSOR = "src/site/components/site-cursor.tsx";
+
+  it("has no pointer, mouse or touch movement listeners anywhere in the app, apart from the drawn cursor", () => {
+    expect(hits(/(mouse|pointer|touch)(move|over|out|rawupdate)\b|on(Mouse|Pointer|Touch)(Move|Over|Out)\b/i)).toEqual([CURSOR]);
   });
 
-  it("never reads pointer coordinates", () => {
-    expect(hits(/\b(client|page|screen|movement|offset|layer)[XY]\b/)).toEqual([]);
+  it("never reads pointer coordinates, apart from the drawn cursor placing its dot", () => {
+    expect(hits(/\b(client|page|screen|movement|offset|layer)[XY]\b/)).toEqual([CURSOR]);
+    const cursor = files.find((f) => f.path === CURSOR)!.text;
+    expect(cursor.match(/\bclient[XY]\b/g)).toEqual(["clientX", "clientY"]);
+    expect(cursor).toContain("x = e.clientX;");
+    expect(cursor).toContain("y = e.clientY;");
+    expect(cursor).toContain('root.current?.style.setProperty("transform", `translate3d(${x}px, ${y}px, 0)`);');
+    // What it reads stays on the page: nothing stored, sent or logged.
+    expect(cursor).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|document\.cookie|console\./);
   });
 
   it("has exactly one scroll listener: the site's scroll chrome, which keeps two true/false values and a bar width", () => {
