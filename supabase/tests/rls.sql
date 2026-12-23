@@ -1350,6 +1350,41 @@ begin
     names := names || 'my data: one audit row per download, ids only, no values'::text;
     oks := oks || (n2 = 1 and n3 = 1); notes := notes || ('rows for founder: ' || n2 || ', new rows: ' || n3);
 
+    -- Decision 21 (22 Dec 2026): a founder's file leaves out what managers overrode, and keeps the
+    -- founder's own answers, evidence and consent history. Startup A's Benchmark (ca) holds the
+    -- manager's override made above. fa records a consent here; it is deleted again below.
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.overrides where checkpoint_id = ca and justification like 'Signed pilot agreement%';
+    select count(*) into n3 from public.consents where user_id = fa;
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
+    s := null; begin
+      perform public.record_consent('n-export', null, null, false, 'm-export');
+      doc := public.my_data_export();
+    exception when others then s := sqlerrm; end;
+    doc_text := doc::text;
+    perform set_config('role', 'none', true);
+    names := names || 'my data: a founder''s file holds no override rows or override text'::text;
+    oks := oks || (s is null and n >= 1
+                   and not exists (select 1 from public.overrides o where o.checkpoint_id = ca and doc_text like '%' || o.id::text || '%')
+                   and doc_text not like '%Signed pilot agreement%'
+                   and doc_text not like '%override%' and doc_text not like '%justification%' and doc_text not like '%manager_stage%');
+    notes := notes || coalesce(s, 'overrides on the founder''s checkpoint: ' || n || ', document length: ' || length(doc_text));
+
+    names := names || 'my data: a founder''s file still holds their own answers, evidence and consent history'::text;
+    oks := oks || (s is null and n3 = 0
+                   and jsonb_path_exists(doc, '$.founder.startups[*].checkpoints[*] ? (@.checkpoint_id == $c).answers[*]', jsonb_build_object('c', ca::text))
+                   and jsonb_path_exists(doc, '$.founder.startups[*].checkpoints[*] ? (@.checkpoint_id == $c).evidence[*]', jsonb_build_object('c', ca::text))
+                   and doc_text like '%cus.segment_clarity%' and doc_text like '%https://example.org/a%'
+                   and doc #>> '{consent,current,version}' = 'n-export'
+                   and jsonb_path_exists(doc, '$.consent.history[*] ? (@.purpose == "essential" && @.text_version == "n-export")')
+                   and jsonb_path_exists(doc, '$.consent.history[*] ? (@.purpose == "marketing" && @.text_version == "m-export")'));
+    notes := notes || coalesce(s, 'consent rows before: ' || n3 || ', history entries: ' || coalesce(jsonb_array_length(doc #> '{consent,history}'), -1));
+
+    -- Clean up: remove the consent fa recorded for this test.
+    delete from public.consent_events where user_id = fa and text_version in ('n-export', 'm-export');
+    delete from public.consents where user_id = fa and version = 'n-export';
+
     -- A manager has no startup: no answers, evidence or scores at all.
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
