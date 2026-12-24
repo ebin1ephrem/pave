@@ -270,6 +270,33 @@
     border-radius: var(--radius-control);
   }
 
+  /* Interaction polish (shared UI; app and public site). CSS only, no GSAP. Every rule in this block
+     is inside prefers-reduced-motion: no-preference, under 400ms, ease-out, and never loops; with
+     reduced motion the plain state (today's full-width field) shows. Checked by
+     src/lib/interaction-polish.test.ts, which reads the block between these two markers.
+     interaction-polish:start */
+
+  /* Search expand (SearchField in components/patterns/pager.tsx, the only type="search" field): from
+     640px up it rests a little narrower and widens to its box on focus, and stays wide while it holds
+     text. Only the field's own width changes inside a box whose size is fixed by its parent, so
+     nothing next to it moves. Width, not transform, so the text is not stretched. */
+  @media (prefers-reduced-motion: no-preference) and (min-width: 640px) {
+    .field[type="search"] {
+      width: 86%;
+      transition:
+        border-color 180ms var(--ease-out-soft),
+        box-shadow 180ms var(--ease-out-soft),
+        width 220ms var(--ease-out-soft);
+    }
+
+    .field[type="search"]:focus,
+    .field[type="search"]:not(:placeholder-shown) {
+      width: 100%;
+    }
+  }
+
+  /* interaction-polish:end */
+
   textarea.field {
     height: auto;
     min-height: 108px;
