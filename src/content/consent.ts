@@ -48,7 +48,7 @@ export const CONSENT = {
     },
     {
       heading: "Who sees it",
-      body: "Program managers see the answers of the startups in their program. Customer admins see their own organisation. Merstra admins can open any startup, and each time is logged with a reason. We do not sell personal data.",
+      body: "Co-founders of the same startup can see the startup’s answers, evidence and results. Program managers see the answers of the startups in their program. Customer admins see their own organisation. Merstra admins can open any startup, and each time is logged with a reason. We do not sell personal data.",
     },
     {
       heading: "How long it is kept",

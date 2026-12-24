@@ -19,7 +19,7 @@ PAVE lets incubators, accelerators and similar programs measure how startups pro
 ## 4. Your content
 
 - Answers, evidence, links and files you add stay yours (or your startup’s).
-- You give Merstra the right to store, process and show them to the people entitled to see them (your program’s managers, your organisation’s admins and Merstra admins), to produce your results and reports, and to run the service.
+- You give Merstra the right to store, process and show them to the people entitled to see them (your program’s managers, your organisation’s admins and Merstra admins), to produce your results and reports, and to run the service. People you add as co-founders of your startup can see its answers, evidence and results.
 - Your program has agreed that **anonymised results are used for Merstra’s research**. Before research use we remove names and details that identify a startup or a person, and we publish only combined figures for groups of at least 5 startups.
 - Add only what you have the right to share. Do not upload other people’s personal data, or confidential material you are not allowed to share.
 - Delete requests: use getpave.si/privacy-request. You can download your data at getpave.si/account/privacy. Reports already downloaded by your program cannot be recalled. If you leave a startup, its answers and evidence stay with the startup and its program.

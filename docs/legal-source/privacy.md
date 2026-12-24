@@ -56,7 +56,7 @@ You can change your choice at any time from “Cookie settings” in the footer.
 
 We use trusted service providers (“processors”) for hosting, database and sign-in, email delivery, form protection, newsletters and website statistics. They handle data only to provide their service to us. We will send you the current list of providers on request at hello@getpave.si.
 
-Program managers see the answers of the startups in their program. Customer admins see their own organisation. Merstra admins can open any startup, and each time is logged with a reason. We do not sell personal data.
+Co-founders of the same startup can see the startup’s answers, evidence and results. Program managers see the answers of the startups in their program. Customer admins see their own organisation. Merstra admins can open any startup, and each time is logged with a reason. We do not sell personal data.
 
 ## 7. Transfers outside your country
 

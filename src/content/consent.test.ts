@@ -11,7 +11,7 @@ import { CONSENT, MARKETING_VERSION, NOTICE_VERSION, RESEARCH_VERSION } from "./
  * is updated in the same change.
  */
 const RECORDED = {
-  notice: { version: "2026-12-24", fingerprint: "2ea71bbbcf9e6bb3" },
+  notice: { version: "2026-12-24", fingerprint: "d1833f3723d3f2bf" },
   research: { version: "2026-11", fingerprint: "93af926564090baf" },
   marketing: { version: "2026-12", fingerprint: "f0899cd735f0dbf6" },
 };
