@@ -74,7 +74,8 @@ describe("with the cohort results off (now)", () => {
     for (const stage of [false, true]) {
       const { tones } = await renderHome({ cohort: false, stage });
       expect(alternates(tones), tones.join(" ")).toBe(true);
-      expect(tones.length).toBe(stage ? 9 : 8);
+      // The journey (in place of the two blocks it replaced) draws its own section with a top rule, as the climb does.
+      expect(tones.length).toBe(stage ? 7 : 6);
     }
   });
 });
@@ -94,8 +95,8 @@ describe("with the cohort results on", () => {
     expect((await renderHome({ cohort: true, dev: true })).html).toContain(`data-pending="${cohort.COHORT_PERMISSION_NOTE}"`);
     expect((await renderHome({ cohort: true, dev: false })).html).not.toContain("data-pending=");
     const { tones } = await renderHome({ cohort: true });
-    // Today's order: problem, product, steps, framework, evidence, report, in practice, audiences, questions.
-    expect(tones).toEqual(["white", "grey", "white", "grey", "white", "grey", "grey", "white", "grey"]);
+    // Today's order: problem, (the journey, its own section), framework, evidence, report, in practice, audiences, questions.
+    expect(tones).toEqual(["white", "grey", "white", "grey", "grey", "white", "grey"]);
     expect(alternates((await renderHome({ cohort: true, stage: true })).tones)).toBe(true);
   });
 });

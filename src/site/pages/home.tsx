@@ -15,6 +15,7 @@ import { DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
 import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content";
 import { CheckList, Eyebrow, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 import { Climb } from "@/site/components/climb";
+import { Journey } from "@/site/components/journey";
 import { CohortGridPreview, EvidenceGapPreview, ProfilePreview } from "@/site/components/visuals";
 import { LineReveal } from "@/site/motion/line-reveal";
 import { FaqList } from "./faq";
@@ -31,13 +32,17 @@ const PROBLEMS = [
   { title: "Reports built by hand.", body: "When the funder asks what the program achieved, the team spends weeks assembling an answer." },
 ];
 
-const DOES = [
+/** The three parts of the assessment: the journey's gates (src/site/components/journey.tsx). */
+export const DOES_HEADING = "One assessment, repeated three times, with evidence attached.";
+export const DOES = [
   { title: "Founders complete a structured assessment.", body: "Six short sections. Plain-language answer choices. An evidence slot on every question." },
   { title: "PAVE places each venture on a stage.", body: SHOW_STAGE_DETAIL ? HOME_SCORING_LINE : PROOF_ONLY_LINE },
   { title: "Managers see the whole cohort.", body: "Stage by dimension for every startup, the evidence behind it, and a list of what is still missing." },
 ];
 
-const STEPS = [
+/** The five steps: the journey's waypoints. */
+export const STEPS_HEADING = "From invitation to report in five steps.";
+export const STEPS = [
   { title: "Set up the program.", body: "Add your startups and invite founders by email." },
   { title: "Open the Benchmark.", body: "Founders answer and upload evidence. They can save and return." },
   { title: "Review the evidence.", body: "Accept it, mark it weak, or ask for more. Override a stage if you disagree, with a written reason." },
@@ -133,43 +138,21 @@ export default function Home() {
         </div>
       </Section>
 
-      {/* What PAVE does */}
-      <Section tone="subtle">
-        <div className="flex flex-wrap items-end justify-between gap-6">
-          <div className="max-w-[760px]">
-            <LineReveal className="display-md" text="One assessment, repeated three times, with evidence attached." />
-          </div>
+      {/* The journey: the five steps as waypoints along a road, the three parts of the assessment as
+          gates on its last stretch (src/site/components/journey.tsx, src/site/motion/journey-motion.tsx) */}
+      <Journey
+        heading={STEPS_HEADING}
+        action={
           <Button asChild variant="secondary">
             <Link to="/product">
               See how it works
             </Link>
           </Button>
-        </div>
-        <ol className="mt-12 grid gap-8 md:grid-cols-3 md:gap-10">
-          {DOES.map((d) => (
-            <li key={d.title} className="border-t border-line-strong pt-5">
-              <h3 className="text-[17px] leading-[1.25] tracking-[-0.02em]">{d.title}</h3>
-              <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{d.body}</p>
-            </li>
-          ))}
-        </ol>
-      </Section>
-
-      {/* How it works */}
-      <Section>
-        <SectionTitle title="From invitation to report in five steps." />
-        <ol className="mt-12 grid gap-8 sm:grid-cols-2 xl:grid-cols-5 xl:gap-6">
-          {STEPS.map((s, i) => (
-            <li key={s.title} className="border-t border-line pt-5">
-              <span className="font-display text-[13px] font-medium text-muted tabular-nums">
-                {String(i + 1).padStart(2, "0")}
-              </span>
-              <p className="mt-3 text-[15.5px] font-medium tracking-[-0.02em]">{s.title}</p>
-              <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{s.body}</p>
-            </li>
-          ))}
-        </ol>
-      </Section>
+        }
+        steps={STEPS}
+        caption={DOES_HEADING}
+        gates={DOES}
+      />
 
       {/* Framework */}
       <Section tone="subtle">

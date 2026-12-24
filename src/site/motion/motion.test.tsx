@@ -10,6 +10,55 @@ import { BALL_RADIUS, CLIMB_VIEWS, HEIGHT, ISO_ELEVATION, LABEL_DEPTH, LABEL_RIS
 import { BANDS } from "@/site/content";
 import { CLIMB_RISE, CLIMB_SCATTER, CLIMB_START_OPACITY, CLIMB_TIMING, CLIMB_WIDE_QUERY, DIMMED, HOP_HEIGHT, PIN_SCREENS, SHADOW_AT_APEX, SQUASH, TURN_EASE, climbMode, climbSchedule, glideUnits } from "./climb-motion";
 import { PAGE_TRANSITION_SELECTOR, ThreadLine, afterPageTransition } from "./thread-line";
+import { JOURNEY_SHADED, Journey, stepNumber } from "@/site/components/journey";
+import {
+  BALL_RADIUS as JOURNEY_BALL_RADIUS,
+  CAPTION,
+  CARD,
+  FINAL_VIEW,
+  GATE,
+  HOP,
+  HOP_HEIGHT as JOURNEY_HOP_HEIGHT,
+  JOURNEY_TIMING,
+  LIFT,
+  OFFSET,
+  PERSPECTIVE,
+  PITCH,
+  ROAD,
+  ROAD_SEGMENTS,
+  ROAD_WIDTH,
+  SCENE as JOURNEY_SCENE,
+  STOP_YAW,
+  ballAt,
+  billboard,
+  cameraMoves,
+  captionFoot,
+  gateFoot,
+  inside,
+  journeySchedule,
+  overlaps,
+  project,
+  sineInOut,
+  stopFoot,
+  stopRoad,
+  viewAt,
+  viewAtStop,
+  type JourneyBeat,
+  type Rect,
+} from "@/site/components/journey-geometry";
+import {
+  GATE_RISE,
+  JOURNEY_RISE,
+  JOURNEY_WIDE_QUERY,
+  PIN_SCREENS as JOURNEY_PIN_SCREENS,
+  SHADOW_AT_APEX as JOURNEY_SHADOW_AT_APEX,
+  SQUASH as JOURNEY_SQUASH,
+  TURN_EASE as JOURNEY_TURN_EASE,
+  journeyLayout,
+} from "./journey-motion";
+import Home, { DOES, DOES_HEADING, STEPS, STEPS_HEADING } from "@/site/pages/home";
+import { PROOF_ONLY_LINE } from "@/site/config";
+import { HOME_SCORING_LINE } from "@/site/stage-detail-content";
 import { COARSE_POINTER_QUERY, REDUCED_MOTION_QUERY, motionAllowed, watchMotion } from "./use-motion";
 
 const SRC = join(__dirname, "..", "..");
@@ -238,9 +287,10 @@ describe("motion rules", () => {
     }
   });
 
-  it("is used on the home hero and two section headings only, and the line is mounted once in the site layout", () => {
+  it("is used on the home hero and one section heading only, and the line is mounted once in the site layout", () => {
     const home = read(join(SRC, "site", "pages", "home.tsx"));
-    expect(home.match(/<LineReveal\b/g)).toHaveLength(3);
+    // The third ("One assessment, repeated three times...") became the journey's gate caption, not a heading.
+    expect(home.match(/<LineReveal\b/g)).toHaveLength(2);
     expect(home).toMatch(/<LineReveal\s+as="h1"/);
     const users = (dir: string): string[] =>
       readdirSync(dir).flatMap((n) => {
@@ -324,7 +374,7 @@ describe("GSAP stays on the public site and out of the app", () => {
   });
 
   it("starts loading GSAP only from inside an effect that runs with motion on", () => {
-    for (const name of ["thread-line.tsx", "line-reveal.tsx", "climb-motion.tsx"]) {
+    for (const name of ["thread-line.tsx", "line-reveal.tsx", "climb-motion.tsx", "journey-motion.tsx"]) {
       const src = read(join(MOTION_DIR, name));
       expect(src, name).toMatch(/useEffect\(\(\) => \{\s*if \(!enabled\) return;[\s\S]*?loadGsap\(\)/);
       expect(src.match(/loadGsap\(\)/g), name).toHaveLength(1);
@@ -612,5 +662,341 @@ describe("The climb (home page)", () => {
   it("draws the same final view on its own", () => {
     const alone = renderToStaticMarkup(createElement(ClimbStaircase));
     expect(html.endsWith(`${alone}</div></div></section>`)).toBe(true);
+  });
+});
+
+describe("The journey (home page)", () => {
+  const journeyProps = { heading: STEPS_HEADING, steps: STEPS, caption: DOES_HEADING, gates: DOES };
+  const html = renderToStaticMarkup(createElement(Journey, journeyProps));
+  const flat = renderToStaticMarkup(createElement(Journey, { ...journeyProps, shaded: false }));
+  const page = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Home)));
+  const component = read(join(SRC, "site", "components", "journey.tsx"));
+  const geometry = read(join(SRC, "site", "components", "journey-geometry.ts"));
+  const motion = read(join(MOTION_DIR, "journey-motion.tsx"));
+  const css = read(join(SRC, "index.css"));
+  const journeyCss = css.slice(css.indexOf("/* The journey (src/site/components/journey.tsx)"), css.indexOf("@media (prefers-reduced-motion: reduce)"));
+  const rules = [...journeyCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.replace(/\/\*[\s\S]*?\*\//g, "").trim(), body: m[2]! }));
+  const unit = (n: number) => `calc(${n} * var(--u))`;
+
+  /** The words exactly as the two blocks had them before (home.tsx at the last commit). */
+  const OLD = {
+    steps: "From invitation to report in five steps.",
+    does: "One assessment, repeated three times, with evidence attached.",
+    stepItems: [
+      ["Set up the program.", "Add your startups and invite founders by email."],
+      ["Open the Benchmark.", "Founders answer and upload evidence. They can save and return."],
+      ["Review the evidence.", "Accept it, mark it weak, or ask for more. Override a stage if you disagree, with a written reason."],
+      ["Plan the next 90 days.", "Each startup gets a short plan weighted to its weakest dimension."],
+      ["Repeat at Midline and Endline.", "PAVE carries earlier evidence forward and reports the change from first to last."],
+    ],
+    doesItems: [
+      ["Founders complete a structured assessment.", "Six short sections. Plain-language answer choices. An evidence slot on every question."],
+      ["PAVE places each venture on a stage.", PROOF_ONLY_LINE],
+      ["Managers see the whole cohort.", "Stage by dimension for every startup, the evidence behind it, and a list of what is still missing."],
+    ],
+  };
+  const pageText = textOf(page);
+  const count = (hay: string, needle: string) => hay.split(needle).length - 1;
+
+  it("keeps the two blocks' words exactly as before, each once on the page, and adds none", () => {
+    expect(STEPS_HEADING).toBe(OLD.steps);
+    expect(DOES_HEADING).toBe(OLD.does);
+    expect(STEPS.map((s) => [s.title, s.body])).toEqual(OLD.stepItems);
+    expect(DOES.map((d) => [d.title, d.body])).toEqual(OLD.doesItems);
+    for (const text of [OLD.steps, OLD.does, ...OLD.stepItems.flat(), ...OLD.doesItems.flat(), "See how it works"]) expect(count(pageText, text), text).toBe(1);
+    // The section says the heading, the button, the five numbered steps, the caption and the three gates, and nothing else.
+    const section = page.slice(page.indexOf('<section aria-labelledby="journey-heading"'), page.indexOf("</section>", page.indexOf('<section aria-labelledby="journey-heading"')));
+    const steps = OLD.stepItems.map(([t, b], i) => `${stepNumber(i)}${t}${b}`).join("");
+    expect(textOf(section)).toBe(`${OLD.steps}See how it works${steps}${OLD.does}${OLD.doesItems.flat().join("")}`);
+    expect(stepNumber(0)).toBe("01");
+    // The journey's own files hold no words: no sentence, no stage wording, nothing quoted from the page.
+    for (const src of [component, geometry, motion, journeyCss]) {
+      for (const text of [OLD.steps, OLD.does, ...OLD.stepItems.flat(), ...OLD.doesItems.flat()]) expect(src.includes(text), text).toBe(false);
+      expect(src).not.toMatch(/\b(Explore|Validate|Scale|Benchmark|Midline|Endline)\b|\blevels?\b/);
+    }
+  });
+
+  it("is two real ordered lists, in reading order, with the drawing hidden and nothing said twice", () => {
+    expect(html).toMatch(/^<section aria-labelledby="journey-heading"[^>]*><div[^>]*><div[^>]*><h2 id="journey-heading"/);
+    expect(html.match(/<ol class="journey-stops">/g)).toHaveLength(1);
+    expect(html.match(/<li class="journey-stop" data-journey-stop="\d">/g)).toHaveLength(5);
+    expect(html.match(/<li class="journey-gate" data-journey-gate="\d">/g)).toHaveLength(3);
+    expect(html).toMatch(/<div role="group" aria-labelledby="journey-gates-label" class="journey-gates"><div class="journey-caption-anchor"><div class="journey-card" data-journey-caption=""><p id="journey-gates-label" class="journey-caption">/);
+    // Steps before the caption, the caption before the gates.
+    expect(html.indexOf(OLD.stepItems[4]![1]!)).toBeLessThan(html.indexOf(OLD.does));
+    expect(html.indexOf(OLD.does)).toBeLessThan(html.indexOf(OLD.doesItems[0]![0]!));
+    // Gate titles stay headings, as before; step titles stay paragraphs.
+    for (const [t] of OLD.doesItems) expect(html).toContain(`<h3 class="journey-title">${t}</h3>`);
+    for (const [t] of OLD.stepItems) expect(html).toContain(`<p class="journey-title">${t}</p>`);
+    // Every aria-hidden element is empty of text: the words are never in a hidden copy.
+    for (const m of html.matchAll(/<(div|span) aria-hidden="true"[^>]*>/g)) {
+      const start = m.index! + m[0].length;
+      const rest = html.slice(start);
+      let depth = 1;
+      let end = 0;
+      for (const tag of rest.matchAll(/<(\/?)(div|span)\b[^>]*>/g)) {
+        depth += tag[1] ? -1 : 1;
+        if (depth === 0) {
+          end = tag.index!;
+          break;
+        }
+      }
+      expect(textOf(rest.slice(0, end)), m[0]).toBe("");
+    }
+    const home = read(join(SRC, "site", "pages", "home.tsx"));
+    expect(home.indexOf("<Journey")).toBeGreaterThan(home.indexOf("{/* Problem */}"));
+    expect(home.indexOf("<Journey")).toBeLessThan(home.indexOf("{/* Framework */}"));
+    expect(home).not.toMatch(/What PAVE does|How it works \*\/|SectionTitle title="From invitation/);
+  });
+
+  it("renders the final view when motion is off: no ball, no reserve, no inline styles, nothing hidden", () => {
+    expect(html).toContain('data-journey-mode="static"');
+    expect(html).toContain('data-journey-shaded=""');
+    expect(html).not.toMatch(/data-journey-ball|data-journey-contact|data-journey-reserve|style=|hidden(?!=)|visibility/);
+    expect(html).toMatch(/<div class="journey-scene mt-12"><div class="journey-view"><div class="journey-tilt" data-journey-tilt=""><div class="journey-yaw" data-journey-yaw=""><div class="journey-dolly" data-journey-dolly="">/);
+    // The final view is the CSS itself: yaw 0, looking down at the pitch, the world moved to the final target.
+    expect(journeyCss).toMatch(/\[data-journey-layout="scene"\] \.journey-tilt \{[^}]*transform: rotateX\(-52deg\);/);
+    expect(journeyCss).toMatch(/\[data-journey-layout="scene"\] \.journey-yaw \{\s*transform: rotateY\(0deg\);/);
+    expect(journeyCss).toContain(`transform: translate3d(0, 0, ${unit(-FINAL_VIEW.tz)});`);
+    expect(journeyCss).toMatch(/\[data-journey-layout="scene"\] \.journey-card \{[^}]*transform: rotateY\(0deg\) rotateX\(52deg\);/);
+    expect(FINAL_VIEW).toEqual({ yaw: 0, tx: 0, tz: -150 });
+    expect(PITCH).toBe(52);
+    // Nothing in the CSS starts hidden: chips are lime and every card shows, as at the end of the pin.
+    for (const r of rules.filter((r) => /\.journey-(card|plate|stop|gate|chip|chip-lime|caption|title|body)(?![\w-])/.test(r.selector))) expect(r.body, r.selector).not.toMatch(/opacity|visibility|display: none/);
+    expect(journeyCss).toMatch(/\.journey-chip-lime \{[^}]*background: var\(--color-accent\);/);
+  });
+
+  it("geometry: the CSS places the road, cards, gates and caption where journey-geometry.ts says", () => {
+    expect(JOURNEY_SCENE).toEqual({ width: 1200, height: 640 });
+    expect(journeyCss).toContain("aspect-ratio: 1200 / 640;");
+    expect(journeyCss).toContain("--u: calc(100cqw / 1200);");
+    expect(journeyCss).toContain(`perspective: ${(PERSPECTIVE / JOURNEY_SCENE.width) * 100}cqw;`);
+    for (let s = 1; s <= 5; s++) {
+      const f = stopFoot(s);
+      expect(journeyCss, `stop ${s}`).toMatch(new RegExp(`\\[data-journey-stop="${s}"\\] \\{\\s*--x: ${f.x};\\s*--z: ${f.z};`));
+    }
+    for (let g = 1; g <= 3; g++) {
+      const f = gateFoot(g);
+      expect(journeyCss, `gate ${g}`).toMatch(new RegExp(`\\[data-journey-gate="${g}"\\] \\{\\s*--x: ${f.x};\\s*--z: ${f.z};`));
+    }
+    expect(journeyCss).toMatch(new RegExp(`\\.journey-caption-anchor \\{\\s*--x: ${captionFoot().x};\\s*--z: ${captionFoot().z};`));
+    ROAD_SEGMENTS.forEach((seg, i) => expect(journeyCss, `road ${i + 1}`).toMatch(new RegExp(`\\[data-journey-road="${i + 1}"\\] \\{\\s*--rx: ${seg.x};\\s*--rz: ${seg.z};\\s*--rl: ${seg.length};\\s*--rt: ${seg.turn};`)));
+    expect(ROAD_SEGMENTS.map((s) => s.turn)).toEqual([0, 18.74, 0]);
+    // Cards and gates stand OFFSET behind the road; the road is ROAD_WIDTH wide.
+    expect(stopRoad(1).z - stopFoot(1).z).toBe(OFFSET);
+    expect(journeyCss).toContain(`height: ${unit(ROAD_WIDTH)};`);
+    expect(journeyCss).toContain(`width: ${unit(CARD.width)};`);
+    expect(journeyCss).toContain(`left: ${unit(-CARD.width / 2)};`);
+    expect(journeyCss).toContain(`padding: ${unit(CARD.padding)};`);
+    expect(journeyCss).toContain(`font-size: ${unit(CARD.title)};`);
+    expect(journeyCss).toContain(`font-size: ${unit(CARD.body)};`);
+    expect(journeyCss).toContain(`bottom: ${unit(GATE.posts)};`);
+    expect(journeyCss).toContain(`font-size: ${unit(CAPTION.font)};`);
+    expect(journeyCss).toMatch(/\.journey-ball \{[^}]*width: calc\(16 \* var\(--u\)\);[^}]*transform-origin: 50% 100%;/);
+    expect(JOURNEY_BALL_RADIUS * 2).toBe(16);
+    // The projection agrees with the CSS chain: the target of the final view lands in the middle of the scene.
+    expect(project({ x: 0, y: 0, z: FINAL_VIEW.tz }, FINAL_VIEW)).toEqual({ x: 0, y: 0, scale: 1 });
+  });
+
+  /** Estimated text heights (units): greedy wrapping with wide average glyphs, so real text is no taller. */
+  const wrap = (text: string, font: number, width: number, em: number) => {
+    let n = 1;
+    let line = 0;
+    for (const w of text.split(" ")) {
+      const ww = w.length * font * em;
+      if (line === 0) line = ww;
+      else if (line + font * 0.28 + ww <= width) line += font * 0.28 + ww;
+      else {
+        n++;
+        line = ww;
+      }
+    }
+    return n;
+  };
+  const inner = CARD.width - 2 * CARD.padding;
+  const textHeight = (title: string, body: string) => wrap(title, CARD.title, inner, 0.53) * CARD.title * CARD.titleLeading + 6 + wrap(body, CARD.body, inner, 0.55) * CARD.body * CARD.bodyLeading;
+  const cardHeight = (i: number) => 2 * CARD.padding + CARD.chip + CARD.gap + textHeight(OLD.stepItems[i]![0]!, OLD.stepItems[i]![1]!);
+  /** Gate 2's body is the longer scoring line once stage detail is shown: plan for the longer of the two. */
+  const gateBodies = [OLD.doesItems[0]![1]!, HOME_SCORING_LINE.length > PROOF_ONLY_LINE.length ? HOME_SCORING_LINE : PROOF_ONLY_LINE, OLD.doesItems[2]![1]!];
+  const gateHeight = (i: number) => GATE.posts + 2 * CARD.padding + textHeight(OLD.doesItems[i]![0]!, gateBodies[i]!);
+  const captionWidth = OLD.does.length * CAPTION.font * 0.55 + 20;
+
+  it("never covers or clips text: at every moment of the pin, everything shown is inside the scene and apart", () => {
+    const { beats, total } = journeySchedule();
+    const hopAt = (stop: number) => beats.find((b) => b.kind === "hop" && b.stop === stop)!.at;
+    const gateAt = (gate: number) => beats.find((b) => b.kind === "gate" && b.gate === gate)!.at;
+    let samples = 0;
+    for (let t = 0; t <= total + 1e-9; t += total / 800) {
+      const view = viewAt(t);
+      const shown: { id: string; box: Rect; text: Rect }[] = [];
+      const add = (id: string, box: Rect & { scale: number }, below: number) =>
+        shown.push({ id, box, text: { left: box.left + CARD.padding * box.scale, right: box.right - CARD.padding * box.scale, top: box.top + CARD.padding * box.scale, bottom: box.bottom - (CARD.padding + below) * box.scale } });
+      for (let s = 1; s <= 5; s++) {
+        // A card shows from the start of its reveal (half a unit early, to be safe), lifted at most.
+        if (s > 1 && t < hopAt(s) - JOURNEY_TIMING.reveal - 0.5) continue;
+        add(`card ${s}`, billboard(stopFoot(s), CARD.width, cardHeight(s - 1), view, LIFT), 0);
+      }
+      for (let g = 1; g <= 3; g++) {
+        if (t < gateAt(g)) continue;
+        // A gate rises from GATE_RISE below its place.
+        add(`gate ${g}`, billboard(gateFoot(g), GATE.width, gateHeight(g - 1) + GATE_RISE, view, -GATE_RISE), GATE.posts);
+      }
+      if (t >= gateAt(1)) {
+        const box = billboard(captionFoot(), captionWidth, CAPTION.height, view, 0, true);
+        shown.push({ id: "caption", box, text: box });
+      }
+      for (const { id, box } of shown) expect(inside(box), `${id} at ${t.toFixed(2)}: ${JSON.stringify(box)}`).toBe(true);
+      for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) expect(overlaps(shown[i]!.box, shown[j]!.box), `${shown[i]!.id} / ${shown[j]!.id} at ${t.toFixed(2)}`).toBe(false);
+      // The ball, at the top of a hop included, never crosses any text.
+      const hop = beats.find((b) => b.kind === "hop" && t >= b.at && t <= b.at + HOP);
+      const ball = billboard(ballAt(t), 2 * JOURNEY_BALL_RADIUS, 2 * JOURNEY_BALL_RADIUS, view, hop ? JOURNEY_HOP_HEIGHT : 0);
+      for (const { id, text } of shown) expect(overlaps(ball, text), `ball over ${id} at ${t.toFixed(2)}`).toBe(false);
+      samples++;
+    }
+    expect(samples).toBeGreaterThan(700);
+    // The final (static) view frames all eight and the caption, apart, in two rows.
+    const final = [1, 2, 3, 4, 5].map((s) => billboard(stopFoot(s), CARD.width, cardHeight(s - 1), FINAL_VIEW)).concat([1, 2, 3].map((g) => billboard(gateFoot(g), GATE.width, gateHeight(g - 1), FINAL_VIEW)));
+    for (const box of final) expect(inside(box)).toBe(true);
+    for (let i = 0; i < final.length; i++) for (let j = i + 1; j < final.length; j++) expect(overlaps(final[i]!, final[j]!)).toBe(false);
+  });
+
+  it("keeps text at 13px or more on screen, and the pinned stage within 100vh, at 1024x700 to 1900x910", () => {
+    let smallest = 1;
+    for (let t = 0; t <= journeySchedule().total; t += 0.05) {
+      const view = viewAt(t);
+      for (let s = 1; s <= 5; s++) smallest = Math.min(smallest, project(stopFoot(s), view).scale);
+      for (let g = 1; g <= 3; g++) smallest = Math.min(smallest, project(gateFoot(g), view).scale);
+    }
+    for (const [vw, vh] of [[1024, 700], [1024, 768], [1280, 700], [1280, 800], [1440, 900], [1900, 910]] as const) {
+      const shell = Math.min(vw, 1200) - 72;
+      const width = Math.min(shell, (vh - 170) * (JOURNEY_SCENE.width / JOURNEY_SCENE.height));
+      const u = width / JOURNEY_SCENE.width;
+      for (const size of [CARD.body, CARD.title, CAPTION.font, 17]) expect(size * u * smallest, `${vw}x${vh}: ${size} units`).toBeGreaterThanOrEqual(13);
+      // The heading, capped, fits on one line beside the button (average glyph 0.5em, the button 170px).
+      const heading = Math.min(Math.min(Math.max(30, 0.04 * vw), 54), 0.035 * vw, 44);
+      expect(OLD.steps.length * heading * 0.5 + 24 + 170, `${vw}x${vh} heading`).toBeLessThanOrEqual(shell);
+      // py-6 above and below, the heading row (the button is 46px high), mt-4, the scene.
+      const stage = 24 + Math.max(heading * 1.06, 46) + 16 + width * (JOURNEY_SCENE.height / JOURNEY_SCENE.width) + 24;
+      expect(stage, `${vw}x${vh} stage`).toBeLessThanOrEqual(vh);
+    }
+    expect(journeyCss).toMatch(/\[data-journey-mode="pin"\] \.journey-scene \{\s*max-width: calc\(\(100vh - 170px\) \* 1200 \/ 640\);/);
+    expect(journeyCss).toMatch(/\[data-journey-mode="pin"\] \.journey-heading \{\s*font-size: min\(var\(--text-display-2\), 3\.5vw, 44px\);/);
+    expect(component).toContain('mode === "pin" ? "py-6" : "py-16 md:py-24 xl:py-32"');
+    expect(component).toContain('mode === "pin" ? "mt-4" : "mt-12"');
+    // Nothing of the drawing may widen the page.
+    expect(html).toMatch(/^<section [^>]*class="journey overflow-x-clip border-t border-line"/);
+  });
+
+  it("is a plain list on small screens and touch: the drawing hidden, no 3D outside the scene", () => {
+    expect(journeyLayout("rise", true)).toBe("list");
+    expect(journeyLayout("rise", false)).toBe("list");
+    expect(journeyLayout("static", false)).toBe("list");
+    expect(journeyLayout("static", true)).toBe("scene");
+    expect(journeyLayout("pin", true)).toBe("scene");
+    expect(html).toContain('data-journey-layout="list"');
+    expect(journeyCss).toMatch(/:is\(\.journey-ground, \.journey-shadow, \.journey-posts, \.journey-plate-bg\) \{\s*display: none;/);
+    // Every rule that places or turns things in 3D applies to the scene only (the shadow is hidden in the list).
+    for (const r of rules.filter((r) => /transform|perspective|preserve-3d|aspect-ratio|cqw/.test(r.body))) {
+      expect(r.selector, r.selector).toMatch(/^\[data-journey-layout="scene"\]|^\[data-journey-mode="pin"\]|^\.journey-(shadow|ball|contact)$/);
+    }
+  });
+
+  it("chooses pin on wide screens with a fine pointer (the climb's query), a one-time rise elsewhere, static without motion", () => {
+    expect(JOURNEY_WIDE_QUERY).toBe(CLIMB_WIDE_QUERY);
+    expect(motion).toContain("const mode = climbMode({ motion, fine, wide, failed });");
+    expect(motion).toMatch(/\.catch\(\(\) => \{\s*if \(!cancelled\) setFailed\(true\);/);
+    expect(JOURNEY_PIN_SCREENS).toBe(4);
+    expect(motion).toMatch(/pin: el,\s*pinSpacing: false,\s*start: "center center",\s*end: \(\) => `\+=\$\{space\.offsetHeight\}`,\s*scrub: true,\s*invalidateOnRefresh: true,/);
+    expect(component).toMatch(/\{mode === "pin" && <div ref=\{reserve\} \{\.\.\.\{ \[JOURNEY_RESERVE_ATTR\]: "" \}\} aria-hidden="true" className="h-\[400vh\]" \/>\}\s*<\/section>/);
+    expect(motion).toMatch(/ScrollTrigger\.refresh\(\);\s*const touched = [^\n]*\n\s*undo = \(\) => \{\s*timeline\.scrollTrigger\?\.kill\(true\);\s*timeline\.kill\(\);\s*gsap\.set\(touched, \{ clearProps: "all" \}\);\s*ScrollTrigger\.refresh\(\);/);
+    expect(motion).toContain("const px = (units: number) => () => (units * scene.clientWidth) / SCENE.width;");
+  });
+
+  it("tells the story in order: roll and hop to each waypoint, the gates on the last stretch, then the final view", () => {
+    const { beats, total } = journeySchedule();
+    expect(beats.map((b) => (b.kind === "roll" || b.kind === "hop" ? `${b.kind} ${b.stop}` : b.kind === "gate" ? `gate ${b.gate}` : b.kind))).toEqual([
+      "roll 2", "hop 2", "roll 3", "hop 3", "roll 4", "hop 4", "roll 5", "gate 1", "gate 2", "gate 3", "hop 5", "final",
+    ]);
+    for (let i = 1; i < beats.length; i++) expect(beats[i]!.at).toBeGreaterThanOrEqual(beats[i - 1]!.at);
+    // The gates rise while the ball is on the near stretch, after the camera has settled there.
+    const leg = beats.find((b) => b.kind === "roll" && b.stop === 5) as Extract<JourneyBeat, { kind: "roll" }>;
+    const nearStart = leg.at + leg.times[2]!;
+    for (const b of beats.filter((b) => b.kind === "gate")) {
+      expect(b.at).toBeGreaterThanOrEqual(nearStart);
+      expect(b.at).toBeLessThan(leg.at + leg.duration);
+      expect(ballAt(b.at).z).toBe(ROAD.near);
+    }
+    const settle = cameraMoves().find((m) => m.at === leg.at)!;
+    expect(settle.at + settle.duration).toBeCloseTo(nearStart, 6);
+    // The ball is on the road under each waypoint when it hops, and ends at waypoint 5.
+    for (const b of beats.filter((b) => b.kind === "hop")) expect(ballAt(b.at)).toEqual(stopRoad((b as { stop: number }).stop));
+    expect(ballAt(total)).toEqual(stopRoad(5));
+    // On a 900px-high screen: a hop well under 400px of scroll, and no turn faster than 12 degrees per 100px.
+    const pxPerUnit = (JOURNEY_PIN_SCREENS * 900) / total;
+    expect(HOP * pxPerUnit).toBeLessThan(400);
+    let from = viewAtStop(1);
+    for (const m of cameraMoves()) {
+      const degrees = Math.abs(m.view.yaw - from.yaw);
+      expect(degrees, "a sway of at most about 12 degrees per stretch").toBeLessThanOrEqual(12);
+      expect((degrees / (m.duration * pxPerUnit)) * 100).toBeLessThanOrEqual(12);
+      from = m.view;
+    }
+    expect(STOP_YAW.every((y) => Math.abs(y) <= 6)).toBe(true);
+    expect(sineInOut(0)).toBe(0);
+    expect(sineInOut(1)).toBe(1);
+    expect(sineInOut(0.5)).toBeCloseTo(0.5, 10);
+  });
+
+  it("turns the cards, gates, caption and ball back by exactly the camera's yaw, in the same tweens", () => {
+    expect(JOURNEY_TURN_EASE).toBe("sine.inOut");
+    expect(motion).toContain("const billboards = [...cards, ...gateCards, caption, ball];");
+    expect(motion).toMatch(
+      /const turn = \{ duration, ease: TURN_EASE \};\s*timeline\.to\(yaw, \{ rotationY: view\.yaw, \.\.\.turn \}, at\);\s*timeline\.to\(dolly, \{ x: px\(-view\.tx\), z: px\(-view\.tz\), \.\.\.turn \}, at\);\s*timeline\.to\(billboards, \{ rotationY: -view\.yaw, \.\.\.turn \}, at\);/,
+    );
+    expect(motion).toContain("timeline.set(billboards, { rotationY: -first.yaw, rotationX: PITCH }, 0);");
+    expect(motion).toContain("for (const m of cameraMoves()) move(m.view, m.at, m.duration);");
+    // The yaw turns only in camera moves.
+    expect(motion.match(/rotationY:/g)).toHaveLength(4);
+  });
+
+  it("lifts a reached card and turns its chip lime; dims the one left behind on its plate and chip, its title still 4.5:1", () => {
+    expect(DIMMED).toBe(0.45);
+    expect(motion).toContain('import { CLIMB_WIDE_QUERY, DIMMED, climbMode, type ClimbMode } from "./climb-motion";');
+    expect(motion).toContain("timeline.to(plates[i]!, { y: px(-LIFT), duration: JOURNEY_TIMING.dim, ease: \"power2.out\" }, land - 0.1);");
+    expect(motion).toContain("timeline.to(limes[i]!, { opacity: 1, duration: JOURNEY_TIMING.dim }, land - 0.1);");
+    expect(motion).toContain('timeline.to(plates[i - 1]!, { y: 0, "--journey-ink": 0, duration: JOURNEY_TIMING.dim }, land - 0.1);');
+    expect(motion).toContain("timeline.to([plateBgs[i - 1]!, limes[i - 1]!], { opacity: DIMMED, duration: JOURNEY_TIMING.dim }, land - 0.1);");
+    // Opacity never on an element with 3D children: not the lists, items, world or camera.
+    expect(motion).not.toMatch(/\.(?:to|set|from)\((?:stops|gateItems|dolly|yaw|tilt),\s*\{[^}]*opacity/);
+    expect(css).toMatch(/\.journey-title \{\s*color: color-mix\(in srgb, var\(--color-ink\) calc\(var\(--journey-ink, 1\) \* 100%\), var\(--color-muted\)\);/);
+  });
+
+  it("animates only transform and opacity (and the titles' one variable), with no onUpdate, loop or timer", () => {
+    const allowed = new Set(["x", "y", "z", "rotationX", "rotationY", "scale", "scaleX", "scaleY", "opacity", "duration", "ease", "clearProps", '"--journey-ink"', "scrollTrigger", "trigger", "start", "once"]);
+    const keys = [...motion.matchAll(/\.(?:to|set|from)\(\s*[^,]+,\s*\{([^}]*)\}/g)].flatMap((m) => [...m[1]!.matchAll(/(?:^|,)\s*("?[\w-]+"?)\s*:/g)].map((k) => k[1]!));
+    expect(keys.length).toBeGreaterThan(30);
+    for (const k of keys) expect(allowed, k).toContain(k);
+    for (const spread of [JOURNEY_SQUASH, JOURNEY_SHADOW_AT_APEX]) for (const k of Object.keys(spread)) expect(allowed).toContain(k);
+    for (const src of [component, geometry, motion]) expect(src).not.toMatch(/repeat|yoyo|setTimeout|setInterval|requestAnimationFrame|onUpdate|snap/);
+    for (const src of [component, motion]) expect(src).not.toMatch(/mouse\w*|["']pointer\w*["']|["']touch\w*["']|\b(client|page|screen|offset|movement)[XY]\b/);
+  });
+
+  it("rises each item once in under 400 ms on small screens and touch", () => {
+    expect(JOURNEY_RISE.durationS).toBeLessThan(0.4);
+    expect(motion).toMatch(/scrollTrigger: \{ trigger: item, start: "top 92%", once: true \}/);
+  });
+
+  it("uses the accent only on the road's centre line and the reached chips, and keeps every gradient and shadow in the shading block", () => {
+    expect(JOURNEY_SHADED).toBe(true);
+    expect(flat).not.toContain("data-journey-shaded");
+    for (const r of rules.filter((r) => /--color-accent/.test(r.body))) expect(r.selector, r.selector).toMatch(/\.journey-road-line$|\.journey-chip-lime$/);
+    expect(journeyCss).toMatch(/\.journey-road-line \{[^}]*border-top: calc\(3 \* var\(--u\)\) dashed var\(--color-accent\);/);
+    const shaded = rules.filter((r) => /gradient|shadow/i.test(r.body));
+    expect(shaded.length).toBeGreaterThanOrEqual(6);
+    for (const r of shaded) for (const sel of r.selector.split(",")) expect(sel.trim(), sel).toMatch(/^\[data-journey-shaded\] /);
+    for (const r of rules.filter((r) => !r.selector.startsWith("[data-journey-shaded]"))) expect(r.body, r.selector).not.toMatch(/gradient|shadow|color-mix\(in srgb, var\(--color-(?!ink\) calc)/);
+    expect(journeyCss).not.toMatch(/filter|blur|drop-shadow|backdrop|#[0-9a-f]{3,8}\b|rgba?\(/i);
+    // The ground under the cards stays between subtle and canvas (see the contrast test).
+    expect(journeyCss).toContain("background: radial-gradient(ellipse 50% 50% at 50% 50%, var(--color-subtle), transparent 80%);");
   });
 });

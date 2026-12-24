@@ -1009,6 +1009,7 @@
       transition: width 200ms var(--ease-out);
     }
   }
+
 }
 
 @keyframes footer-step-in {
@@ -1021,6 +1022,417 @@
 @keyframes line-reveal-safety {
   to {
     opacity: 1;
+  }
+}
+
+@layer utilities {
+  /* The journey (src/site/components/journey.tsx) ---------------------------------------------
+     The five steps as waypoint cards along a road, the three parts of the assessment as gates on its
+     last stretch. Two layouts (data-journey-layout):
+     - "list" (small screens, touch): a plain vertical list. These rules are the base.
+     - "scene" (wide screens, with motion or without): a CSS 3D scene. Every size is in units of the
+       scene's width (--u: 1/1200 of it, the numbers in journey-geometry.ts). The camera looks down at
+       52deg from 3000 units (250cqw); the final view (yaw 0, the world moved 150 units towards the
+       viewer) is the CSS itself, so the static page shows it. Cards, gates and the caption stand on
+       their feet and are turned back by the camera's turn, so they face the viewer: rotateX(52deg).
+     Opacity is set only on the card turners (2D inside), the plate backgrounds, chips and shadows,
+     never on an element with 3D children. Shading lives in its own block below. */
+  /* The drawing shows in the scene only. */
+  :is(.journey-ground, .journey-shadow, .journey-posts, .journey-plate-bg) {
+    display: none;
+  }
+
+  [data-journey-layout="scene"] :is(.journey-ground, .journey-shadow, .journey-posts, .journey-plate-bg) {
+    display: block;
+  }
+
+  .journey-stops {
+    display: grid;
+  }
+
+  .journey-stop {
+    border-top: 1px solid var(--color-line);
+    padding-block: 20px;
+  }
+
+  .journey-plate {
+    position: relative;
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    column-gap: 16px;
+  }
+
+  .journey-gate-plate {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .journey-chip {
+    position: relative;
+    grid-row: span 2;
+    display: grid;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 50%;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .journey-chip-lime {
+    position: absolute;
+    inset: -1px;
+    border-radius: 50%;
+    background: var(--color-accent);
+  }
+
+  .journey-number,
+  .journey-title,
+  .journey-body {
+    position: relative;
+  }
+
+  .journey-title {
+    color: color-mix(in srgb, var(--color-ink) calc(var(--journey-ink, 1) * 100%), var(--color-muted));
+    font-size: 15.5px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+  }
+
+  .journey-body {
+    margin-top: 6px;
+    color: var(--color-muted);
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+
+  .journey-gates {
+    margin-top: 48px;
+  }
+
+  .journey-caption {
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  .journey-gate-list {
+    display: grid;
+    margin-top: 20px;
+  }
+
+  .journey-gate {
+    border-top: 1px solid var(--color-line-strong);
+    padding-block: 20px;
+  }
+
+  /* The scene ------------------------------------------------------------------------------------ */
+  /* Pinned, the scene is as wide as the column and at most 100vh - 170px high (the heading row, the
+     padding and some room), so the stage fits a 700px-high screen. The heading is capped so it stays
+     on one line beside the button from 1024px. */
+  [data-journey-mode="pin"] .journey-heading {
+    font-size: min(var(--text-display-2), 3.5vw, 44px);
+  }
+
+  [data-journey-mode="pin"] .journey-scene {
+    max-width: calc((100vh - 170px) * 1200 / 640);
+  }
+
+  [data-journey-layout="scene"] .journey-scene {
+    position: relative;
+    width: 100%;
+    margin-inline: auto;
+    aspect-ratio: 1200 / 640;
+    container-type: inline-size;
+  }
+
+  [data-journey-layout="scene"] .journey-view {
+    position: absolute;
+    inset: 0;
+    perspective: 250cqw;
+  }
+
+  [data-journey-layout="scene"] .journey-tilt {
+    --u: calc(100cqw / 1200);
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    transform-style: preserve-3d;
+    transform: rotateX(-52deg);
+  }
+
+  [data-journey-layout="scene"] :is(.journey-yaw, .journey-dolly, .journey-ground, .journey-stops, .journey-stop, .journey-gates, .journey-caption-anchor, .journey-gate-list, .journey-gate) {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    transform-style: preserve-3d;
+  }
+
+  [data-journey-layout="scene"] .journey-yaw {
+    transform: rotateY(0deg);
+  }
+
+  /* The final view looks at z = -150: the world moves 150 units towards the viewer. */
+  [data-journey-layout="scene"] .journey-dolly {
+    transform: translate3d(0, 0, calc(150 * var(--u)));
+  }
+
+  /* The ground and the road lie flat (rotateX(90deg)) on y = 0. Each piece of road is turned about the
+     vertical to its direction, and drawn 56 units (its width) longer so the pieces meet at the corners. */
+  [data-journey-layout="scene"] .journey-ground-plane {
+    position: absolute;
+    top: calc(-400 * var(--u));
+    left: calc(-700 * var(--u));
+    width: calc(1400 * var(--u));
+    height: calc(800 * var(--u));
+    transform: translate3d(0, calc(0.5 * var(--u)), calc(20 * var(--u))) rotateX(90deg);
+  }
+
+  [data-journey-layout="scene"] .journey-road {
+    position: absolute;
+    top: calc(-28 * var(--u));
+    left: calc((var(--rl) + 56) * -0.5 * var(--u));
+    width: calc((var(--rl) + 56) * var(--u));
+    height: calc(56 * var(--u));
+    background: var(--color-line-strong);
+    transform: translate3d(calc(var(--rx) * var(--u)), 0, calc(var(--rz) * var(--u))) rotateY(calc(var(--rt) * 1deg)) rotateX(90deg);
+  }
+
+  [data-journey-road="1"] {
+    --rx: 0;
+    --rz: -170;
+    --rl: 1120;
+    --rt: 0;
+  }
+
+  [data-journey-road="2"] {
+    --rx: 0;
+    --rz: 20;
+    --rl: 1182.71;
+    --rt: 18.74;
+  }
+
+  [data-journey-road="3"] {
+    --rx: 0;
+    --rz: 210;
+    --rl: 1120;
+    --rt: 0;
+  }
+
+  /* The centre line: static, dashed, in the accent. */
+  [data-journey-layout="scene"] .journey-road-line {
+    position: absolute;
+    top: calc(26.5 * var(--u));
+    right: calc(28 * var(--u));
+    left: calc(28 * var(--u));
+    border-top: calc(3 * var(--u)) dashed var(--color-accent);
+  }
+
+  /* Cards, gates and the caption stand on their feet: 44 units behind the road's centre line. */
+  [data-journey-layout="scene"] :is(.journey-stop, .journey-gate, .journey-caption-anchor) {
+    transform: translate3d(calc(var(--x) * var(--u)), 0, calc(var(--z) * var(--u)));
+  }
+
+  [data-journey-stop="1"] {
+    --x: -420;
+    --z: -214;
+  }
+
+  [data-journey-stop="2"] {
+    --x: -140;
+    --z: -214;
+  }
+
+  [data-journey-stop="3"] {
+    --x: 140;
+    --z: -214;
+  }
+
+  [data-journey-stop="4"] {
+    --x: 420;
+    --z: -214;
+  }
+
+  [data-journey-stop="5"] {
+    --x: 420;
+    --z: 166;
+  }
+
+  [data-journey-gate="1"] {
+    --x: -420;
+    --z: 166;
+  }
+
+  [data-journey-gate="2"] {
+    --x: -140;
+    --z: 166;
+  }
+
+  [data-journey-gate="3"] {
+    --x: 140;
+    --z: 166;
+  }
+
+  .journey-caption-anchor {
+    --x: -576;
+    --z: -164;
+  }
+
+  /* The turner: faces the viewer at the final view (yaw 0), so rotateY(-0deg) rotateX(52deg). */
+  [data-journey-layout="scene"] .journey-card {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    transform: rotateY(0deg) rotateX(52deg);
+  }
+
+  [data-journey-layout="scene"] .journey-plate {
+    position: absolute;
+    bottom: 0;
+    left: calc(-128 * var(--u));
+    display: block;
+    box-sizing: border-box;
+    width: calc(256 * var(--u));
+    padding: calc(16 * var(--u));
+  }
+
+  [data-journey-layout="scene"] .journey-gate-plate {
+    bottom: calc(22 * var(--u));
+  }
+
+  [data-journey-layout="scene"] .journey-plate-bg {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    border: 1px solid var(--color-line-strong);
+    border-radius: calc(10 * var(--u));
+    background: var(--color-canvas);
+  }
+
+  /* A gate: a beam across the top of its plate and two posts down to the ground. */
+  [data-journey-layout="scene"] .journey-gate-plate > .journey-plate-bg {
+    border-top: calc(4 * var(--u)) solid var(--color-ink);
+  }
+
+  [data-journey-layout="scene"] .journey-posts {
+    position: absolute;
+    top: 100%;
+    right: calc(18 * var(--u));
+    left: calc(18 * var(--u));
+    height: calc(22 * var(--u));
+    border-right: calc(4 * var(--u)) solid var(--color-ink);
+    border-left: calc(4 * var(--u)) solid var(--color-ink);
+  }
+
+  [data-journey-layout="scene"] .journey-chip {
+    width: calc(32 * var(--u));
+    height: calc(32 * var(--u));
+    font-size: calc(17 * var(--u));
+  }
+
+  [data-journey-layout="scene"] .journey-title {
+    margin-top: calc(10 * var(--u));
+    font-size: calc(20 * var(--u));
+    line-height: 1.2;
+  }
+
+  [data-journey-layout="scene"] .journey-gate-plate .journey-title {
+    margin-top: 0;
+  }
+
+  [data-journey-layout="scene"] .journey-body {
+    margin-top: calc(6 * var(--u));
+    font-size: calc(18.5 * var(--u));
+    line-height: 1.45;
+  }
+
+  /* The gates' caption: one line on a canvas plate, its bottom left corner on its foot. */
+  [data-journey-layout="scene"] .journey-caption {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    padding: calc(6 * var(--u)) calc(10 * var(--u));
+    border-radius: calc(6 * var(--u));
+    background: var(--color-canvas);
+    font-family: var(--font-sans);
+    font-size: calc(17 * var(--u));
+    line-height: calc(18 * var(--u));
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  /* Soft shadows on the ground under each card and gate (drawn by the shading only). */
+  .journey-shadow {
+    position: absolute;
+    top: calc(-18 * var(--u));
+    left: calc(-120 * var(--u));
+    width: calc(240 * var(--u));
+    height: calc(36 * var(--u));
+    border-radius: 50%;
+    transform: translateY(calc(-0.5 * var(--u))) rotateX(90deg);
+  }
+
+  /* The ball (pin mode only): turned to face the viewer by GSAP, resting on its lowest point. */
+  .journey-ball {
+    position: absolute;
+    top: calc(-16 * var(--u));
+    left: calc(-8 * var(--u));
+    width: calc(16 * var(--u));
+    height: calc(16 * var(--u));
+    border-radius: 50%;
+    background: var(--color-ink);
+    opacity: 0;
+    transform-origin: 50% 100%;
+  }
+
+  .journey-contact {
+    position: absolute;
+    top: calc(-9 * var(--u));
+    left: calc(-15 * var(--u));
+    width: calc(30 * var(--u));
+    height: calc(18 * var(--u));
+    border-radius: 50%;
+    opacity: 0;
+  }
+
+  /* Shading (JOURNEY_SHADED in journey.tsx): every gradient and shadow of the journey, and only here.
+     Mixes of existing tokens only. The ground stays between subtle and canvas, so muted text on a
+     dimmed plate still reads at 4.5:1. */
+  [data-journey-shaded] .journey-ground-plane {
+    background: radial-gradient(ellipse 50% 50% at 50% 50%, var(--color-subtle), transparent 80%);
+  }
+
+  [data-journey-shaded] .journey-road {
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--color-line-strong) 80%, var(--color-ink-3)), var(--color-line-strong) 30%, var(--color-line-strong) 70%, color-mix(in srgb, var(--color-line-strong) 80%, var(--color-ink-3)));
+  }
+
+  [data-journey-shaded] .journey-plate-bg {
+    box-shadow: 0 calc(10 * var(--u)) calc(24 * var(--u)) color-mix(in srgb, var(--color-ink) 10%, transparent);
+  }
+
+  [data-journey-shaded] .journey-shadow {
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--color-ink) 16%, transparent), transparent);
+  }
+
+  [data-journey-shaded] .journey-ball {
+    background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--color-canvas) 70%, var(--color-ink-3)) 0, var(--color-ink-3) 40%, var(--color-ink) 100%);
+  }
+
+  [data-journey-shaded] .journey-contact {
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--color-ink) 32%, transparent), transparent);
   }
 }
 
