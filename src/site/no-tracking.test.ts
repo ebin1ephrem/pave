@@ -59,6 +59,7 @@ describe("no pointer, mouse or scroll tracking", () => {
   it("covers the scroll motion (src/site/motion): no listeners or positions of its own, and nothing stored, sent or logged", () => {
     const motion = files.filter((f) => f.path.startsWith("src/site/motion/"));
     expect(motion.map((f) => f.path).sort()).toEqual([
+      "src/site/motion/climb-motion.tsx",
       "src/site/motion/gsap-bundle.ts",
       "src/site/motion/gsap-loader.ts",
       "src/site/motion/line-reveal.tsx",

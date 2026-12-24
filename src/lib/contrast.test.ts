@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { CLIMB_FACES } from "@/site/components/climb";
 
 // Contrast floors for the text and control colours (WCAG 2.1 AA), read from the tokens in
 // src/index.css, so a later change cannot quietly lower them. Small text: 4.5:1 (1.4.3). Borders of
@@ -69,6 +70,12 @@ describe("contrast floors read from src/index.css", () => {
   it("no scope overrides the text or control tokens with a lower value", () => {
     const outside = css.replace(theme, "");
     expect(outside).not.toMatch(/--color-(muted|faint|on-dark-faint|on-dark-muted|line-control):/);
+  });
+
+  it("the numbers on the home page's climb are at least 4.5:1 on the faces they sit on", () => {
+    for (const face of [CLIMB_FACES.riser, CLIMB_FACES.accent]) {
+      expect(contrast(token(CLIMB_FACES.number), token(face)), `${CLIMB_FACES.number} on ${face}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("the accent is unchanged", () => {

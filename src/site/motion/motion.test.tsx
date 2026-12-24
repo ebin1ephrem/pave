@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { LINE_REVEAL, LINE_REVEAL_ATTR, LineReveal, LineRevealMarkup, PENDING, isInViewport, lineIndexes, splitHighlight, splitWords } from "./line-reveal";
+import { ACCENT_STEP, CLIMB_FACES, CLIMB_HEADING, CLIMB_SENTENCE, CLIMB_SR_TEXT, Climb, ClimbStaircase, climbGeometry } from "@/site/components/climb";
+import { CLIMB_RISE, CLIMB_SCATTER, CLIMB_START_OPACITY, CLIMB_TIMING, CLIMB_WIDE_QUERY, climbMode } from "./climb-motion";
 import { PAGE_TRANSITION_SELECTOR, ThreadLine, afterPageTransition } from "./thread-line";
 import { COARSE_POINTER_QUERY, REDUCED_MOTION_QUERY, motionAllowed, watchMotion } from "./use-motion";
 
@@ -320,10 +322,100 @@ describe("GSAP stays on the public site and out of the app", () => {
   });
 
   it("starts loading GSAP only from inside an effect that runs with motion on", () => {
-    for (const name of ["thread-line.tsx", "line-reveal.tsx"]) {
+    for (const name of ["thread-line.tsx", "line-reveal.tsx", "climb-motion.tsx"]) {
       const src = read(join(MOTION_DIR, name));
       expect(src, name).toMatch(/useEffect\(\(\) => \{\s*if \(!enabled\) return;[\s\S]*?loadGsap\(\)/);
       expect(src.match(/loadGsap\(\)/g), name).toHaveLength(1);
     }
+  });
+});
+
+describe("The climb (home page)", () => {
+  const html = renderToStaticMarkup(createElement(Climb));
+  const component = read(join(SRC, "site", "components", "climb.tsx"));
+  const motion = read(join(MOTION_DIR, "climb-motion.tsx"));
+  /** The markup of one slab's group. */
+  const slab = (n: number) => html.match(new RegExp(`<g data-climb-step="${n}">[\\s\\S]*?</text></g>`))?.[0] ?? "";
+
+  it("renders the finished staircase when motion is off: no hidden state, no reserved space, no inline styles", () => {
+    expect(html).toContain('data-climb-mode="static"');
+    expect(html).not.toContain("data-climb-reserve");
+    expect(html).not.toMatch(/style=|opacity|hidden(?!=)|visibility|transform="(?!matrix)/);
+    expect(html).toContain('aria-hidden="true"');
+  });
+
+  it("has nine slabs, numbered 1 to 9, painted back to front", () => {
+    const steps = [...html.matchAll(/data-climb-step="(\d)"/g)].map((m) => Number(m[1]));
+    expect(steps).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    for (let n = 1; n <= 9; n++) expect(slab(n)).toMatch(new RegExp(`>${n}</text></g>$`));
+    expect(climbGeometry().slabs).toHaveLength(9);
+  });
+
+  it("uses the accent on slab 4 only", () => {
+    expect(ACCENT_STEP).toBe(4);
+    expect(html.match(/accent/g)).toHaveLength(3); // data-climb-accent and its two faces
+    expect(slab(4).match(/fill-accent/g)).toHaveLength(2);
+    expect(slab(4)).toContain("data-climb-accent");
+    for (const n of [1, 2, 3, 5, 6, 7, 8, 9]) expect(slab(n), `slab ${n}`).not.toMatch(/accent/);
+    // Otherwise the existing palette only, as theme tokens; no colour values of its own.
+    expect([...new Set(html.match(/(?<=[\s"])(fill|stroke)-[a-z-]+(?=[\s"])/g))].sort()).toEqual(["fill-accent", "fill-canvas", "fill-ink", "fill-line-strong", "fill-subtle", "stroke-ink"]);
+    expect(component).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|gradient|glow|blur|shadow|\bfilter[:-]|backdrop/i);
+    expect(CLIMB_FACES).toEqual({ top: "canvas", riser: "subtle", side: "line-strong", accent: "accent", number: "ink", edge: "ink" });
+  });
+
+  it("says only the heading, one sentence and the numbers: no stage names, content or proof wording", () => {
+    expect(textOf(html)).toBe(`${CLIMB_HEADING}${CLIMB_SENTENCE}${CLIMB_SR_TEXT}987654321`);
+    expect(CLIMB_HEADING).toBe("Nine stages. Six dimensions.");
+    expect(CLIMB_SR_TEXT).toBe("Nine stages, numbered 1 to 9");
+    for (const src of [component, motion]) expect(src).not.toMatch(/\b(Explore|Validate|Scale|levels?|questions?|proof|evidence)\b/i);
+  });
+
+  it("is decorative to assistive technology, with the steps given as text and the heading after the h1", () => {
+    expect(html).toMatch(/<svg aria-hidden="true" focusable="false"/);
+    expect(html).toContain(`<p class="sr-only">${CLIMB_SR_TEXT}</p>`);
+    expect(html).toMatch(/<section aria-labelledby="climb-heading"[^>]*><div[^>]*><div[^>]*><h2 id="climb-heading"/);
+    const home = read(join(SRC, "site", "pages", "home.tsx"));
+    expect(home.indexOf("<Climb />")).toBeGreaterThan(home.indexOf("</header>"));
+    expect(home.indexOf("<Climb />")).toBeLessThan(home.indexOf("{/* Stat strip */}"));
+    expect(home.match(/<Climb \/>/g)).toHaveLength(1);
+  });
+
+  it("chooses pin on wide screens with a fine pointer, a one-time rise elsewhere, and static without motion or GSAP", () => {
+    expect(climbMode({ motion: true, fine: true, wide: true, failed: false })).toBe("pin");
+    expect(climbMode({ motion: true, fine: false, wide: true, failed: false })).toBe("rise");
+    expect(climbMode({ motion: true, fine: true, wide: false, failed: false })).toBe("rise");
+    expect(climbMode({ motion: false, fine: true, wide: true, failed: false })).toBe("static");
+    expect(climbMode({ motion: true, fine: true, wide: true, failed: true })).toBe("static");
+    expect(CLIMB_WIDE_QUERY).toBe("(min-width: 1024px) and (min-height: 640px)");
+    expect(motion).toMatch(/\.catch\(\(\) => \{\s*if \(!cancelled\) setFailed\(true\);/);
+  });
+
+  it("pins with ScrollTrigger over space the section reserves before GSAP loads, so nothing jumps", () => {
+    expect(motion).toMatch(/pin: el,\s*pinSpacing: false,\s*start: "center center",\s*end: \(\) => `\+=\$\{space\.offsetHeight\}`,\s*scrub: true,\s*invalidateOnRefresh: true,/);
+    // The reserve is one screen, rendered only for the pin, and is the section's last child.
+    expect(component).toMatch(/\{mode === "pin" && <div ref=\{reserve\} \{\.\.\.\{ \[CLIMB_RESERVE_ATTR\]: "" \}\} aria-hidden="true" className="h-screen" \/>\}\s*<\/section>/);
+    // Measured again with the pin in place, and reverted, killed and measured again on unmount.
+    expect(motion).toMatch(/ScrollTrigger\.refresh\(\);\s*undo = \(\) => \{\s*timeline\.scrollTrigger\?\.kill\(true\);\s*timeline\.kill\(\);/);
+  });
+
+  it("settles the slabs one after another, the accent last, each in a short stretch of the scroll", () => {
+    expect(CLIMB_SCATTER).toHaveLength(9);
+    for (const s of CLIMB_SCATTER) expect(Math.abs(s.rotation)).toBeLessThanOrEqual(6);
+    expect(CLIMB_START_OPACITY).toBeGreaterThan(0);
+    expect(motion).toContain("i * CLIMB_TIMING.gap");
+    expect(motion).toMatch(/timeline\.fromTo\(accent, \{ opacity: 0 \}, \{ opacity: 1, duration: CLIMB_TIMING\.accent \}, ">"\)/);
+    const total = 8 * CLIMB_TIMING.gap + CLIMB_TIMING.settle + CLIMB_TIMING.accent;
+    // One slab's settle is under a seventh of the one-screen pin (about 120px of a 900px screen).
+    expect(CLIMB_TIMING.settle / total).toBeLessThan(1 / 7);
+  });
+
+  it("rises each slab once in under 400 ms on small screens and touch, and never loops or idles", () => {
+    expect(CLIMB_RISE.durationS).toBeLessThan(0.4);
+    expect(motion).toMatch(/scrollTrigger: \{ trigger: slab, start: "top 92%", once: true \}/);
+    expect(motion).not.toMatch(/repeat|yoyo|setTimeout|setInterval|requestAnimationFrame|onUpdate/);
+  });
+
+  it("draws the same finished staircase on its own, for any static use", () => {
+    expect(renderToStaticMarkup(createElement(ClimbStaircase))).toBe(html.match(/<svg[\s\S]*<\/svg>/)?.[0]);
   });
 });

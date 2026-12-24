@@ -14,6 +14,7 @@ import {
 import { DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
 import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content";
 import { CheckList, Eyebrow, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
+import { Climb } from "@/site/components/climb";
 import { CohortGridPreview, EvidenceGapPreview, ProfilePreview } from "@/site/components/visuals";
 import { LineReveal } from "@/site/motion/line-reveal";
 import { FaqList } from "./faq";
@@ -94,6 +95,9 @@ export default function Home() {
           </div>
         </div>
       </header>
+
+      {/* The climb: nine numbered stages as a staircase, assembled on scroll (src/site/motion/climb-motion.tsx) */}
+      <Climb />
 
       {/* Stat strip */}
       <div className="border-y border-line bg-subtle">
