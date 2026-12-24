@@ -10,52 +10,54 @@ import { BALL_RADIUS, CLIMB_VIEWS, HEIGHT, ISO_ELEVATION, LABEL_DEPTH, LABEL_RIS
 import { BANDS } from "@/site/content";
 import { CLIMB_RISE, CLIMB_SCATTER, CLIMB_START_OPACITY, CLIMB_TIMING, CLIMB_WIDE_QUERY, DIMMED, HOP_HEIGHT, PIN_SCREENS, SHADOW_AT_APEX, SQUASH, TURN_EASE, climbMode, climbSchedule, glideUnits } from "./climb-motion";
 import { PAGE_TRANSITION_SELECTOR, ThreadLine, afterPageTransition } from "./thread-line";
-import { JOURNEY_SHADED, Journey, stepNumber } from "@/site/components/journey";
+import { ROADMAP_SHADED, ROADMAP_TOKENS, Roadmap, RoadmapObject, stepNumber } from "@/site/components/roadmap";
 import {
-  BALL_RADIUS as JOURNEY_BALL_RADIUS,
-  CAPTION,
-  CARD,
-  FINAL_VIEW,
-  GATE,
-  HOP,
-  HOP_HEIGHT as JOURNEY_HOP_HEIGHT,
-  JOURNEY_TIMING,
-  LIFT,
-  OFFSET,
-  PERSPECTIVE,
-  PITCH,
-  ROAD,
-  ROAD_SEGMENTS,
-  ROAD_WIDTH,
-  SCENE as JOURNEY_SCENE,
-  STOP_YAW,
-  ballAt,
-  billboard,
-  cameraMoves,
-  captionFoot,
-  gateFoot,
-  inside,
-  journeySchedule,
-  overlaps,
-  project,
+  ANSWERED,
+  BLOCKS,
+  BOX,
+  CAMERA,
+  CENTRED,
+  ENDLINE,
+  FADE,
+  FINAL,
+  MIDLINE,
+  NOTCH,
+  OVERRIDDEN,
+  PERSPECTIVE as ROADMAP_PERSPECTIVE,
+  POSES,
+  REVIEWED,
+  SIDES,
+  STEP,
+  TAG,
+  TARGET,
+  THREAD,
+  TIER,
+  TIMES,
+  TOTAL,
+  VERDICTS,
+  WEAKEST,
+  cameraAt,
+  finalPoints,
+  hull,
+  polygonMeetsRect,
+  slabAt,
+  project as projectModel,
+  reachAt,
   sineInOut,
-  stopFoot,
-  stopRoad,
-  viewAt,
-  viewAtStop,
-  type JourneyBeat,
+  stepStart,
+  textOpacity,
+  type Camera,
   type Rect,
-} from "@/site/components/journey-geometry";
+} from "@/site/components/roadmap-geometry";
 import {
-  GATE_RISE,
-  JOURNEY_RISE,
-  JOURNEY_WIDE_QUERY,
-  PIN_SCREENS as JOURNEY_PIN_SCREENS,
-  SHADOW_AT_APEX as JOURNEY_SHADOW_AT_APEX,
-  SQUASH as JOURNEY_SQUASH,
-  TURN_EASE as JOURNEY_TURN_EASE,
-  journeyLayout,
-} from "./journey-motion";
+  PIN_SCREENS as ROADMAP_PIN_SCREENS,
+  ROADMAP_RISE,
+  ROADMAP_TOP,
+  ROADMAP_WIDE_QUERY,
+  TEXT_SHIFT,
+  TURN_EASE as ROADMAP_TURN_EASE,
+  roadmapLayout,
+} from "./roadmap-motion";
 import Home, { DOES, DOES_HEADING, STEPS, STEPS_HEADING } from "@/site/pages/home";
 import { PROOF_ONLY_LINE } from "@/site/config";
 import { HOME_SCORING_LINE } from "@/site/stage-detail-content";
@@ -289,7 +291,7 @@ describe("motion rules", () => {
 
   it("is used on the home hero and one section heading only, and the line is mounted once in the site layout", () => {
     const home = read(join(SRC, "site", "pages", "home.tsx"));
-    // The third ("One assessment, repeated three times...") became the journey's gate caption, not a heading.
+    // The third ("One assessment, repeated three times...") is now the roadmap's closing caption, not a heading.
     expect(home.match(/<LineReveal\b/g)).toHaveLength(2);
     expect(home).toMatch(/<LineReveal\s+as="h1"/);
     const users = (dir: string): string[] =>
@@ -374,7 +376,7 @@ describe("GSAP stays on the public site and out of the app", () => {
   });
 
   it("starts loading GSAP only from inside an effect that runs with motion on", () => {
-    for (const name of ["thread-line.tsx", "line-reveal.tsx", "climb-motion.tsx", "journey-motion.tsx"]) {
+    for (const name of ["thread-line.tsx", "line-reveal.tsx", "climb-motion.tsx", "roadmap-motion.tsx"]) {
       const src = read(join(MOTION_DIR, name));
       expect(src, name).toMatch(/useEffect\(\(\) => \{\s*if \(!enabled\) return;[\s\S]*?loadGsap\(\)/);
       expect(src.match(/loadGsap\(\)/g), name).toHaveLength(1);
@@ -665,20 +667,22 @@ describe("The climb (home page)", () => {
   });
 });
 
-describe("The journey (home page)", () => {
-  const journeyProps = { heading: STEPS_HEADING, steps: STEPS, caption: DOES_HEADING, gates: DOES };
-  const html = renderToStaticMarkup(createElement(Journey, journeyProps));
-  const flat = renderToStaticMarkup(createElement(Journey, { ...journeyProps, shaded: false }));
+describe("The roadmap (home page)", () => {
+  const props = { heading: STEPS_HEADING, steps: STEPS, caption: DOES_HEADING, items: DOES };
+  const html = renderToStaticMarkup(createElement(Roadmap, props));
+  const flat = renderToStaticMarkup(createElement(Roadmap, { ...props, shaded: false }));
+  const figure = renderToStaticMarkup(createElement(RoadmapObject));
   const page = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Home)));
-  const component = read(join(SRC, "site", "components", "journey.tsx"));
-  const geometry = read(join(SRC, "site", "components", "journey-geometry.ts"));
-  const motion = read(join(MOTION_DIR, "journey-motion.tsx"));
-  const css = read(join(SRC, "index.css"));
-  const journeyCss = css.slice(css.indexOf("/* The journey (src/site/components/journey.tsx)"), css.indexOf("@media (prefers-reduced-motion: reduce)"));
-  const rules = [...journeyCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.replace(/\/\*[\s\S]*?\*\//g, "").trim(), body: m[2]! }));
-  const unit = (n: number) => `calc(${n} * var(--u))`;
+  const component = read(join(SRC, "site", "components", "roadmap.tsx"));
+  const geometry = read(join(SRC, "site", "components", "roadmap-geometry.ts"));
+  const motion = read(join(MOTION_DIR, "roadmap-motion.tsx")).replace(/\r\n/g, "\n");
+  const css = read(join(SRC, "index.css")).replace(/\r\n/g, "\n");
+  const roadmapCss = css.slice(css.indexOf("/* The roadmap (src/site/components/roadmap.tsx)"), css.indexOf("@media (prefers-reduced-motion: reduce)"));
+  const rules = [...roadmapCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.replace(/\/\*[\s\S]*?\*\//g, "").trim(), body: m[2]! }));
+  const body = (selector: string) => rules.find((r) => r.selector === selector)?.body ?? "";
+  const u = (v: number) => `calc(${v} * var(--u))`;
 
-  /** The words exactly as the two blocks had them before (home.tsx at the last commit). */
+  /** The words exactly as the two blocks had them before the journey (home.tsx at commit 4b37168). */
   const OLD = {
     steps: "From invitation to report in five steps.",
     does: "One assessment, repeated three times, with evidence attached.",
@@ -695,308 +699,460 @@ describe("The journey (home page)", () => {
       ["Managers see the whole cohort.", "Stage by dimension for every startup, the evidence behind it, and a list of what is still missing."],
     ],
   };
-  const pageText = textOf(page);
+  const words = [OLD.steps, OLD.does, ...OLD.stepItems.flat(), ...OLD.doesItems.flat()];
   const count = (hay: string, needle: string) => hay.split(needle).length - 1;
 
-  it("keeps the two blocks' words exactly as before, each once on the page, and adds none", () => {
+  /** The pinned stage at a viewport (px): the page shell's width, below the floating header, a one-line
+      heading row, the scene in the rest. */
+  const stageAt = (vw: number, vh: number) => {
+    const width = Math.min(vw, 1200) - 72;
+    const heading = Math.min(Math.min(Math.max(30, 0.04 * vw), 54), 0.035 * vw, 40);
+    const row = Math.max(heading * 1.1, 46);
+    const height = vh - ROADMAP_TOP - 2 * 16 - row - 12;
+    return { width, height, heading, unit: Math.min(width / BOX.width, height / BOX.height) };
+  };
+  const VIEWPORTS = [
+    [1024, 700],
+    [1024, 768],
+    [1280, 700],
+    [1280, 800],
+    [1440, 900],
+    [1900, 910],
+  ] as const;
+  /** Estimated text heights (px): greedy wrapping with wide average glyphs, so real text is no taller. */
+  const wrap = (text: string, font: number, width: number) => {
+    let lines = 1;
+    let line = 0;
+    for (const w of text.split(" ")) {
+      const ww = w.length * font * 0.55;
+      if (line === 0) line = ww;
+      else if (line + font * 0.28 + ww <= width) line += font * 0.28 + ww;
+      else {
+        lines++;
+        line = ww;
+      }
+    }
+    return lines;
+  };
+  const scoring = HOME_SCORING_LINE.length > PROOF_ONLY_LINE.length ? HOME_SCORING_LINE : PROOF_ONLY_LINE;
+  const blockHeight = (block: number, column: number) => {
+    if (block <= 5) {
+      const [title, copy] = OLD.stepItems[block - 1]!;
+      const text = column - 44;
+      return Math.max(32, wrap(title!, 16, text) * 16 * 1.3 + 6 + wrap(copy!, 14, text) * 14 * 1.55);
+    }
+    const bodies = [OLD.doesItems[0]![1]!, scoring, OLD.doesItems[2]![1]!];
+    return wrap(OLD.does, 18, column) * 18 * 1.25 + 14 + OLD.doesItems.reduce((sum, [t], i) => sum + wrap(t!, 14, column) * 14 * 1.3 + 4 + wrap(bodies[i]!, 13, column) * 13 * 1.5, 0) + 2 * 12;
+  };
+  const TEXT_WIDTH = 0.21;
+  type Size = { width: number; height: number; unit: number };
+  /** Where the model lands in a scene (px), from its centre. */
+  const screen = (camera: Camera, points: ReturnType<typeof finalPoints>, size: Size) =>
+    points.map((p) => {
+      const q = projectModel(p, camera);
+      return { x: size.width / 2 + q.x * size.unit, y: size.height / 2 + q.y * size.unit };
+    });
+
+  it("keeps the words exactly as before, each once on the page, and adds none", () => {
     expect(STEPS_HEADING).toBe(OLD.steps);
     expect(DOES_HEADING).toBe(OLD.does);
     expect(STEPS.map((s) => [s.title, s.body])).toEqual(OLD.stepItems);
     expect(DOES.map((d) => [d.title, d.body])).toEqual(OLD.doesItems);
-    for (const text of [OLD.steps, OLD.does, ...OLD.stepItems.flat(), ...OLD.doesItems.flat(), "See how it works"]) expect(count(pageText, text), text).toBe(1);
-    // The section says the heading, the button, the five numbered steps, the caption and the three gates, and nothing else.
-    const section = page.slice(page.indexOf('<section aria-labelledby="journey-heading"'), page.indexOf("</section>", page.indexOf('<section aria-labelledby="journey-heading"')));
+    const pageText = textOf(page);
+    for (const text of [...words, "See how it works"]) expect(count(pageText, text), text).toBe(1);
+    const start = page.indexOf('<section aria-labelledby="roadmap-heading"');
+    const section = page.slice(start, page.indexOf("</section>", start));
     const steps = OLD.stepItems.map(([t, b], i) => `${stepNumber(i)}${t}${b}`).join("");
     expect(textOf(section)).toBe(`${OLD.steps}See how it works${steps}${OLD.does}${OLD.doesItems.flat().join("")}`);
-    expect(stepNumber(0)).toBe("01");
-    // The journey's own files hold no words: no sentence, no stage wording, nothing quoted from the page.
-    for (const src of [component, geometry, motion, journeyCss]) {
-      for (const text of [OLD.steps, OLD.does, ...OLD.stepItems.flat(), ...OLD.doesItems.flat()]) expect(src.includes(text), text).toBe(false);
-      expect(src).not.toMatch(/\b(Explore|Validate|Scale|Benchmark|Midline|Endline)\b|\blevels?\b/);
+    // The roadmap's own files hold no words and no stage wording; the model has no text at all.
+    for (const src of [component, geometry, motion, roadmapCss]) {
+      for (const text of words) expect(src.includes(text), text).toBe(false);
+      expect(src).not.toMatch(/\b(Explore|Validate|Scale)\b/);
+      expect(src).not.toMatch(/\blevels?\b/i);
     }
+    expect(textOf(figure)).toBe("");
+    expect(figure).not.toMatch(/<text|<title|<desc|<foreignObject/);
   });
 
-  it("is two real ordered lists, in reading order, with the drawing hidden and nothing said twice", () => {
-    expect(html).toMatch(/^<section aria-labelledby="journey-heading"[^>]*><div[^>]*><div[^>]*><h2 id="journey-heading"/);
-    expect(html.match(/<ol class="journey-stops">/g)).toHaveLength(1);
-    expect(html.match(/<li class="journey-stop" data-journey-stop="\d">/g)).toHaveLength(5);
-    expect(html.match(/<li class="journey-gate" data-journey-gate="\d">/g)).toHaveLength(3);
-    expect(html).toMatch(/<div role="group" aria-labelledby="journey-gates-label" class="journey-gates"><div class="journey-caption-anchor"><div class="journey-card" data-journey-caption=""><p id="journey-gates-label" class="journey-caption">/);
-    // Steps before the caption, the caption before the gates.
-    expect(html.indexOf(OLD.stepItems[4]![1]!)).toBeLessThan(html.indexOf(OLD.does));
-    expect(html.indexOf(OLD.does)).toBeLessThan(html.indexOf(OLD.doesItems[0]![0]!));
-    // Gate titles stay headings, as before; step titles stay paragraphs.
-    for (const [t] of OLD.doesItems) expect(html).toContain(`<h3 class="journey-title">${t}</h3>`);
-    for (const [t] of OLD.stepItems) expect(html).toContain(`<p class="journey-title">${t}</p>`);
-    // Every aria-hidden element is empty of text: the words are never in a hidden copy.
-    for (const m of html.matchAll(/<(div|span) aria-hidden="true"[^>]*>/g)) {
-      const start = m.index! + m[0].length;
-      const rest = html.slice(start);
-      let depth = 1;
-      let end = 0;
-      for (const tag of rest.matchAll(/<(\/?)(div|span)\b[^>]*>/g)) {
-        depth += tag[1] ? -1 : 1;
-        if (depth === 0) {
-          end = tag.index!;
-          break;
-        }
-      }
-      expect(textOf(rest.slice(0, end)), m[0]).toBe("");
-    }
+  it("is two real ordered lists in reading order, with the model hidden and nothing said twice", () => {
+    expect(html).toMatch(/^<section aria-labelledby="roadmap-heading"[^>]*><div[^>]*><div[^>]*><h2 id="roadmap-heading"/);
+    expect(html.match(/<ol class="roadmap-steps">/g)).toHaveLength(1);
+    expect([...html.matchAll(/<li class="roadmap-block" data-roadmap-block="(\d)">/g)].map((m) => m[1])).toEqual(["1", "2", "3", "4", "5"]);
+    expect(html).toMatch(/<div role="group" aria-labelledby="roadmap-caption" class="roadmap-block roadmap-closing" data-roadmap-block="6"><div class="roadmap-text" data-roadmap-text=""><p id="roadmap-caption" class="roadmap-caption">/);
+    expect(html.match(/<ol class="roadmap-items">/g)).toHaveLength(1);
+    for (const [t] of OLD.doesItems) expect(html).toContain(`<h3 class="roadmap-item-title">${t}</h3>`);
+    for (const [t] of OLD.stepItems) expect(html).toContain(`<p class="roadmap-title">${t}</p>`);
+    expect(html.match(/aria-hidden="true"/g)).toHaveLength(1);
+    expect(html).toContain('<div aria-hidden="true" class="roadmap-object" data-roadmap-object="">');
+    expect(html.indexOf('class="roadmap-object"')).toBeLessThan(html.indexOf('class="roadmap-steps"'));
+    // The text is never removed from the page: no display: none and no visibility on the text.
+    for (const r of rules.filter((r) => /roadmap-(block|text|steps|closing|caption|items|title|copy|chip|item)/.test(r.selector))) expect(r.body, r.selector).not.toMatch(/display: none|visibility/);
     const home = read(join(SRC, "site", "pages", "home.tsx"));
-    expect(home.indexOf("<Journey")).toBeGreaterThan(home.indexOf("{/* Problem */}"));
-    expect(home.indexOf("<Journey")).toBeLessThan(home.indexOf("{/* Framework */}"));
-    expect(home).not.toMatch(/What PAVE does|How it works \*\/|SectionTitle title="From invitation/);
+    expect(home.indexOf("<Roadmap")).toBeGreaterThan(home.indexOf("{/* Problem */}"));
+    expect(home.indexOf("<Roadmap")).toBeLessThan(home.indexOf("{/* Framework */}"));
   });
 
-  it("renders the final view when motion is off: no ball, no reserve, no inline styles, nothing hidden", () => {
-    expect(html).toContain('data-journey-mode="static"');
-    expect(html).toContain('data-journey-shaded=""');
-    expect(html).not.toMatch(/data-journey-ball|data-journey-contact|data-journey-reserve|style=|hidden(?!=)|visibility/);
-    expect(html).toMatch(/<div class="journey-scene mt-12"><div class="journey-view"><div class="journey-tilt" data-journey-tilt=""><div class="journey-yaw" data-journey-yaw=""><div class="journey-dolly" data-journey-dolly="">/);
-    // The final view is the CSS itself: yaw 0, looking down at the pitch, the world moved to the final target.
-    expect(journeyCss).toMatch(/\[data-journey-layout="scene"\] \.journey-tilt \{[^}]*transform: rotateX\(-52deg\);/);
-    expect(journeyCss).toMatch(/\[data-journey-layout="scene"\] \.journey-yaw \{\s*transform: rotateY\(0deg\);/);
-    expect(journeyCss).toContain(`transform: translate3d(0, 0, ${unit(-FINAL_VIEW.tz)});`);
-    expect(journeyCss).toMatch(/\[data-journey-layout="scene"\] \.journey-card \{[^}]*transform: rotateY\(0deg\) rotateX\(52deg\);/);
-    expect(FINAL_VIEW).toEqual({ yaw: 0, tx: 0, tz: -150 });
-    expect(PITCH).toBe(52);
-    // Nothing in the CSS starts hidden: chips are lime and every card shows, as at the end of the pin.
-    for (const r of rules.filter((r) => /\.journey-(card|plate|stop|gate|chip|chip-lime|caption|title|body)(?![\w-])/.test(r.selector))) expect(r.body, r.selector).not.toMatch(/opacity|visibility|display: none/);
-    expect(journeyCss).toMatch(/\.journey-chip-lime \{[^}]*background: var\(--color-accent\);/);
+  it("leaves nothing of the journey or the flat plates behind, and no six-faced boxes anywhere (the word is grepped for)", () => {
+    for (const f of ["components/journey.tsx", "components/journey-geometry.ts", "motion/journey-motion.tsx"]) expect(existsSync(join(SRC, "site", f)), f).toBe(false);
+    const all = (dir: string): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        const p = join(dir, name);
+        return statSync(p).isDirectory() ? all(p) : /\.(ts|tsx|css)$/.test(name) ? [p] : [];
+      });
+    const sources = all(SRC);
+    expect(sources.length).toBeGreaterThan(50);
+    expect(sources.filter((p) => /cub[e]/i.test(read(p))).map(rel)).toEqual([]);
+    expect(sources.filter((p) => !/\.test\./.test(p) && /journey/i.test(read(p))).map(rel)).toEqual([]);
+    for (const src of [component, geometry, motion, roadmapCss]) expect(src).not.toMatch(/roadmap-(plate|ring|spoke|profile|tab|tier|dot|layer)\b/);
   });
 
-  it("geometry: the CSS places the road, cards, gates and caption where journey-geometry.ts says", () => {
-    expect(JOURNEY_SCENE).toEqual({ width: 1200, height: 640 });
-    expect(journeyCss).toContain("aspect-ratio: 1200 / 640;");
-    expect(journeyCss).toContain("--u: calc(100cqw / 1200);");
-    expect(journeyCss).toContain(`perspective: ${(PERSPECTIVE / JOURNEY_SCENE.width) * 100}cqw;`);
-    for (let s = 1; s <= 5; s++) {
-      const f = stopFoot(s);
-      expect(journeyCss, `stop ${s}`).toMatch(new RegExp(`\\[data-journey-stop="${s}"\\] \\{\\s*--x: ${f.x};\\s*--z: ${f.z};`));
+  it("builds the model from hexagonal prisms only: a top and six sides each, three tones, under 400 elements", () => {
+    const elements = figure.match(/<(?!\/)[a-z]+/g)!.length;
+    expect(elements).toBeLessThan(400);
+    expect(elements).toBeGreaterThan(250);
+    const prisms = [...figure.matchAll(/<div class="rp-prism rp-(\w+)"[^>]*>((?:<i [^>]*><\/i>){6})<svg class="[^"]*rp-top"[^>]*><polygon[^>]*><\/polygon><\/svg><\/div>/g)];
+    expect(figure.match(/class="rp-prism /g)).toHaveLength(prisms.length);
+    // The base, 6 columns, 6 cells, the target, 3 ramp steps, and two outlined tiers of 7.
+    expect(prisms).toHaveLength(1 + 6 + 6 + 1 + 3 + 14);
+    for (const [, look, sides] of prisms) {
+      expect(["solid", "lime", "ghost", "target"]).toContain(look);
+      expect([...sides!.matchAll(/rp-side-(\d)/g)].map((m) => m[1])).toEqual(["0", "1", "2", "3", "4", "5"]);
+      expect([...sides!.matchAll(/rp-(mid|dark)"/g)].map((m) => m[1])).toEqual(["dark", "mid", "dark", "mid", "dark", "mid"]);
     }
-    for (let g = 1; g <= 3; g++) {
-      const f = gateFoot(g);
-      expect(journeyCss, `gate ${g}`).toMatch(new RegExp(`\\[data-journey-gate="${g}"\\] \\{\\s*--x: ${f.x};\\s*--z: ${f.z};`));
-    }
-    expect(journeyCss).toMatch(new RegExp(`\\.journey-caption-anchor \\{\\s*--x: ${captionFoot().x};\\s*--z: ${captionFoot().z};`));
-    ROAD_SEGMENTS.forEach((seg, i) => expect(journeyCss, `road ${i + 1}`).toMatch(new RegExp(`\\[data-journey-road="${i + 1}"\\] \\{\\s*--rx: ${seg.x};\\s*--rz: ${seg.z};\\s*--rl: ${seg.length};\\s*--rt: ${seg.turn};`)));
-    expect(ROAD_SEGMENTS.map((s) => s.turn)).toEqual([0, 18.74, 0]);
-    // Cards and gates stand OFFSET behind the road; the road is ROAD_WIDTH wide.
-    expect(stopRoad(1).z - stopFoot(1).z).toBe(OFFSET);
-    expect(journeyCss).toContain(`height: ${unit(ROAD_WIDTH)};`);
-    expect(journeyCss).toContain(`width: ${unit(CARD.width)};`);
-    expect(journeyCss).toContain(`left: ${unit(-CARD.width / 2)};`);
-    expect(journeyCss).toContain(`padding: ${unit(CARD.padding)};`);
-    expect(journeyCss).toContain(`font-size: ${unit(CARD.title)};`);
-    expect(journeyCss).toContain(`font-size: ${unit(CARD.body)};`);
-    expect(journeyCss).toContain(`bottom: ${unit(GATE.posts)};`);
-    expect(journeyCss).toContain(`font-size: ${unit(CAPTION.font)};`);
-    expect(journeyCss).toMatch(/\.journey-ball \{[^}]*width: calc\(16 \* var\(--u\)\);[^}]*transform-origin: 50% 100%;/);
-    expect(JOURNEY_BALL_RADIUS * 2).toBe(16);
-    // The projection agrees with the CSS chain: the target of the final view lands in the middle of the scene.
-    expect(project({ x: 0, y: 0, z: FINAL_VIEW.tz }, FINAL_VIEW)).toEqual({ x: 0, y: 0, scale: 1 });
+    // Six sides stood round the centre, 60 degrees apart, at the apothem.
+    for (let k = 0; k < 6; k++) expect(body(`.rp-side-${k}`)).toBe(`\n    transform: ${k ? `rotate(${60 * k}deg) ` : ""}translateY(calc(var(--r) * 0.866 * var(--u))) rotateX(-90deg);\n  `);
+    expect(body(".rp-top")).toContain("transform: translateZ(calc(var(--h) * var(--u)));");
+    expect(body(".rp-top polygon")).toContain("fill: var(--rp-lit);");
+    // The tones: lit top, mid and dark sides, set only in the shading block (flat without it).
+    expect(body(".rp-solid")).toMatch(/--rp-lit: var\(--color-canvas\);\s*--rp-mid: var\(--color-canvas\);\s*--rp-dark: var\(--color-canvas\);/);
+    expect(body("[data-roadmap-shaded] .rp-solid")).toMatch(/--rp-mid: color-mix\(in srgb, var\(--color-ink\) 6%, var\(--color-subtle\)\);\s*--rp-dark: color-mix\(in srgb, var\(--color-ink\) 14%, var\(--color-subtle\)\);/);
+    expect(body("[data-roadmap-shaded] .rp-lime")).toMatch(/--rp-mid: color-mix\(in srgb, var\(--color-ink\) 10%, var\(--color-accent\)\);/);
+    expect(body("[data-roadmap-shaded] .rp-ground")).toContain("radial-gradient(");
   });
 
-  /** Estimated text heights (units): greedy wrapping with wide average glyphs, so real text is no taller. */
-  const wrap = (text: string, font: number, width: number, em: number) => {
-    let n = 1;
-    let line = 0;
-    for (const w of text.split(" ")) {
-      const ww = w.length * font * em;
-      if (line === 0) line = ww;
-      else if (line + font * 0.28 + ww <= width) line += font * 0.28 + ww;
-      else {
-        n++;
-        line = ww;
-      }
+  it("renders the final frame when motion is off: the CSS is the end of the story, with no inline styles on anything animated", () => {
+    expect(html).toContain('data-roadmap-mode="static"');
+    expect(html).toContain('data-roadmap-shaded=""');
+    expect(html).not.toContain("data-roadmap-reserve");
+    // Inline styles are places and sizes only, and never on an element the timeline animates.
+    const styled = [...figure.matchAll(/<(\w+) ([^>]*)style="([^"]*)"/g)];
+    expect(styled.length).toBeGreaterThan(40);
+    for (const m of styled) {
+      expect(m[1], m[0]).toBe("div");
+      expect(m[2], m[0]).toMatch(/class="rp-(at|prism)\b/);
+      expect(m[0], m[0]).not.toMatch(/data-rp="(?!target)|data-rp-(cell|tag|stretch|slab|ramp|ghost)=/);
+      expect(m[3], m[0]).toMatch(/^(--r:[\d.]+;--h:[\d.]+;?)?(transform:translate3d\(calc\(-?[\d.]+ \* var\(--u\)\), calc\(-?[\d.]+ \* var\(--u\)\), calc\(-?[\d.]+ \* var\(--u\)\)\)( rotateX\(-90deg\))?)?$/);
     }
-    return n;
-  };
-  const inner = CARD.width - 2 * CARD.padding;
-  const textHeight = (title: string, body: string) => wrap(title, CARD.title, inner, 0.53) * CARD.title * CARD.titleLeading + 6 + wrap(body, CARD.body, inner, 0.55) * CARD.body * CARD.bodyLeading;
-  const cardHeight = (i: number) => 2 * CARD.padding + CARD.chip + CARD.gap + textHeight(OLD.stepItems[i]![0]!, OLD.stepItems[i]![1]!);
-  /** Gate 2's body is the longer scoring line once stage detail is shown: plan for the longer of the two. */
-  const gateBodies = [OLD.doesItems[0]![1]!, HOME_SCORING_LINE.length > PROOF_ONLY_LINE.length ? HOME_SCORING_LINE : PROOF_ONLY_LINE, OLD.doesItems[2]![1]!];
-  const gateHeight = (i: number) => GATE.posts + 2 * CARD.padding + textHeight(OLD.doesItems[i]![0]!, gateBodies[i]!);
-  const captionWidth = OLD.does.length * CAPTION.font * 0.55 + 20;
-
-  it("never covers or clips text: at every moment of the pin, everything shown is inside the scene and apart", () => {
-    const { beats, total } = journeySchedule();
-    const hopAt = (stop: number) => beats.find((b) => b.kind === "hop" && b.stop === stop)!.at;
-    const gateAt = (gate: number) => beats.find((b) => b.kind === "gate" && b.gate === gate)!.at;
-    let samples = 0;
-    for (let t = 0; t <= total + 1e-9; t += total / 800) {
-      const view = viewAt(t);
-      const shown: { id: string; box: Rect; text: Rect }[] = [];
-      const add = (id: string, box: Rect & { scale: number }, below: number) =>
-        shown.push({ id, box, text: { left: box.left + CARD.padding * box.scale, right: box.right - CARD.padding * box.scale, top: box.top + CARD.padding * box.scale, bottom: box.bottom - (CARD.padding + below) * box.scale } });
-      for (let s = 1; s <= 5; s++) {
-        // A card shows from the start of its reveal (half a unit early, to be safe), lifted at most.
-        if (s > 1 && t < hopAt(s) - JOURNEY_TIMING.reveal - 0.5) continue;
-        add(`card ${s}`, billboard(stopFoot(s), CARD.width, cardHeight(s - 1), view, LIFT), 0);
-      }
-      for (let g = 1; g <= 3; g++) {
-        if (t < gateAt(g)) continue;
-        // A gate rises from GATE_RISE below its place.
-        add(`gate ${g}`, billboard(gateFoot(g), GATE.width, gateHeight(g - 1) + GATE_RISE, view, -GATE_RISE), GATE.posts);
-      }
-      if (t >= gateAt(1)) {
-        const box = billboard(captionFoot(), captionWidth, CAPTION.height, view, 0, true);
-        shown.push({ id: "caption", box, text: box });
-      }
-      for (const { id, box } of shown) expect(inside(box), `${id} at ${t.toFixed(2)}: ${JSON.stringify(box)}`).toBe(true);
-      for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) expect(overlaps(shown[i]!.box, shown[j]!.box), `${shown[i]!.id} / ${shown[j]!.id} at ${t.toFixed(2)}`).toBe(false);
-      // The ball, at the top of a hop included, never crosses any text.
-      const hop = beats.find((b) => b.kind === "hop" && t >= b.at && t <= b.at + HOP);
-      const ball = billboard(ballAt(t), 2 * JOURNEY_BALL_RADIUS, 2 * JOURNEY_BALL_RADIUS, view, hop ? JOURNEY_HOP_HEIGHT : 0);
-      for (const { id, text } of shown) expect(overlaps(ball, text), `ball over ${id} at ${t.toFixed(2)}`).toBe(false);
-      samples++;
-    }
-    expect(samples).toBeGreaterThan(700);
-    // The final (static) view frames all eight and the caption, apart, in two rows.
-    const final = [1, 2, 3, 4, 5].map((s) => billboard(stopFoot(s), CARD.width, cardHeight(s - 1), FINAL_VIEW)).concat([1, 2, 3].map((g) => billboard(gateFoot(g), GATE.width, gateHeight(g - 1), FINAL_VIEW)));
-    for (const box of final) expect(inside(box)).toBe(true);
-    for (let i = 0; i < final.length; i++) for (let j = i + 1; j < final.length; j++) expect(overlaps(final[i]!, final[j]!)).toBe(false);
+    // The camera: the closing pose beside the text when pinned, centred in its own box otherwise.
+    const cam = (c: Camera) => `transform: translate3d(${u(c.x)}, ${u(c.y)}, ${u(c.z)}) rotateX(${c.tilt}deg);`;
+    expect(body(".rp-camera")).toContain(cam(CENTRED));
+    expect(body('[data-roadmap-layout="pin"] .rp-camera')).toContain(cam(FINAL));
+    expect(FINAL).toEqual(POSES[5]);
+    expect(body(".rp-spin")).toContain(`transform: rotate(${FINAL.yaw}deg);`);
+    expect(body('[data-rp="solid"]')).toContain(`transform: translate3d(${u(2 * TIER.x)}, 0, ${u(2 * TIER.z)});`);
+    expect(body('[data-rp-ghost="2"]')).toContain(`transform: translate3d(${u(TIER.x)}, 0, ${u(TIER.z)});`);
+    ENDLINE.forEach((n, i) => expect(body(`[data-rp-stretch="${i}"]`)).toContain(`transform: scaleY(${n});`));
+    expect(body(".rp-thread")).toContain(`top: ${u(-THREAD.length)};`);
+    expect(body(".rp-thread")).toContain(`transform: rotate(${THREAD.angle}deg);`);
+    expect(body(".rp-view")).toMatch(new RegExp(`--u: min\\(100cqw / ${BOX.width}, 100cqh / ${BOX.height}\\);[\\s\\S]*perspective: calc\\(${ROADMAP_PERSPECTIVE} \\* var\\(--u\\)\\);`));
+    expect(body(".roadmap-object")).toContain(`aspect-ratio: ${BOX.width} / ${BOX.height};`);
+    // Gone by the final frame: the cohort, the invitations, the ramp, the target, the slab sent back.
+    expect(body(".rp-hidden")).toContain("opacity: 0;");
+    expect(figure).toMatch(/data-rp-cell="1"><div class="rp-prism rp-solid"[^>]*>(<i class="rp-face rp-hidden[^>]*><\/i>){6}<svg class="rp-face rp-hidden/);
+    expect(figure).toContain('<svg class="rp-face rp-tag rp-hidden" data-rp-tag="0"');
+    expect(figure).toMatch(/data-rp="target"><i class="rp-face rp-hidden/);
+    expect(figure.match(/data-rp-ramp="\d"><div class="rp-prism rp-lime"[^>]*><i class="rp-face rp-hidden/g)).toHaveLength(3);
+    VERDICTS.forEach((v, i) => {
+      const start = figure.indexOf(`data-rp-slab="${i}"`);
+      const slab = figure.slice(start, figure.indexOf("</div>", start));
+      const shown = [...slab.matchAll(/class="([^"]*)" data-rp-face="(\w+)"/g)].filter((m) => !m[1]!.includes("rp-hidden")).map((m) => m[2]);
+      expect(shown, v).toEqual(v === "accepted" ? ["lime"] : v === "weak" ? ["hollow"] : []);
+    });
+    expect(body('[data-rp-verdict="weak"]')).toContain("transform: translateY(calc(6 * var(--u)));");
+    // Only the pinned layout hides text, and only until GSAP takes over (block 1 shows).
+    const hiding = rules.filter((r) => /opacity: 0/.test(r.body) && /roadmap-(block|text)/.test(r.selector));
+    expect(hiding.map((r) => r.selector)).toEqual(['[data-roadmap-mode="pin"] .roadmap-block:not([data-roadmap-block="1"]) > .roadmap-text']);
   });
 
-  it("keeps text at 13px or more on screen, and the pinned stage within 100vh, at 1024x700 to 1900x910", () => {
-    let smallest = 1;
-    for (let t = 0; t <= journeySchedule().total; t += 0.05) {
-      const view = viewAt(t);
-      for (let s = 1; s <= 5; s++) smallest = Math.min(smallest, project(stopFoot(s), view).scale);
-      for (let g = 1; g <= 3; g++) smallest = Math.min(smallest, project(gateFoot(g), view).scale);
+  it("acts out each step with the profile it describes", () => {
+    // Answered; reviewed (weak down a notch, overridden up a notch); the weakest after review is the
+    // front-left column; its plan reaches the target by the Endline, half way at the Midline.
+    expect(REVIEWED[WEAKEST]).toBe(ANSWERED[WEAKEST] - 1);
+    expect(REVIEWED[OVERRIDDEN]).toBe(ANSWERED[OVERRIDDEN] + 1);
+    expect(VERDICTS[WEAKEST]).toBe("weak");
+    expect(VERDICTS.filter((v) => v === "more")).toHaveLength(1);
+    expect(Math.min(...REVIEWED)).toBe(REVIEWED[WEAKEST]);
+    expect(REVIEWED.filter((n) => n === REVIEWED[WEAKEST])).toHaveLength(1);
+    expect(ENDLINE[WEAKEST]).toBe(TARGET);
+    expect(MIDLINE[WEAKEST]).toBeGreaterThan(REVIEWED[WEAKEST]!);
+    expect(MIDLINE[WEAKEST]).toBeLessThan(TARGET);
+    expect(NOTCH).toBeGreaterThan(10);
+    // The lime line passes through the middle of the weakest column in all three tiers.
+    const rad = (THREAD.angle * Math.PI) / 180;
+    [REVIEWED, MIDLINE, ENDLINE].forEach((profile, k) => {
+      const mid = { x: k * TIER.x, z: k * TIER.z + THREAD.z + (profile[WEAKEST]! * NOTCH) / 2 };
+      const along = (mid.z - THREAD.z) / Math.cos(rad);
+      expect(along, `tier ${k + 1}`).toBeGreaterThan(0);
+      expect(along, `tier ${k + 1}`).toBeLessThanOrEqual(THREAD.length);
+      expect(Math.abs(THREAD.x + along * Math.sin(rad) - (slabAt(WEAKEST).x + mid.x)), `tier ${k + 1}`).toBeLessThan(1);
+    });
+    // Each step's lines in the motion, in order.
+    const story = [
+      "// 1. The cohort rises",
+      "timeline.to(cell, { z: 0,",
+      "timeline.to(tag, { z: 0, opacity: 1,",
+      "// 2. The others sink away",
+      "timeline.to(base, { scale: 1,",
+      "timeline.to(stretch, { scaleY: ANSWERED[i],",
+      'timeline.to(face(slab, "neutral"), { opacity: 1,',
+      "timeline.to(flag, { z: 0,",
+      "// 3. The review",
+      'timeline.to(face(slab, "lime"), { opacity: 1,',
+      "timeline.to(slab, { y: 0,",
+      'timeline.to(face(slabs[WEAKEST]!, "hollow"), { opacity: 1,',
+      "timeline.to(stretches[WEAKEST]!, { scaleY: REVIEWED[WEAKEST],",
+      "timeline.to(slabs[MORE]!, { y: px(EVIDENCE.floatY), z: px(EVIDENCE.floatZ), rotation: EVIDENCE.floatTurn,",
+      "timeline.to(stretches[OVERRIDDEN]!, { scaleY: REVIEWED[OVERRIDDEN],",
+      "timeline.to(slip, { z: 0,",
+      "// 4. The plan",
+      "timeline.to(dimmed, { opacity: DIMMED,",
+      "timeline.to(faces(target!), { opacity: 1,",
+      "timeline.to(ramp, { z: 0,",
+      "// 5. Midline and Endline",
+      "timeline.to(stretches[WEAKEST]!, { scaleY: ENDLINE[WEAKEST],",
+      "timeline.to(ghostFaces, { opacity: 1,",
+      "timeline.to(solid, { x: px(2 * TIER.x), z: px(2 * TIER.z * TIER_RISE),",
+      "timeline.to(thread, { scaleY: 1, opacity: 1,",
+      "// 6. The tiers settle",
+      "timeline.to(solid, { z: px(2 * TIER.z),",
+    ];
+    let from = 0;
+    for (const line of story) {
+      const at = motion.indexOf(line, from);
+      expect(at, line).toBeGreaterThan(-1);
+      from = at;
     }
-    for (const [vw, vh] of [[1024, 700], [1024, 768], [1280, 700], [1280, 800], [1440, 900], [1900, 910]] as const) {
-      const shell = Math.min(vw, 1200) - 72;
-      const width = Math.min(shell, (vh - 170) * (JOURNEY_SCENE.width / JOURNEY_SCENE.height));
-      const u = width / JOURNEY_SCENE.width;
-      for (const size of [CARD.body, CARD.title, CAPTION.font, 17]) expect(size * u * smallest, `${vw}x${vh}: ${size} units`).toBeGreaterThanOrEqual(13);
-      // The heading, capped, fits on one line beside the button (average glyph 0.5em, the button 170px).
-      const heading = Math.min(Math.min(Math.max(30, 0.04 * vw), 54), 0.035 * vw, 44);
-      expect(OLD.steps.length * heading * 0.5 + 24 + 170, `${vw}x${vh} heading`).toBeLessThanOrEqual(shell);
-      // py-6 above and below, the heading row (the button is 46px high), mt-4, the scene.
-      const stage = 24 + Math.max(heading * 1.06, 46) + 16 + width * (JOURNEY_SCENE.height / JOURNEY_SCENE.width) + 24;
-      expect(stage, `${vw}x${vh} stage`).toBeLessThanOrEqual(vh);
-    }
-    expect(journeyCss).toMatch(/\[data-journey-mode="pin"\] \.journey-scene \{\s*max-width: calc\(\(100vh - 170px\) \* 1200 \/ 640\);/);
-    expect(journeyCss).toMatch(/\[data-journey-mode="pin"\] \.journey-heading \{\s*font-size: min\(var\(--text-display-2\), 3\.5vw, 44px\);/);
-    expect(component).toContain('mode === "pin" ? "py-6" : "py-16 md:py-24 xl:py-32"');
-    expect(component).toContain('mode === "pin" ? "mt-4" : "mt-12"');
-    // Nothing of the drawing may widen the page.
-    expect(html).toMatch(/^<section [^>]*class="journey overflow-x-clip border-t border-line"/);
+    expect(motion).toContain('import { CLIMB_WIDE_QUERY, DIMMED, climbMode, type ClimbMode } from "./climb-motion";');
   });
 
-  it("is a plain list on small screens and touch: the drawing hidden, no 3D outside the scene", () => {
-    expect(journeyLayout("rise", true)).toBe("list");
-    expect(journeyLayout("rise", false)).toBe("list");
-    expect(journeyLayout("static", false)).toBe("list");
-    expect(journeyLayout("static", true)).toBe("scene");
-    expect(journeyLayout("pin", true)).toBe("scene");
-    expect(html).toContain('data-journey-layout="list"');
-    expect(journeyCss).toMatch(/:is\(\.journey-ground, \.journey-shadow, \.journey-posts, \.journey-plate-bg\) \{\s*display: none;/);
-    // Every rule that places or turns things in 3D applies to the scene only (the shadow is hidden in the list).
-    for (const r of rules.filter((r) => /transform|perspective|preserve-3d|aspect-ratio|cqw/.test(r.body))) {
-      expect(r.selector, r.selector).toMatch(/^\[data-journey-layout="scene"\]|^\[data-journey-mode="pin"\]|^\.journey-(shadow|ball|contact)$/);
+  it("gives every step its own camera, moved slowly: sine.inOut, yaw at most 12 degrees per 100px of scroll", () => {
+    expect(ROADMAP_TURN_EASE).toBe("sine.inOut");
+    expect(ROADMAP_PIN_SCREENS).toBeGreaterThanOrEqual(5);
+    expect(POSES).toHaveLength(BLOCKS);
+    for (let i = 1; i < POSES.length; i++) {
+      const [a, b] = [POSES[i - 1]!, POSES[i]!];
+      // Each pose differs from the last in tilt or dolly, and in yaw or pan.
+      expect(a.tilt !== b.tilt || a.z !== b.z, `pose ${i + 1}`).toBe(true);
+      expect(a.yaw !== b.yaw || a.x !== b.x, `pose ${i + 1}`).toBe(true);
     }
-  });
-
-  it("chooses pin on wide screens with a fine pointer (the climb's query), a one-time rise elsewhere, static without motion", () => {
-    expect(JOURNEY_WIDE_QUERY).toBe(CLIMB_WIDE_QUERY);
-    expect(motion).toContain("const mode = climbMode({ motion, fine, wide, failed });");
-    expect(motion).toMatch(/\.catch\(\(\) => \{\s*if \(!cancelled\) setFailed\(true\);/);
-    expect(JOURNEY_PIN_SCREENS).toBe(4);
-    expect(motion).toMatch(/pin: el,\s*pinSpacing: false,\s*start: "center center",\s*end: \(\) => `\+=\$\{space\.offsetHeight\}`,\s*scrub: true,\s*invalidateOnRefresh: true,/);
-    expect(component).toMatch(/\{mode === "pin" && <div ref=\{reserve\} \{\.\.\.\{ \[JOURNEY_RESERVE_ATTR\]: "" \}\} aria-hidden="true" className="h-\[400vh\]" \/>\}\s*<\/section>/);
-    expect(motion).toMatch(/ScrollTrigger\.refresh\(\);\s*const touched = [^\n]*\n\s*undo = \(\) => \{\s*timeline\.scrollTrigger\?\.kill\(true\);\s*timeline\.kill\(\);\s*gsap\.set\(touched, \{ clearProps: "all" \}\);\s*ScrollTrigger\.refresh\(\);/);
-    expect(motion).toContain("const px = (units: number) => () => (units * scene.clientWidth) / SCENE.width;");
-  });
-
-  it("tells the story in order: roll and hop to each waypoint, the gates on the last stretch, then the final view", () => {
-    const { beats, total } = journeySchedule();
-    expect(beats.map((b) => (b.kind === "roll" || b.kind === "hop" ? `${b.kind} ${b.stop}` : b.kind === "gate" ? `gate ${b.gate}` : b.kind))).toEqual([
-      "roll 2", "hop 2", "roll 3", "hop 3", "roll 4", "hop 4", "roll 5", "gate 1", "gate 2", "gate 3", "hop 5", "final",
-    ]);
-    for (let i = 1; i < beats.length; i++) expect(beats[i]!.at).toBeGreaterThanOrEqual(beats[i - 1]!.at);
-    // The gates rise while the ball is on the near stretch, after the camera has settled there.
-    const leg = beats.find((b) => b.kind === "roll" && b.stop === 5) as Extract<JourneyBeat, { kind: "roll" }>;
-    const nearStart = leg.at + leg.times[2]!;
-    for (const b of beats.filter((b) => b.kind === "gate")) {
-      expect(b.at).toBeGreaterThanOrEqual(nearStart);
-      expect(b.at).toBeLessThan(leg.at + leg.duration);
-      expect(ballAt(b.at).z).toBe(ROAD.near);
+    // Step 1 high and wide; step 3 low beside the columns; step 4 closest; step 5 pulled back and lowered.
+    expect(POSES[0]!.tilt).toBeLessThan(POSES[1]!.tilt);
+    expect(POSES[0]!.z).toBeLessThan(POSES[1]!.z);
+    expect(POSES[2]!.tilt).toBe(Math.max(...POSES.map((p) => p.tilt)));
+    expect(POSES[3]!.z).toBe(Math.max(...POSES.map((p) => p.z)));
+    expect(POSES[4]!.z).toBeLessThan(POSES[3]!.z);
+    expect(POSES[4]!.tilt).toBeGreaterThan(POSES[3]!.tilt);
+    // The fastest yaw, on the shortest screen: sine.inOut peaks at pi/2 times the average rate.
+    const pxPerUnit = (ROADMAP_PIN_SCREENS * 700) / TOTAL;
+    for (let i = 1; i < POSES.length; i++) {
+      const peak = ((Math.PI / 2) * Math.abs(POSES[i]!.yaw - POSES[i - 1]!.yaw)) / (CAMERA.lead + CAMERA.tail);
+      expect((peak / pxPerUnit) * 100, `turn into block ${i + 1}`).toBeLessThanOrEqual(12);
     }
-    const settle = cameraMoves().find((m) => m.at === leg.at)!;
-    expect(settle.at + settle.duration).toBeCloseTo(nearStart, 6);
-    // The ball is on the road under each waypoint when it hops, and ends at waypoint 5.
-    for (const b of beats.filter((b) => b.kind === "hop")) expect(ballAt(b.at)).toEqual(stopRoad((b as { stop: number }).stop));
-    expect(ballAt(total)).toEqual(stopRoad(5));
-    // On a 900px-high screen: a hop well under 400px of scroll, and no turn faster than 12 degrees per 100px.
-    const pxPerUnit = (JOURNEY_PIN_SCREENS * 900) / total;
-    expect(HOP * pxPerUnit).toBeLessThan(400);
-    let from = viewAtStop(1);
-    for (const m of cameraMoves()) {
-      const degrees = Math.abs(m.view.yaw - from.yaw);
-      expect(degrees, "a sway of at most about 12 degrees per stretch").toBeLessThanOrEqual(12);
-      expect((degrees / (m.duration * pxPerUnit)) * 100).toBeLessThanOrEqual(12);
-      from = m.view;
-    }
-    expect(STOP_YAW.every((y) => Math.abs(y) <= 6)).toBe(true);
+    // And sampled: no 100px of scroll turns the model more than 12 degrees.
+    const span = 100 / pxPerUnit;
+    for (let t = 0; t + span <= TOTAL; t += span / 10) expect(Math.abs(cameraAt(t + span).yaw - cameraAt(t).yaw)).toBeLessThanOrEqual(12);
+    // One tween moves the whole camera (pan, dolly, tilt) and one the yaw, both eased.
+    expect(motion).toContain("const pose = (i: number) => ({ x: px(POSES[i]!.x), y: px(POSES[i]!.y), z: px(POSES[i]!.z), rotationX: POSES[i]!.tilt });");
+    expect(motion).toMatch(/const move = \{ duration: CAMERA\.lead \+ CAMERA\.tail, ease: TURN_EASE \};\s*timeline\.to\(camera, \{ \.\.\.pose\(block - 1\), \.\.\.move \}, at - CAMERA\.lead\);\s*timeline\.to\(spin, \{ rotation: POSES\[block - 1\]!\.yaw, \.\.\.move \}, at - CAMERA\.lead\);/);
+    expect(cameraAt(0)).toEqual(POSES[0]);
+    expect(cameraAt(TOTAL)).toEqual(FINAL);
     expect(sineInOut(0)).toBe(0);
     expect(sineInOut(1)).toBe(1);
-    expect(sineInOut(0.5)).toBeCloseTo(0.5, 10);
+    expect(component).toMatch(/\{mode === "pin" && <div ref=\{reserve\} \{\.\.\.\{ \[ROADMAP_RESERVE_ATTR\]: "" \}\} aria-hidden="true" className="h-\[600vh\]" \/>\}\s*<\/section>/);
   });
 
-  it("turns the cards, gates, caption and ball back by exactly the camera's yaw, in the same tweens", () => {
-    expect(JOURNEY_TURN_EASE).toBe("sine.inOut");
-    expect(motion).toContain("const billboards = [...cards, ...gateCards, caption, ball];");
-    expect(motion).toMatch(
-      /const turn = \{ duration, ease: TURN_EASE \};\s*timeline\.to\(yaw, \{ rotationY: view\.yaw, \.\.\.turn \}, at\);\s*timeline\.to\(dolly, \{ x: px\(-view\.tx\), z: px\(-view\.tz\), \.\.\.turn \}, at\);\s*timeline\.to\(billboards, \{ rotationY: -view\.yaw, \.\.\.turn \}, at\);/,
+  it("fills the stage at the final frame: at least 70% of the scene's height and 55% of its width", () => {
+    for (const [vw, vh] of VIEWPORTS) {
+      const size = stageAt(vw, vh);
+      const p = screen(FINAL, finalPoints(), size);
+      const xs = p.map((q) => q.x);
+      const ys = p.map((q) => q.y);
+      expect((Math.max(...xs) - Math.min(...xs)) / size.width, `${vw}x${vh} width`).toBeGreaterThanOrEqual(0.55);
+      expect((Math.max(...ys) - Math.min(...ys)) / size.height, `${vw}x${vh} height`).toBeGreaterThanOrEqual(0.7);
+    }
+    // On its own (no motion, small screens) the same frame is centred in its box and inside it.
+    const p = screen(CENTRED, finalPoints(), { width: BOX.width, height: BOX.height, unit: 1 });
+    const [left, right, top, bottom] = [Math.min(...p.map((q) => q.x)), Math.max(...p.map((q) => q.x)), Math.min(...p.map((q) => q.y)), Math.max(...p.map((q) => q.y))];
+    expect(Math.min(left, top, BOX.width - right, BOX.height - bottom)).toBeGreaterThan(10);
+    expect(Math.abs(left + right - BOX.width)).toBeLessThan(40);
+    expect(Math.abs(top + bottom - BOX.height)).toBeLessThan(40);
+  });
+
+  it("keeps the model inside the scene and clear of every block of text shown, at 800 points of the pin, at six screen sizes", () => {
+    const GAP = 12;
+    for (const [vw, vh] of VIEWPORTS) {
+      const size = stageAt(vw, vh);
+      const column = TEXT_WIDTH * size.width;
+      const boxes: Rect[] = SIDES.map((side, i) => {
+        const h = blockHeight(i + 1, column);
+        const top = size.height / 2 - h / 2;
+        return side === "left" ? { left: 0, right: column + GAP, top, bottom: top + h } : { left: size.width - column - GAP, right: size.width, top, bottom: top + h };
+      });
+      let samples = 0;
+      let worst = Infinity;
+      const meets: string[] = [];
+      for (let i = 0; i <= 800; i++) {
+        const t = (TOTAL * i) / 800;
+        const outline = hull(screen(cameraAt(t), reachAt(t), size));
+        for (const q of outline) worst = Math.min(worst, q.x, size.width - q.x, q.y, size.height - q.y);
+        boxes.forEach((box, b) => {
+          if (textOpacity(b + 1, t) > 0 && polygonMeetsRect(outline, box)) meets.push(`block ${b + 1} at ${t.toFixed(2)}`);
+        });
+        samples++;
+      }
+      expect(samples).toBe(801);
+      expect(worst, `${vw}x${vh} inside the scene`).toBeGreaterThan(0);
+      expect(meets, `${vw}x${vh}`).toEqual([]);
+    }
+    // At most one block shows at a time: the last fades out before the next fades in, on the other side.
+    for (let i = 0; i <= 2400; i++) expect([1, 2, 3, 4, 5, 6].filter((b) => textOpacity(b, (TOTAL * i) / 2400) > 0).length).toBeLessThanOrEqual(1);
+    expect(textOpacity(1, 0)).toBe(1);
+    expect(textOpacity(6, TOTAL)).toBe(1);
+    expect(SIDES).toEqual(["left", "right", "left", "right", "left", "right"]);
+    expect(motion).toContain("timeline.to(texts[block - 2]!, { opacity: 0, y: -TEXT_SHIFT, duration: FADE.duration }, at - FADE.out);");
+    expect(motion).toContain("timeline.to(texts[block - 1]!, { opacity: 1, y: 0, duration: FADE.duration }, at + FADE.in);");
+    expect(FADE.out).toBeGreaterThan(FADE.duration);
+    expect(TEXT_SHIFT).toBeLessThanOrEqual(16);
+    expect(STEP * BLOCKS).toBe(TOTAL);
+    expect(stepStart(6) + STEP).toBe(TOTAL);
+  });
+
+  it("fits the pinned stage in the window below the header at every size: one heading row, the scene in the rest, text of 13px or more in margins of 21%", () => {
+    const sizes = [...roadmapCss.matchAll(/font-size: (\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
+    expect(sizes.length).toBeGreaterThanOrEqual(6);
+    for (const size of sizes) expect(size).toBeGreaterThanOrEqual(13);
+    expect(TEXT_WIDTH).toBeLessThanOrEqual(0.24);
+    expect(body('[data-roadmap-layout="pin"] .roadmap-block')).toContain(`width: ${TEXT_WIDTH * 100}%;`);
+    for (const [vw, vh] of VIEWPORTS) {
+      const size = stageAt(vw, vh);
+      // The heading on one line beside the button.
+      expect(OLD.steps.length * size.heading * 0.5 + 24 + 170, `${vw}x${vh} heading`).toBeLessThanOrEqual(size.width);
+      expect(size.height, `${vw}x${vh} scene`).toBeGreaterThan(0.7 * vh);
+      for (let b = 1; b <= 6; b++) expect(blockHeight(b, TEXT_WIDTH * size.width), `${vw}x${vh} block ${b}`).toBeLessThanOrEqual(size.height);
+    }
+    // Root cause of the real-browser bug: a 100vh stage pinned "center center" sat under the floating
+    // header and lost its heading. The stage is the window less the header, capped, and pinned below it.
+    expect(body('[data-roadmap-mode="pin"] .roadmap-stage')).toMatch(
+      new RegExp(`--roadmap-top: ${ROADMAP_TOP}px;\\s*display: flex;\\s*height: calc\\(100vh - var\\(--roadmap-top\\)\\);\\s*max-height: calc\\(100vh - var\\(--roadmap-top\\)\\);\\s*flex-direction: column;`),
     );
-    expect(motion).toContain("timeline.set(billboards, { rotationY: -first.yaw, rotationX: PITCH }, 0);");
-    expect(motion).toContain("for (const m of cameraMoves()) move(m.view, m.at, m.duration);");
-    // The yaw turns only in camera moves.
-    expect(motion.match(/rotationY:/g)).toHaveLength(4);
+    expect(ROADMAP_TOP).toBeGreaterThanOrEqual(72);
+    expect(body('[data-roadmap-mode="pin"] .roadmap-heading')).toMatch(/font-size: min\(var\(--text-display-2\), 3\.5vw, 40px\);\s*white-space: nowrap;/);
+    expect(body('[data-roadmap-layout="pin"] .roadmap-body')).toMatch(/position: relative;\s*min-height: 0;\s*flex: 1 1 auto;\s*margin-top: 12px;/);
+    expect(body('[data-roadmap-layout="pin"] .roadmap-object')).toMatch(/position: absolute;\s*inset: 0;/);
+    expect(component).toContain('mode === "pin" ? "py-4" : "py-16 md:py-24 xl:py-32"');
+    expect(html).toMatch(/^<section [^>]*class="roadmap overflow-x-clip border-t border-line"/);
   });
 
-  it("lifts a reached card and turns its chip lime; dims the one left behind on its plate and chip, its title still 4.5:1", () => {
-    expect(DIMMED).toBe(0.45);
-    expect(motion).toContain('import { CLIMB_WIDE_QUERY, DIMMED, climbMode, type ClimbMode } from "./climb-motion";');
-    expect(motion).toContain("timeline.to(plates[i]!, { y: px(-LIFT), duration: JOURNEY_TIMING.dim, ease: \"power2.out\" }, land - 0.1);");
-    expect(motion).toContain("timeline.to(limes[i]!, { opacity: 1, duration: JOURNEY_TIMING.dim }, land - 0.1);");
-    expect(motion).toContain('timeline.to(plates[i - 1]!, { y: 0, "--journey-ink": 0, duration: JOURNEY_TIMING.dim }, land - 0.1);');
-    expect(motion).toContain("timeline.to([plateBgs[i - 1]!, limes[i - 1]!], { opacity: DIMMED, duration: JOURNEY_TIMING.dim }, land - 0.1);");
-    // Opacity never on an element with 3D children: not the lists, items, world or camera.
-    expect(motion).not.toMatch(/\.(?:to|set|from)\((?:stops|gateItems|dolly|yaw|tilt),\s*\{[^}]*opacity/);
-    expect(css).toMatch(/\.journey-title \{\s*color: color-mix\(in srgb, var\(--color-ink\) calc\(var\(--journey-ink, 1\) \* 100%\), var\(--color-muted\)\);/);
+  it("centres the model in its scene: the camera's own rule places it at the middle, no reset rule overrides that", () => {
+    // Root cause of the model sitting in the top-left corner: the camera shared the reset rule
+    // (top: 0; left: 0) of the parts inside it, which came later in the sheet and won.
+    expect(body(".rp-camera")).toMatch(/position: absolute;\s*top: 50%;\s*left: 50%;\s*width: 0;\s*height: 0;\s*transform-style: preserve-3d;/);
+    for (const r of rules) {
+      const list = r.selector.split(",").map((x) => x.trim());
+      if (list.includes(".rp-camera")) expect(list, r.selector).toEqual([".rp-camera"]);
+      if (/\btop: 0;|\bleft: 0;/.test(r.body)) expect(r.selector).not.toMatch(/\.rp-camera\b/);
+    }
+    expect(body(".rp-view")).toMatch(/position: absolute;\s*inset: 0;[\s\S]*perspective-origin: 50% 50%;/);
+    // The CENTRED pose puts the final frame's middle at the box's middle (to within 4%).
+    const p = screen(CENTRED, finalPoints(), { width: BOX.width, height: BOX.height, unit: 1 });
+    const xs = p.map((q) => q.x);
+    const ys = p.map((q) => q.y);
+    expect(Math.abs(Math.min(...xs) + Math.max(...xs) - BOX.width) / BOX.width).toBeLessThan(0.04);
+    expect(Math.abs(Math.min(...ys) + Math.max(...ys) - BOX.height) / BOX.height).toBeLessThan(0.08);
   });
 
-  it("animates only transform and opacity (and the titles' one variable), with no onUpdate, loop or timer", () => {
-    const allowed = new Set(["x", "y", "z", "rotationX", "rotationY", "scale", "scaleX", "scaleY", "opacity", "duration", "ease", "clearProps", '"--journey-ink"', "scrollTrigger", "trigger", "start", "once"]);
-    const keys = [...motion.matchAll(/\.(?:to|set|from)\(\s*[^,]+,\s*\{([^}]*)\}/g)].flatMap((m) => [...m[1]!.matchAll(/(?:^|,)\s*("?[\w-]+"?)\s*:/g)].map((k) => k[1]!));
-    expect(keys.length).toBeGreaterThan(30);
+  it("draws the floor and what stands on it as two layers, so no face of the floor is ever sorted over a column", () => {
+    // Two cameras in a flat view: each its own 3D context, painted in order (floor first).
+    expect(body(".rp-view")).not.toContain("preserve-3d");
+    const layers = [...figure.matchAll(/class="rp-camera" data-rp="camera" data-rp-layer="(\w+)"/g)].map((m) => m[1]);
+    expect(layers).toEqual(["floor", "model"]);
+    const [floor, model] = figure.split('data-rp-layer="model"') as [string, string];
+    // The floor: the ground, the cohort's slabs, the venture's base and the outlined tiers; nothing standing.
+    for (const part of ['class="rp-ground"', 'data-rp-cell="1"', 'data-rp="base"', 'data-rp-ghost="1"', 'data-rp-ghost="2"']) {
+      expect(floor, part).toContain(part);
+      expect(model, part).not.toContain(part);
+    }
+    for (const part of ["data-rp-stretch=", "data-rp-slab=", 'data-rp="flag"', 'data-rp="target"', "data-rp-ramp=", 'data-rp="thread"', "data-rp-tag="]) {
+      expect(model, part).toContain(part);
+      expect(floor, part).not.toContain(part);
+    }
+    // Both layers move as one: the timeline takes every camera, spin and venture group.
+    expect(motion).toContain(`const camera = all('[data-rp="camera"]');`);
+    expect(motion).toContain(`const spin = all('[data-rp="spin"]');`);
+    expect(motion).toContain(`const solid = all('[data-rp="solid"]');`);
+    expect(motion).toContain("camera.length !== 2 || spin.length !== 2 || solid.length !== 2");
+    // No two faces share a plane: invitations float above their cells, outlines appear only once the
+    // venture has lifted clear of them, and side faces overlap by a pixel so no seam shows.
+    expect(TAG.lift).toBeGreaterThanOrEqual(3);
+    expect(TIMES.ghosts.at).toBeGreaterThan(TIMES.rise.at);
+    expect(body(".rp-side")).toContain("width: calc(var(--r) * var(--u) + 1px);");
+  });
+
+  it("chooses pin on wide screens with a fine pointer (the climb's query), the plain list with a small final frame elsewhere", () => {
+    expect(ROADMAP_WIDE_QUERY).toBe(CLIMB_WIDE_QUERY);
+    expect(roadmapLayout("pin", true)).toBe("pin");
+    expect(roadmapLayout("static", true)).toBe("columns");
+    expect(roadmapLayout("static", false)).toBe("list");
+    expect(roadmapLayout("rise", true)).toBe("list");
+    expect(roadmapLayout("rise", false)).toBe("list");
+    expect(html).toContain('data-roadmap-layout="list"');
+    expect(motion).toContain("const mode = climbMode({ motion, fine, wide, failed });");
+    expect(motion).toMatch(/\.catch\(\(\) => \{\s*if \(!cancelled\) setFailed\(true\);/);
+    expect(body(".roadmap-object")).toMatch(/position: relative;\s*width: min\(100%, 360px\);\s*margin: 0 auto 24px;/);
+    // Without motion on wide screens, all six blocks in two columns: 1, 3, 5 left; 2, 4 and the closing right.
+    expect(body('[data-roadmap-layout="columns"] .roadmap-body')).toMatch(/grid-template-columns: minmax\(0, 1fr\) min\(44%, 560px\) minmax\(0, 1fr\);\s*grid-template-rows: repeat\(3, auto\);/);
+    expect(body('[data-roadmap-layout="columns"] :is([data-roadmap-block="1"], [data-roadmap-block="3"], [data-roadmap-block="5"])')).toContain("grid-column: 1;");
+    expect(body('[data-roadmap-layout="columns"] :is([data-roadmap-block="2"], [data-roadmap-block="4"], [data-roadmap-block="6"])')).toContain("grid-column: 3;");
+    // The pin, as the climb's, but held below the floating header (not "center center").
+    expect(motion).toMatch(/pin: el,\s*pinSpacing: false,\s*start: `top \$\{ROADMAP_TOP\}px`,\s*end: \(\) => `\+=\$\{space\.offsetHeight\}`,\s*scrub: true,\s*invalidateOnRefresh: true,/);
+    expect(motion).toMatch(/undo = \(\) => \{\s*timeline\.scrollTrigger\?\.kill\(true\);\s*timeline\.kill\(\);\s*gsap\.set\(touched, \{ clearProps: "all" \}\);\s*ScrollTrigger\.refresh\(\);/);
+    expect(motion).not.toMatch(/const touched = [^;]*target/);
+  });
+
+  it("animates only transform and opacity, opacity only on faces and text, with no onUpdate, loop or timer", () => {
+    const allowed = new Set(["x", "y", "z", "rotation", "scale", "scaleY", "opacity", "duration", "ease", "clearProps", "scrollTrigger", "trigger", "start", "once"]);
+    const calls = [...motion.matchAll(/\.(?:to|set|from)\(\s*([^,{]+|\[[^\]]*\]),\s*\{([^}]*)\}/g)];
+    const keys = calls.flatMap((m) => [...m[2]!.matchAll(/(?:^|,)\s*("?[\w-]+"?)\s*:/g)].map((k) => k[1]!));
+    expect(keys.length).toBeGreaterThan(60);
     for (const k of keys) expect(allowed, k).toContain(k);
-    for (const spread of [JOURNEY_SQUASH, JOURNEY_SHADOW_AT_APEX]) for (const k of Object.keys(spread)) expect(allowed).toContain(k);
-    for (const src of [component, geometry, motion]) expect(src).not.toMatch(/repeat|yoyo|setTimeout|setInterval|requestAnimationFrame|onUpdate|snap/);
+    expect(motion).toContain("rotationX: POSES[i]!.tilt");
+    expect(motion).not.toMatch(/\battr\s*:|setAttribute|points:|\bd:|strokeDash|\bwidth:|\bheight:|morph/i);
+    // Opacity never on an element with 3D children (it would flatten them).
+    const solids = /^\[?(camera|spin|solid|base|midline|slip|flag|cells|slabs|ramps|stretches|cell|slab|ramp|stretch|slabs\[\w+\]!|stretches\[\w+\]!)\]?$/;
+    for (const m of calls.filter((c) => /opacity/.test(c[2]!))) expect(m[1]!.trim(), m[0]).not.toMatch(solids);
+    for (const r of rules.filter((r) => /opacity/.test(r.body))) expect(r.selector).toMatch(/^(\.rp-hidden|\[data-roadmap-mode="pin"\] \.roadmap-block:not\(\[data-roadmap-block="1"\]\) > \.roadmap-text)$/);
+    for (const src of [component, geometry, motion]) expect(src).not.toMatch(/repeat|yoyo|setTimeout|setInterval|requestAnimationFrame|onUpdate|snap|registerPlugin/);
     for (const src of [component, motion]) expect(src).not.toMatch(/mouse\w*|["']pointer\w*["']|["']touch\w*["']|\b(client|page|screen|offset|movement)[XY]\b/);
   });
 
-  it("rises each item once in under 400 ms on small screens and touch", () => {
-    expect(JOURNEY_RISE.durationS).toBeLessThan(0.4);
-    expect(motion).toMatch(/scrollTrigger: \{ trigger: item, start: "top 92%", once: true \}/);
+  it("rises each block once in under 400 ms on small screens and touch", () => {
+    expect(ROADMAP_RISE.durationS).toBeLessThan(0.4);
+    expect(motion).toMatch(/scrollTrigger: \{ trigger: text, start: "top 92%", once: true \}/);
   });
 
-  it("uses the accent only on the road's centre line and the reached chips, and keeps every gradient and shadow in the shading block", () => {
-    expect(JOURNEY_SHADED).toBe(true);
-    expect(flat).not.toContain("data-journey-shaded");
-    for (const r of rules.filter((r) => /--color-accent/.test(r.body))) expect(r.selector, r.selector).toMatch(/\.journey-road-line$|\.journey-chip-lime$/);
-    expect(journeyCss).toMatch(/\.journey-road-line \{[^}]*border-top: calc\(3 \* var\(--u\)\) dashed var\(--color-accent\);/);
+  it("uses lime only as a fill behind ink or a drawn line, tokens only, and keeps the shading switchable", () => {
+    expect(ROADMAP_SHADED).toBe(true);
+    expect(flat).not.toContain("data-roadmap-shaded");
+    expect(ROADMAP_TOKENS.chip).toBe("accent");
+    expect(roadmapCss).not.toMatch(/(^|[^-])color: var\(--color-accent\)/);
+    const lime = rules.filter((r) => /--color-accent/.test(r.body)).map((r) => r.selector);
+    expect(lime.sort()).toEqual([".rp-flag path", ".rp-lime", ".rp-slab-lime", ".rp-slip", ".rp-tag polygon", ".rp-thread", "[data-roadmap-shaded] .rp-lime", ".roadmap-chip"].sort());
+    expect(body(".roadmap-chip")).toMatch(/background: var\(--color-accent\);\s*color: var\(--color-ink\);/);
+    expect(body(".rp-lime")).toContain("--rp-edge: var(--color-ink);");
+    for (const sel of [".rp-flag path", ".rp-tag polygon"]) expect(body(sel)).toMatch(/fill: var\(--color-accent\);\s*stroke: var\(--color-ink\);/);
+    expect(body(".rp-slab")).toContain("border: 1px solid var(--color-ink);");
     const shaded = rules.filter((r) => /gradient|shadow/i.test(r.body));
-    expect(shaded.length).toBeGreaterThanOrEqual(6);
-    for (const r of shaded) for (const sel of r.selector.split(",")) expect(sel.trim(), sel).toMatch(/^\[data-journey-shaded\] /);
-    for (const r of rules.filter((r) => !r.selector.startsWith("[data-journey-shaded]"))) expect(r.body, r.selector).not.toMatch(/gradient|shadow|color-mix\(in srgb, var\(--color-(?!ink\) calc)/);
-    expect(journeyCss).not.toMatch(/filter|blur|drop-shadow|backdrop|#[0-9a-f]{3,8}\b|rgba?\(/i);
-    // The ground under the cards stays between subtle and canvas (see the contrast test).
-    expect(journeyCss).toContain("background: radial-gradient(ellipse 50% 50% at 50% 50%, var(--color-subtle), transparent 80%);");
+    expect(shaded.map((r) => r.selector)).toEqual(["[data-roadmap-shaded] .rp-ground"]);
+    expect(roadmapCss).not.toMatch(/filter|blur|drop-shadow|backdrop|#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch/i);
   });
 });

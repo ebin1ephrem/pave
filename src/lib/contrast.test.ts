@@ -2,8 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CLIMB_FACES, CLIMB_ROW_TOKENS } from "@/site/components/climb";
-import { JOURNEY_TOKENS } from "@/site/components/journey";
-import { DIMMED } from "@/site/motion/climb-motion";
+import { ROADMAP_TOKENS } from "@/site/components/roadmap";
 
 // Contrast floors for the text and control colours (WCAG 2.1 AA), read from the tokens in
 // src/index.css, so a later change cannot quietly lower them. Small text: 4.5:1 (1.4.3). Borders of
@@ -101,30 +100,19 @@ describe("contrast floors read from src/index.css", () => {
     expect(css).toContain("color-mix(in srgb, var(--color-ink) calc(var(--climb-row-ink, 1) * 100%), var(--color-muted))");
   });
 
-  it("the journey's text is at least 4.5:1 on its plates, full and dimmed, and the chip numbers on every chip fill", () => {
-    const t = JOURNEY_TOKENS;
-    const block = css.slice(css.indexOf("/* The journey (src/site/components/journey.tsx)"), css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    // The tokens are the ones the CSS uses.
-    expect(block).toMatch(/\.journey-title \{\s*color: color-mix\(in srgb, var\(--color-ink\) calc\(var\(--journey-ink, 1\) \* 100%\), var\(--color-muted\)\);/);
-    expect(block).toMatch(/\.journey-body \{[^}]*color: var\(--color-muted\);/);
-    expect(block).toMatch(/\.journey-caption \{\s*color: var\(--color-ink\);/);
-    expect(block).toMatch(/\[data-journey-layout="scene"\] \.journey-caption \{[^}]*background: var\(--color-canvas\);/);
-    expect(block).toMatch(/\[data-journey-layout="scene"\] \.journey-plate-bg \{[^}]*background: var\(--color-canvas\);/);
-    expect(block).toMatch(/\.journey-chip \{[^}]*color: var\(--color-ink\);/);
-    expect(block).toMatch(/\.journey-chip-lime \{[^}]*background: var\(--color-accent\);/);
-    expect([t.title, t.titlePassed, t.body, t.caption, t.number, t.plate, t.chipReached]).toEqual(["ink", "muted", "muted", "ink", "ink", "canvas", "accent"]);
-    // Behind a plate: the section (canvas) or the shaded ground, which never goes darker than subtle.
-    const ground = [token("canvas"), token("subtle")];
-    // A passed card's plate is at DIMMED over the ground; its title is anywhere between ink and muted.
-    const plates = [token(t.plate), ...ground.map((g) => mix(token(t.plate), DIMMED * 100, g))];
-    const texts = [t.title, t.titlePassed, t.body, t.caption].map(token);
-    for (let p = 0; p <= 100; p += 10) texts.push(mix(token("ink"), p, token("muted")));
-    for (const bg of plates) for (const fg of texts) expect(contrast(fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
-    // Chip numbers: on the chip's own fill (the plate), on lime, and on lime dimmed over a plate.
-    const chips = [...plates, token(t.chipReached), ...plates.map((p) => mix(token(t.chipReached), DIMMED * 100, p))];
-    for (const bg of chips) expect(contrast(token(t.number), bg), `number on ${bg}`).toBeGreaterThanOrEqual(4.5);
-    // The ground's shading mixes no ink: subtle fading to the section.
-    expect(block).toMatch(/\[data-journey-shaded\] \.journey-ground-plane \{\s*background: radial-gradient\(ellipse 50% 50% at 50% 50%, var\(--color-subtle\), transparent 80%\);/);
+  it("the roadmap's text is at least 4.5:1 on the section, and the chip numbers on their lime fill", () => {
+    const t = ROADMAP_TOKENS;
+    const block = css.slice(css.indexOf("/* The roadmap (src/site/components/roadmap.tsx)"), css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    // The tokens are the ones the CSS uses. The text sits on the section itself, never on the drawing.
+    expect(block).toMatch(/\.roadmap-title \{\s*color: var\(--color-ink\);/);
+    expect(block).toMatch(/\.roadmap-copy \{[^}]*color: var\(--color-muted\);/);
+    expect(block).toMatch(/\.roadmap-caption \{\s*color: var\(--color-ink\);/);
+    expect(block).toMatch(/\.roadmap-item-title \{\s*color: var\(--color-ink\);/);
+    expect(block).toMatch(/\.roadmap-item-copy \{[^}]*color: var\(--color-muted\);/);
+    expect(block).toMatch(/\.roadmap-chip \{[^}]*background: var\(--color-accent\);\s*color: var\(--color-ink\);/);
+    expect(t).toEqual({ background: "canvas", title: "ink", body: "muted", caption: "ink", chip: "accent", number: "ink" });
+    for (const fg of [t.title, t.body, t.caption]) expect(contrast(token(fg), token(t.background)), fg).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(t.number), token(t.chip))).toBeGreaterThanOrEqual(4.5);
   });
 
   it("the accent is unchanged", () => {

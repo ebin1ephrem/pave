@@ -62,8 +62,8 @@ describe("no pointer, mouse or scroll tracking", () => {
       "src/site/motion/climb-motion.tsx",
       "src/site/motion/gsap-bundle.ts",
       "src/site/motion/gsap-loader.ts",
-      "src/site/motion/journey-motion.tsx",
       "src/site/motion/line-reveal.tsx",
+      "src/site/motion/roadmap-motion.tsx",
       "src/site/motion/thread-line.tsx",
       "src/site/motion/use-motion.ts",
     ]);

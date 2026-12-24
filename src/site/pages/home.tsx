@@ -15,7 +15,7 @@ import { DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
 import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content";
 import { CheckList, Eyebrow, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 import { Climb } from "@/site/components/climb";
-import { Journey } from "@/site/components/journey";
+import { Roadmap } from "@/site/components/roadmap";
 import { CohortGridPreview, EvidenceGapPreview, ProfilePreview } from "@/site/components/visuals";
 import { LineReveal } from "@/site/motion/line-reveal";
 import { FaqList } from "./faq";
@@ -32,7 +32,7 @@ const PROBLEMS = [
   { title: "Reports built by hand.", body: "When the funder asks what the program achieved, the team spends weeks assembling an answer." },
 ];
 
-/** The three parts of the assessment: the journey's gates (src/site/components/journey.tsx). */
+/** The three parts of the assessment: the roadmap's closing block (src/site/components/roadmap.tsx). */
 export const DOES_HEADING = "One assessment, repeated three times, with evidence attached.";
 export const DOES = [
   { title: "Founders complete a structured assessment.", body: "Six short sections. Plain-language answer choices. An evidence slot on every question." },
@@ -40,7 +40,7 @@ export const DOES = [
   { title: "Managers see the whole cohort.", body: "Stage by dimension for every startup, the evidence behind it, and a list of what is still missing." },
 ];
 
-/** The five steps: the journey's waypoints. */
+/** The five steps: the roadmap's first five blocks. */
 export const STEPS_HEADING = "From invitation to report in five steps.";
 export const STEPS = [
   { title: "Set up the program.", body: "Add your startups and invite founders by email." },
@@ -138,9 +138,9 @@ export default function Home() {
         </div>
       </Section>
 
-      {/* The journey: the five steps as waypoints along a road, the three parts of the assessment as
-          gates on its last stretch (src/site/components/journey.tsx, src/site/motion/journey-motion.tsx) */}
-      <Journey
+      {/* The roadmap: one hexagon that changes with each of the five steps, then the three parts of the
+          assessment (src/site/components/roadmap.tsx, src/site/motion/roadmap-motion.tsx) */}
+      <Roadmap
         heading={STEPS_HEADING}
         action={
           <Button asChild variant="secondary">
@@ -151,7 +151,7 @@ export default function Home() {
         }
         steps={STEPS}
         caption={DOES_HEADING}
-        gates={DOES}
+        items={DOES}
       />
 
       {/* Framework */}
