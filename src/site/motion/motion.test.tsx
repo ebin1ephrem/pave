@@ -253,8 +253,17 @@ describe("motion rules", () => {
   });
 });
 
-/** Static imports of a source file, resolved to files ("gsap" and other packages stay as names). */
+/** Static imports of a source file, resolved to files ("gsap" and other packages stay as names).
+ *  Cached per file: the scan below walks every app file's imports. */
+const importCache = new Map<string, string[]>();
 function staticImports(file: string): string[] {
+  const cached = importCache.get(file);
+  if (cached) return cached;
+  const found = parseImports(file);
+  importCache.set(file, found);
+  return found;
+}
+function parseImports(file: string): string[] {
   const text = read(file).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
   const specs = [...text.matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^"';]*?\sfrom\s+)?["']([^"']+)["']/gm)].map((m) => m[1]!);
   return specs.map((s) => {
@@ -297,11 +306,11 @@ describe("GSAP stays on the public site and out of the app", () => {
     expect(roots.map(rel)).toContain("src/components/shell/app-shell.tsx");
   });
 
-  it("no app file reaches GSAP or src/site/motion through its imports", () => {
+  it("no app file reaches GSAP, src/site/motion or P (src/site/p) through its imports", () => {
     const offenders: string[] = [];
     for (const r of roots) {
       for (const f of reachable(r)) {
-        if (f === "gsap" || f.startsWith("gsap/") || rel(f).startsWith("src/site/motion/")) offenders.push(`${rel(r)} -> ${f.startsWith("gsap") ? f : rel(f)}`);
+        if (f === "gsap" || f.startsWith("gsap/") || rel(f).startsWith("src/site/motion/") || rel(f).startsWith("src/site/p/")) offenders.push(`${rel(r)} -> ${f.startsWith("gsap") ? f : rel(f)}`);
       }
     }
     expect(offenders).toEqual([]);
