@@ -63,7 +63,7 @@ export default function Home() {
   return (
     <>
       {/* Hero */}
-      <header className="relative overflow-hidden">
+      <header data-p-beat="hero" className="relative overflow-hidden">
         <div aria-hidden="true" className="dot-grid absolute inset-x-0 top-0 h-[520px] [mask-image:linear-gradient(to_bottom,black,transparent)] opacity-70" />
         <div className="page-shell relative pt-14 pb-16 md:pt-24 md:pb-24">
           <div className="max-w-[1040px]">
@@ -97,7 +97,9 @@ export default function Home() {
       </header>
 
       {/* The climb: nine numbered stages as a staircase, assembled on scroll (src/site/motion/climb-motion.tsx) */}
-      <Climb />
+      <div data-p-beat="climb">
+        <Climb />
+      </div>
 
       {/* Stat strip */}
       <div className="border-y border-line bg-subtle">
@@ -114,24 +116,26 @@ export default function Home() {
       </div>
 
       {/* Problem */}
-      <Section>
-        {/* SectionTitle's markup, with the heading revealed line by line (src/site/motion). */}
-        <div className="max-w-[760px]">
-          <LineReveal className="display-md" text="Programs collect plenty of data. Very little of it shows progress." />
-          <div className="lede mt-5 max-w-[62ch]">
-            Application forms, mentor notes, quarterly sheets for the funder. Each one is filled in separately, so the picture
-            at intake never connects to the picture at exit.
-          </div>
-        </div>
-        <div className="mt-12 grid gap-8 md:grid-cols-3 md:gap-10">
-          {PROBLEMS.map(({ title, body }) => (
-            <div key={title} className="border-t border-line pt-5">
-              <h3 className="text-[17px] leading-[1.25] tracking-[-0.02em]">{title}</h3>
-              <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{body}</p>
+      <div data-p-beat="problem">
+        <Section>
+          {/* SectionTitle's markup, with the heading revealed line by line (src/site/motion). */}
+          <div className="max-w-[760px]">
+            <LineReveal className="display-md" text="Programs collect plenty of data. Very little of it shows progress." />
+            <div className="lede mt-5 max-w-[62ch]">
+              Application forms, mentor notes, quarterly sheets for the funder. Each one is filled in separately, so the picture
+              at intake never connects to the picture at exit.
             </div>
-          ))}
-        </div>
-      </Section>
+          </div>
+          <div className="mt-12 grid gap-8 md:grid-cols-3 md:gap-10">
+            {PROBLEMS.map(({ title, body }) => (
+              <div key={title} className="border-t border-line pt-5">
+                <h3 className="text-[17px] leading-[1.25] tracking-[-0.02em]">{title}</h3>
+                <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{body}</p>
+              </div>
+            ))}
+          </div>
+        </Section>
+      </div>
 
       {/* What PAVE does */}
       <Section tone="subtle">

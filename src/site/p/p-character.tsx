@@ -152,8 +152,8 @@ export const PCharacter = forwardRef<SVGSVGElement, { shaded?: boolean; classNam
       <g data-p-part="body">
         <Arm side="L" at={128} paint={paint} />
         <Arm side="R" at={182} paint={paint} />
-        <rect x={128} y={384} width={26} height={14} rx={7} style={{ fill: paint.foot }} />
-        <rect x={158} y={384} width={26} height={14} rx={7} style={{ fill: paint.foot }} />
+        <rect data-p-part="footL" x={128} y={384} width={26} height={14} rx={7} style={{ fill: paint.foot }} />
+        <rect data-p-part="footR" x={158} y={384} width={26} height={14} rx={7} style={{ fill: paint.foot }} />
         <path d={BODY_PATH} style={{ fill: paint.body }} />
         {shaded ? (
           <>
@@ -196,6 +196,8 @@ export interface PRig {
   ground: SVGEllipseElement;
   armL: SVGGElement;
   armR: SVGGElement;
+  footL: SVGRectElement;
+  footR: SVGRectElement;
   pupils: SVGGElement[];
   lids: SVGRectElement[];
   browL: SVGLineElement;
@@ -213,6 +215,8 @@ export function readRig(svg: Element): PRig | null {
     ground: one<SVGEllipseElement>("ground"),
     armL: one<SVGGElement>("armL"),
     armR: one<SVGGElement>("armR"),
+    footL: one<SVGRectElement>("footL"),
+    footR: one<SVGRectElement>("footR"),
     pupils: all<SVGGElement>("pupil"),
     lids: all<SVGRectElement>("lid"),
     browL: one<SVGLineElement>("browL"),

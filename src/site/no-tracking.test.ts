@@ -83,6 +83,7 @@ describe("no pointer, mouse or scroll tracking", () => {
       "src/site/p/p-character.tsx",
       "src/site/p/p-guide.tsx",
       "src/site/p/p-motion.ts",
+      "src/site/p/p-place.ts",
       "src/site/p/p-poses.ts",
       "src/site/p/p-stage.tsx",
     ]);
@@ -93,7 +94,10 @@ describe("no pointer, mouse or scroll tracking", () => {
       expect(text, path).not.toMatch(/(mouse|pointer|touch)(move|over|out|enter|leave|down|up)\b|on(Mouse|Pointer|Touch)\w+|\b(client|page|screen|movement|offset|layer)[XY]\b/i);
       expect(text, path).not.toMatch(/\b(scrollY|scrollX|pageYOffset|pageXOffset|scrollTop|scrollLeft)\b|\.(progress|scroll)\(\)/);
       expect(text, path).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie|console\.|gtag|dataLayer/);
-      for (const m of text.matchAll(/addEventListener\(\s*["'](\w+)["']/g)) expect(m[1], path).toBe("change");
+      // The width query's "change", and ScrollTrigger's own "refresh" (P plans its spots again after
+      // ScrollTrigger measures the page).
+      for (const m of text.matchAll(/(\w+)\.addEventListener\(\s*["'](\w+)["']/g)) expect([m[1], m[2]], path).toEqual(m[2] === "refresh" ? ["ScrollTrigger", "refresh"] : [m[1], "change"]);
+      expect(text, path).not.toMatch(/(?<!ScrollTrigger)\.addEventListener\(\s*["'](?!change)/);
     }
   });
 
