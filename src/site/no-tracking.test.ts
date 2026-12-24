@@ -76,27 +76,6 @@ describe("no pointer, mouse or scroll tracking", () => {
     }
   });
 
-  it("covers P (src/site/p): no timers, no listeners but the width query's change, no positions, nothing stored, sent or logged", () => {
-    const p = files.filter((f) => f.path.startsWith("src/site/p/"));
-    expect(p.map((f) => f.path).sort()).toEqual([
-      "src/site/p/beats.ts",
-      "src/site/p/p-character.tsx",
-      "src/site/p/p-guide.tsx",
-      "src/site/p/p-motion.ts",
-      "src/site/p/p-poses.ts",
-      "src/site/p/p-stage.tsx",
-    ]);
-    for (const { path, text } of p) {
-      // ScrollTrigger reads the scroll position inside the browser; P's eyes look where the page
-      // tells them (beats.ts, and ScrollTrigger's own direction as blocks pass), never at the pointer.
-      expect(text, path).not.toMatch(/\bsetInterval\b|\bsetTimeout\b|requestAnimationFrame|requestIdleCallback|onUpdate|getVelocity|\.observe\(|repeat:|yoyo/);
-      expect(text, path).not.toMatch(/(mouse|pointer|touch)(move|over|out|enter|leave|down|up)\b|on(Mouse|Pointer|Touch)\w+|\b(client|page|screen|movement|offset|layer)[XY]\b/i);
-      expect(text, path).not.toMatch(/\b(scrollY|scrollX|pageYOffset|pageXOffset|scrollTop|scrollLeft)\b|\.(progress|scroll)\(\)/);
-      expect(text, path).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie|console\.|gtag|dataLayer/);
-      for (const m of text.matchAll(/addEventListener\(\s*["'](\w+)["']/g)) expect(m[1], path).toBe("change");
-    }
-  });
-
   it("sends no beacons and loads no analytics script", () => {
     expect(hits(/sendBeacon|gtag\(|dataLayer|googletagmanager|google-analytics|posthog|mixpanel|hotjar|clarity\.ms|plausible|umami|segment\.(com|io)|analytics\.(track|page)\(/i)).toEqual([]);
   });

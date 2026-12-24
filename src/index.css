@@ -500,13 +500,9 @@
   }
 
   /* While the cookie notice is open (cookie-notice.tsx sets data-cookie-notice="open" on <html>), the
-     back-to-top button (.site-to-top, scroll-chrome.tsx) and P (.p-guide, src/site/p) step aside so the notice never covers them.
+     back-to-top button (.site-to-top, scroll-chrome.tsx) steps aside so the notice never covers it.
      Hidden, not just transparent, so it also leaves the tab order. */
   html[data-cookie-notice="open"] .site-to-top {
-    visibility: hidden;
-  }
-
-  html[data-cookie-notice="open"] .p-guide {
     visibility: hidden;
   }
 }
