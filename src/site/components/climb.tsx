@@ -1,127 +1,209 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { CLIMB_RESERVE_ATTR, useClimbMotion } from "@/site/motion/climb-motion";
+import { CLIMB_RESERVE_ATTR, useClimbMotion, type ClimbMode } from "@/site/motion/climb-motion";
+import { BAND_STEPS, STEPS, bandOf, type BandIndex } from "./climb-geometry";
 
 /**
- * "The climb" on the home page: nine numbered slabs drawn as a flat isometric staircase.
- * Numbers only: no stage names or stage content on public pages.
+ * "The climb" on the home page: nine numbered columns built as a CSS 3D staircase, beside a list of
+ * the three groups they fall into. Numbers and the three group names only: no stage content.
  *
- * The finished staircase is the markup itself, so with motion off (reduced motion, before or
- * without GSAP) it simply shows. src/site/motion/climb-motion.tsx adds the scroll motion.
+ * The finished staircase (at the isometric default view) and the list are the markup and CSS
+ * themselves, so with motion off (reduced motion, before or without GSAP) both simply show.
+ * src/site/motion/climb-motion.tsx adds the scroll story. Sizes and placement live in src/index.css
+ * ("The climb"), in units of the scene's width, so the object scales with its column.
  */
 
 export const CLIMB_HEADING = "Nine stages. Six dimensions.";
 export const CLIMB_SENTENCE = "Every startup in every program is assessed the same way, across six dimensions and nine stages.";
-export const CLIMB_SR_TEXT = "Nine stages, numbered 1 to 9";
-/** The one block in the accent colour. */
+
+/** The three groups' names and lines. Awaiting final approval: change the copy here and nowhere else. */
+export const CLIMB_BANDS = [
+  { name: "Explore", line: "Is the problem real, and who has it?" },
+  { name: "Validate", line: "Does it work, and can it be shown?" },
+  { name: "Scale", line: "Can it grow in a repeatable way?" },
+] as const;
+
+/** Light and shade on the staircase (gradients, the floor and ball shadows). Off: flat tokens only. */
+export const CLIMB_SHADED = true;
+
+/** The one column in the accent colour. */
 export const ACCENT_STEP = 4;
-export const STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
-/** Fills, as theme tokens. The numbers sit on the riser (front) face: ink on subtle, or ink on accent. */
-export const CLIMB_FACES = { top: "canvas", riser: "subtle", side: "line-strong", accent: "accent", number: "ink", edge: "ink" } as const;
+/** The faces of a column: a top and four sides (no bottom: it stands on the floor). */
+export const SIDES = ["front", "back", "left", "right"] as const;
+export const FACES = ["top", ...SIDES] as const;
+export type Face = (typeof FACES)[number];
 
-// Isometric projection of (x: depth, y: run, z: height) to the screen.
-const COS = Math.cos(Math.PI / 6);
-const SIN = 0.5;
-const DEPTH = 112;
-const RUN = 64;
-const RISE = 34;
-const PAD = 8;
+/** Flat fills, as theme tokens (with shading off, and under the shading's gradients). */
+export const CLIMB_FACES = {
+  top: "canvas",
+  left: "subtle",
+  front: "line",
+  right: "line-strong",
+  back: "line-strong",
+  accent: "accent",
+  number: "ink",
+  edge: "line-strong",
+  ball: "ink",
+} as const;
+/** List rows: the active group in ink, the others in muted (src/index.css, "The climb"). */
+export const CLIMB_ROW_TOKENS = { active: "ink", inactive: "muted" } as const;
 
-type Point = readonly [number, number];
-const project = (x: number, y: number, z: number): Point => [(x - y) * COS, (x + y) * SIN - z];
-const points = (ps: Point[]) => ps.map(([x, y]) => `${round(x)},${round(y)}`).join(" ");
-const round = (n: number) => Math.round(n * 100) / 100;
+/** The range of a group, as on the list: "1 to 3". */
+export const bandRange = (band: BandIndex) => `${BAND_STEPS[band][0]} to ${BAND_STEPS[band][2]}`;
 
-export interface ClimbSlab {
-  step: number;
-  top: string;
-  riser: string;
-  side: string;
-  /** The centre of the riser face, where the number sits. */
-  label: Point;
-}
-
-/** The nine slabs; slab n rises one step above slab n - 1 and sits one run further back. */
-export function climbGeometry(): { slabs: ClimbSlab[]; viewBox: string; width: number; height: number } {
-  const slabs = STEPS.map((step) => {
-    const i = step - 1;
-    const y0 = -(i + 1) * RUN;
-    const y1 = -i * RUN;
-    const z0 = i * RISE;
-    const z1 = (i + 1) * RISE;
-    return {
-      step,
-      top: points([project(0, y0, z1), project(DEPTH, y0, z1), project(DEPTH, y1, z1), project(0, y1, z1)]),
-      riser: points([project(0, y1, z0), project(DEPTH, y1, z0), project(DEPTH, y1, z1), project(0, y1, z1)]),
-      side: points([project(DEPTH, y0, z0), project(DEPTH, y1, z0), project(DEPTH, y1, z1), project(DEPTH, y0, z1)]),
-      label: project(DEPTH / 2, y1, (z0 + z1) / 2),
-    };
-  });
-  const minX = 0 - PAD;
-  const maxX = (DEPTH + STEPS.length * RUN) * COS + PAD;
-  const minY = -STEPS.length * RUN * SIN - STEPS.length * RISE - PAD;
-  const maxY = DEPTH * SIN + PAD;
-  const width = round(maxX - minX);
-  const height = round(maxY - minY);
-  return { slabs, viewBox: `${round(minX)} ${round(minY)} ${width} ${height}`, width, height };
-}
-
-const GEOMETRY = climbGeometry();
-const EDGE = "stroke-ink [stroke-linejoin:round] [stroke-width:1.25] [vector-effect:non-scaling-stroke]";
-
-export function ClimbStaircase() {
-  const { slabs, viewBox } = GEOMETRY;
-  // Painted from the back (9) to the front (1), so nearer slabs cover the edges of farther ones.
+/**
+ * The staircase. `ball` adds the ball and its contact shadow, for the scroll story only.
+ *
+ * scene (perspective) > tilt (rotateX) > object (rotateY) > floor, columns, labels, ball.
+ * Each column: a placed box (data-climb-col) > the group GSAP moves (data-climb-step) > five faces
+ * (.climb-face, which the scatter fades) > a skin that only ever dims (data-climb-face), holding the
+ * fill, the accent on column 4, and the number on the four sides. Opacity is never set on an element
+ * with 3D children, which would flatten it.
+ * Each group's label (a decorative copy of its list row) stands above its middle column: a stem
+ * turned back about the vertical, and a card turned back fully like the ball, so both face the viewer.
+ */
+export function ClimbStaircase({ ball = false, pinned = false }: { ball?: boolean; pinned?: boolean }) {
   return (
-    <svg aria-hidden="true" focusable="false" viewBox={viewBox} className="block h-auto w-full max-w-[560px] lg:max-h-[68vh]">
-      {[...slabs].reverse().map(({ step, top, riser, side, label }) => (
-        <g key={step} data-climb-step={step}>
-          <polygon points={top} className={cn("fill-canvas", EDGE)} />
-          <polygon points={side} className={cn("fill-line-strong", EDGE)} />
-          <polygon points={riser} className={cn("fill-subtle", EDGE)} />
-          {step === ACCENT_STEP && (
-            <g data-climb-accent="">
-              <polygon points={top} className={cn("fill-accent", EDGE)} />
-              <polygon points={riser} className={cn("fill-accent", EDGE)} />
-            </g>
-          )}
-          <text
-            transform={`matrix(${round(COS)} ${SIN} 0 1 ${round(label[0])} ${round(label[1])})`}
-            textAnchor="middle"
-            dominantBaseline="central"
-            className="fill-ink font-display text-[15px] font-semibold tabular-nums"
-          >
-            {step}
-          </text>
-        </g>
-      ))}
-    </svg>
+    // Pinned: as wide as the column, at most 86vh high (91.06vh wide at 720 / 680) and 900px wide.
+    <div aria-hidden="true" className={cn("climb-scene w-full", pinned ? "max-w-[min(900px,91.06vh)]" : "max-w-[720px]")}>
+      <div className="climb-tilt" data-climb-tilt="">
+        <div className="climb-object" data-climb-object="">
+          <div className="climb-floor" />
+          {STEPS.map((step) => (
+            <div key={step} className="climb-col" data-climb-col={step}>
+              <div className="climb-move" data-climb-step={step} data-climb-band={bandOf(step) + 1}>
+                {FACES.map((face) => (
+                  <div key={face} className={`climb-face climb-face--${face}`} data-climb-side={face}>
+                    <div className="climb-skin" data-climb-face="">
+                      {step === ACCENT_STEP && <div className="climb-accent" data-climb-accent="" />}
+                      {face !== "top" && <span className="climb-number">{step}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+          {([0, 1, 2] as const).map((band) => (
+            <div key={band} aria-hidden="true" className="climb-label" data-climb-label={band + 1}>
+              <div className="climb-label-stem" data-climb-label-stem="">
+                <span className="climb-label-line" />
+              </div>
+              <div className="climb-label-card" data-climb-label-card="">
+                <div className="climb-label-plate">
+                  <span className="climb-label-range">{bandRange(band)}</span>
+                  <span className="climb-label-name">{CLIMB_BANDS[band].name}</span>
+                </div>
+              </div>
+            </div>
+          ))}
+          {ball && <div className="climb-contact" data-climb-contact="" />}
+          {ball && <div className="climb-ball" data-climb-ball="" />}
+        </div>
+      </div>
+    </div>
   );
 }
 
-export function Climb() {
+function RowText({ band }: { band: BandIndex }) {
+  return (
+    <>
+      <span className="block text-[12.5px] tracking-[0.04em] tabular-nums">{bandRange(band)}</span>
+      <span className="mt-0.5 block font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">{CLIMB_BANDS[band].name}</span>
+      <span className="mt-1 block text-[14.5px] leading-relaxed">{CLIMB_BANDS[band].line}</span>
+    </>
+  );
+}
+
+/** The list of the three groups. On small screens and touch, a row can be picked to pick out its columns. */
+function ClimbRows({ mode, picked, onPick }: { mode: ClimbMode; picked: BandIndex | null; onPick: (band: BandIndex | null) => void }) {
+  const row = (band: BandIndex, children: ReactNode) => (
+    <li key={band} data-climb-row={band + 1} className="climb-row border-t border-line first:border-t-0">
+      {children}
+    </li>
+  );
+  return (
+    <ol data-climb-rows="" className={cn("max-w-[440px]", mode === "pin" ? "mt-6" : "mt-8")}>
+      {([0, 1, 2] as const).map((band) =>
+        mode === "rise"
+          ? row(
+              band,
+              <button
+                type="button"
+                aria-pressed={picked === band}
+                onClick={() => onPick(band)}
+                onFocus={() => onPick(band)}
+                onBlur={(e) => {
+                  if (!e.currentTarget.closest("ol")?.contains(e.relatedTarget as Node | null)) onPick(null);
+                }}
+                className="block w-full cursor-pointer py-4 pl-4 text-left"
+              >
+                <RowText band={band} />
+              </button>,
+            )
+          : row(
+              band,
+              // Pinned, the rows are tighter so the stage fits a 700px-high screen.
+              <div className={cn("pl-4", mode === "pin" ? "py-2" : "py-4")}>
+                <RowText band={band} />
+              </div>,
+            ),
+      )}
+    </ol>
+  );
+}
+
+export function Climb({ shaded = CLIMB_SHADED }: { shaded?: boolean }) {
   const stage = useRef<HTMLDivElement>(null);
   const reserve = useRef<HTMLDivElement>(null);
+  const rows = useRef<HTMLDivElement>(null);
   const { mode } = useClimbMotion(stage, reserve);
+  const [picked, setPicked] = useState<BandIndex | null>(null);
+  const active = mode === "rise" ? picked : null;
+
+  // A tap or click anywhere outside the list clears the picked row. No position is read.
+  useEffect(() => {
+    if (active === null) return;
+    const clear = (e: Event) => {
+      if (!rows.current?.contains(e.target as Node)) setPicked(null);
+    };
+    document.addEventListener("click", clear);
+    return () => document.removeEventListener("click", clear);
+  }, [active]);
 
   return (
-    <section aria-labelledby="climb-heading" data-climb-mode={mode} className="border-t border-line">
-      <div ref={stage} className="page-shell grid items-center gap-10 py-16 md:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-16">
-        <div className="max-w-[520px]">
-          <h2 id="climb-heading" className="display-md">
+    <section
+      aria-labelledby="climb-heading"
+      data-climb-mode={mode}
+      data-climb-focus={active === null ? undefined : active + 1}
+      data-climb-shaded={shaded ? "" : undefined}
+      className="border-t border-line"
+    >
+      <div
+        ref={stage}
+        className={cn(
+          "page-shell grid items-center gap-10 lg:gap-16",
+          // Pinned: a narrow text column and the scene takes the rest; less padding so the stage fits a
+          // 700px-high screen (see climb-motion.tsx).
+          mode === "pin" ? "lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] py-8" : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] py-16 md:py-24",
+        )}
+      >
+        <div ref={rows} className="max-w-[520px]">
+          <h2 id="climb-heading" className="climb-heading display-md">
             {CLIMB_HEADING}
           </h2>
           <p className="lede mt-5">{CLIMB_SENTENCE}</p>
+          <ClimbRows mode={mode} picked={active} onPick={setPicked} />
         </div>
-        <div className="flex justify-center lg:justify-end">
-          <p className="sr-only">{CLIMB_SR_TEXT}</p>
-          <ClimbStaircase />
+        {/* Pinned: centred in its column, then moved right (climb-shift in index.css) so the staircase
+            sits centred between the text column and the window's edge. */}
+        <div className={cn("flex justify-center", mode === "pin" ? "climb-shift" : "lg:justify-end")}>
+          <ClimbStaircase ball={mode === "pin"} pinned={mode === "pin"} />
         </div>
       </div>
-      {/* The extra scroll the pin plays over, in place before GSAP loads so nothing below moves.
-          Last child, so React never has to insert next to the pinned stage. */}
-      {mode === "pin" && <div ref={reserve} {...{ [CLIMB_RESERVE_ATTR]: "" }} aria-hidden="true" className="h-screen" />}
+      {/* The extra scroll the pin plays over (four screens), in place before GSAP loads so nothing
+          below moves. Last child, so React never has to insert next to the pinned stage. */}
+      {mode === "pin" && <div ref={reserve} {...{ [CLIMB_RESERVE_ATTR]: "" }} aria-hidden="true" className="h-[400vh]" />}
     </section>
   );
 }

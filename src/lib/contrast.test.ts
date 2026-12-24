@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CLIMB_FACES } from "@/site/components/climb";
+import { CLIMB_FACES, CLIMB_ROW_TOKENS } from "@/site/components/climb";
 
 // Contrast floors for the text and control colours (WCAG 2.1 AA), read from the tokens in
 // src/index.css, so a later change cannot quietly lower them. Small text: 4.5:1 (1.4.3). Borders of
@@ -23,6 +23,12 @@ function luminance(hex: string): number {
     return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+/** color-mix(in srgb, a p%, b): per channel, in sRGB. */
+function mix(a: string, p: number, b: string): string {
+  const ch = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16);
+  return "#" + [1, 3, 5].map((i) => Math.round((ch(a, i) * p + ch(b, i) * (100 - p)) / 100).toString(16).padStart(2, "0")).join("");
 }
 
 function contrast(a: string, b: string): number {
@@ -72,10 +78,25 @@ describe("contrast floors read from src/index.css", () => {
     expect(outside).not.toMatch(/--color-(muted|faint|on-dark-faint|on-dark-muted|line-control):/);
   });
 
-  it("the numbers on the home page's climb are at least 4.5:1 on the faces they sit on", () => {
-    for (const face of [CLIMB_FACES.riser, CLIMB_FACES.accent]) {
-      expect(contrast(token(CLIMB_FACES.number), token(face)), `${CLIMB_FACES.number} on ${face}`).toBeGreaterThanOrEqual(4.5);
-    }
+  it("the numbers on the home page's climb are at least 4.5:1 on every face fill and shade, lightest to darkest", () => {
+    const flat = [CLIMB_FACES.top, CLIMB_FACES.left, CLIMB_FACES.front, CLIMB_FACES.right, CLIMB_FACES.back, CLIMB_FACES.accent];
+    for (const face of flat) expect(contrast(token(CLIMB_FACES.number), token(face)), `${CLIMB_FACES.number} on ${face}`).toBeGreaterThanOrEqual(4.5);
+    // Every colour in the face and accent shading: plain tokens and color-mix() of two tokens.
+    const block = css.slice(css.indexOf("/* The climb (src/site/components/climb.tsx)"), css.indexOf("/* List rows:"));
+    const faceRules = [...block.matchAll(/([^{}]*\.climb-(?:skin|accent)[^{}]*)\{([^}]*)\}/g)].map((m) => m[2]!);
+    const colours = faceRules.flatMap((body) => [
+      ...[...body.matchAll(/color-mix\(in srgb, var\(--color-([a-z0-9-]+)\) (\d+)%, var\(--color-([a-z0-9-]+)\)\)/g)].map((m) => mix(token(m[1]!), Number(m[2]), token(m[3]!))),
+      ...[...body.replace(/color-mix\(in srgb, var\([^)]*\) \d+%, var\([^)]*\)\)/g, "").matchAll(/var\(--color-([a-z0-9-]+)\)/g)].map((m) => token(m[1]!)),
+    ]);
+    expect(colours.length).toBeGreaterThan(15);
+    const ratios = colours.map((c) => contrast(token(CLIMB_FACES.number), c));
+    // The lightest (top) and the darkest (far sides of column 4) are both in the list.
+    expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("the climb's list rows are at least 4.5:1 active and inactive, on the page", () => {
+    for (const t of Object.values(CLIMB_ROW_TOKENS)) expect(contrast(token(t), token("canvas")), t).toBeGreaterThanOrEqual(4.5);
+    expect(css).toContain("color-mix(in srgb, var(--color-ink) calc(var(--climb-row-ink, 1) * 100%), var(--color-muted))");
   });
 
   it("the accent is unchanged", () => {
