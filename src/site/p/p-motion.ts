@@ -23,18 +23,8 @@ export const P_ORIGINS = {
   mouthOpen: { transformOrigin: "50% 50%" },
 } as const;
 
-/** P's timings, in seconds. Every played move (a pose change, a blink, a hop, a wave) takes 400ms
- *  at most; the walk is scrubbed by the scroll and has no clock of its own. */
-export const P_TIMING = { pose: 0.3, blinkShut: 0.08, blinkOpen: 0.12, hopUp: 0.14, hopDown: 0.12, squash: 0.06, recover: 0.08, waveUp: 0.1, wave: 0.06, waveDown: 0.06 } as const;
-/** The longest a played move may take, in seconds. */
-export const P_PLAYED_MAX = 0.4;
-/** The length of each played move, from P_TIMING (checked against P_PLAYED_MAX by the tests). */
-export const playedMoves = () => ({
-  pose: P_TIMING.pose,
-  blink: P_TIMING.blinkShut + P_TIMING.blinkOpen,
-  hop: P_TIMING.hopUp + P_TIMING.hopDown + P_TIMING.squash + P_TIMING.recover,
-  wave: P_TIMING.waveUp + 4 * P_TIMING.wave + P_TIMING.waveDown,
-});
+/** P's timings, in seconds of a played beat or units of a scrubbed one. */
+export const P_TIMING = { pose: 0.4, blinkShut: 0.09, blinkOpen: 0.14, hopUp: 0.22, hopDown: 0.2, squash: 0.1, recover: 0.16, wave: 0.12, word: 1 } as const;
 export const P_EASE = "power2.out";
 
 /** The mouth for an openness and a smile depth: open mouth, the smile curve or the flat line. */
@@ -113,51 +103,14 @@ export function addHop(tl: PTimeline, rig: PRig, at: number, pose: PPose = NEUTR
 /** A wave of the right arm, `times` swings, ending at the pose's arm. Finite: it never repeats. */
 export function addWave(tl: PTimeline, rig: PRig, at: number, pose: PPose = NEUTRAL, times = 2) {
   let t = at;
-  tl.to(rig.armR, { rotation: -150, duration: P_TIMING.waveUp, ease: P_EASE }, t);
-  t += P_TIMING.waveUp;
+  tl.to(rig.armR, { rotation: -150, duration: P_TIMING.wave * 1.8, ease: P_EASE }, t);
+  t += P_TIMING.wave * 1.8;
   for (let i = 0; i < times; i++) {
     tl.to(rig.armR, { rotation: -120, duration: P_TIMING.wave, ease: "sine.inOut" }, t);
     tl.to(rig.armR, { rotation: -160, duration: P_TIMING.wave, ease: "sine.inOut" }, t + P_TIMING.wave);
     t += 2 * P_TIMING.wave;
   }
-  tl.to(rig.armR, { rotation: pose.armR, duration: P_TIMING.waveDown, ease: P_EASE }, t);
-  return tl;
-}
-
-/** The walk cycle's sizes, in the rig's units and degrees. */
-export const P_WALK = { stride: 36, lean: 6, footLift: 8, armSwing: 22, bob: 4, shadow: 0.92 } as const;
-
-/**
- * The walk cycle, on a scrubbed timeline between `at` and `at + duration` (scroll pixels), for a walk
- * of `dx`, `dy` screen pixels: lean into the direction, the feet lifting in turn, the arms swinging
- * against them, a small bob of the body, and the ground shadow tightening with each bob. It ends
- * standing straight with the feet down and the arms at `pose`'s angles. The caller moves P itself.
- */
-export function addWalk(tl: PTimeline, rig: PRig, at: number, duration: number, dx: number, dy: number, pose: PPose = NEUTRAL) {
-  const distance = Math.hypot(dx, dy);
-  const steps = Math.min(16, Math.max(2, Math.round(distance / P_WALK.stride)));
-  const step = duration / steps;
-  const half = step / 2;
-  const lean = Math.abs(dx) < 8 ? 0 : Math.sign(dx) * P_WALK.lean;
-  const settle = Math.min(step, duration / 4);
-  tl.to(rig.body, { rotation: lean, duration: settle, ease: "sine.out" }, at);
-  for (let i = 0; i < steps; i++) {
-    const t = at + i * step;
-    const lifting = i % 2 === 0 ? rig.footL : rig.footR;
-    const swing = i % 2 === 0 ? P_WALK.armSwing : -P_WALK.armSwing;
-    tl.to(lifting, { y: -P_WALK.footLift, duration: half, ease: "sine.out" }, t);
-    tl.to(lifting, { y: 0, duration: half, ease: "sine.in" }, t + half);
-    tl.to(rig.armL, { rotation: NEUTRAL.armL - swing, duration: step, ease: "sine.inOut" }, t);
-    tl.to(rig.armR, { rotation: NEUTRAL.armR - swing, duration: step, ease: "sine.inOut" }, t);
-    tl.to(rig.body, { y: -P_WALK.bob, scaleY: 1.02, duration: half, ease: "sine.out" }, t);
-    tl.to(rig.body, { y: 0, scaleY: 1, duration: half, ease: "sine.in" }, t + half);
-    tl.to(rig.ground, { scaleX: P_WALK.shadow, duration: half, ease: "sine.out" }, t);
-    tl.to(rig.ground, { scaleX: 1, duration: half, ease: "sine.in" }, t + half);
-  }
-  const end = at + duration;
-  tl.to(rig.body, { rotation: pose.lean, duration: settle, ease: "sine.in" }, end - settle);
-  tl.to(rig.armL, { rotation: pose.armL, duration: settle, ease: "sine.in" }, end - settle);
-  tl.to(rig.armR, { rotation: pose.armR, duration: settle, ease: "sine.in" }, end - settle);
+  tl.to(rig.armR, { rotation: pose.armR, duration: P_TIMING.wave * 2, ease: P_EASE }, t);
   return tl;
 }
 
