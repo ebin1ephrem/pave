@@ -14,6 +14,7 @@ import { FooterQuestionForm } from "./footer-question";
 import { Offices } from "./primitives";
 import { BackToTop, ScrollProgress, useInert, useScrollChrome } from "./scroll-chrome";
 import { SiteCursor } from "./site-cursor";
+import { ThreadLine } from "@/site/motion/thread-line";
 
 const NAV = [
   { to: "/product", label: "Product" },
@@ -349,6 +350,7 @@ export function SiteLayout() {
       <BackToTop shown={pastScreen} focusId={HOME_LINK_ID} />
       <CookieNotice />
       <SiteCursor />
+      <ThreadLine />
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
 import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content";
 import { CheckList, Eyebrow, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 import { CohortGridPreview, EvidenceGapPreview, ProfilePreview } from "@/site/components/visuals";
+import { LineReveal } from "@/site/motion/line-reveal";
 import { FaqList } from "./faq";
 
 const STATS = [
@@ -66,13 +67,12 @@ export default function Home() {
         <div className="page-shell relative pt-14 pb-16 md:pt-24 md:pb-24">
           <div className="max-w-[1040px]">
             <Eyebrow>Venture progression assessment</Eyebrow>
-            <h1 className="display-xl mt-4">
-              Know where every startup in your program stands.{" "}
-              <span className="relative sm:whitespace-nowrap">
-                <span className="relative z-10">Prove how far it moved.</span>
-                <span aria-hidden="true" className="absolute inset-x-0 bottom-[0.08em] z-0 h-[0.22em] rounded-sm bg-accent" />
-              </span>
-            </h1>
+            <LineReveal
+              as="h1"
+              className="display-xl mt-4"
+              text="Know where every startup in your program stands. Prove how far it moved."
+              highlight="Prove how far it moved."
+            />
             <p className="lede mt-6 max-w-[62ch]">
               PAVE assesses each venture across six dimensions and nine stages, backed by evidence founders upload. Program
               managers see what is proven, what is missing, and what changed between the start and end of the program.
@@ -111,10 +111,14 @@ export default function Home() {
 
       {/* Problem */}
       <Section>
-        <SectionTitle
-          title="Programs collect plenty of data. Very little of it shows progress."
-          lede="Application forms, mentor notes, quarterly sheets for the funder. Each one is filled in separately, so the picture at intake never connects to the picture at exit."
-        />
+        {/* SectionTitle's markup, with the heading revealed line by line (src/site/motion). */}
+        <div className="max-w-[760px]">
+          <LineReveal className="display-md" text="Programs collect plenty of data. Very little of it shows progress." />
+          <div className="lede mt-5 max-w-[62ch]">
+            Application forms, mentor notes, quarterly sheets for the funder. Each one is filled in separately, so the picture
+            at intake never connects to the picture at exit.
+          </div>
+        </div>
         <div className="mt-12 grid gap-8 md:grid-cols-3 md:gap-10">
           {PROBLEMS.map(({ title, body }) => (
             <div key={title} className="border-t border-line pt-5">
@@ -128,7 +132,9 @@ export default function Home() {
       {/* What PAVE does */}
       <Section tone="subtle">
         <div className="flex flex-wrap items-end justify-between gap-6">
-          <SectionTitle title="One assessment, repeated three times, with evidence attached." />
+          <div className="max-w-[760px]">
+            <LineReveal className="display-md" text="One assessment, repeated three times, with evidence attached." />
+          </div>
           <Button asChild variant="secondary">
             <Link to="/product">
               See how it works

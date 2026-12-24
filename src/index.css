@@ -558,6 +558,19 @@
     display: none;
   }
 
+  /* Line reveal (src/site/motion/line-reveal.tsx) ------------------------------------------------
+     A heading already on screen is marked pending before the first paint; its words stay hidden
+     until the GSAP tween exists and the mark comes off (GSAP's inline styles then take over). Safety
+     net, no script timer: if the mark is still there after 1.2s (GSAP never loaded), a one-off
+     animation shows the words. Off the pending heading, neither rule applies, so it can never
+     override a running tween. With reduced motion nothing is split, marked or hidden. */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    [data-line-reveal="pending"] [data-line-word] {
+      opacity: 0;
+      animation: line-reveal-safety 1ms linear 1.2s forwards;
+    }
+  }
+
   /* Footer question steps (components/footer-question.tsx) ------------------------------------
      The new step fades in and slides 8px from the side it came from, once, in 160ms; the progress
      bar grows in 200ms. Nothing loops. With reduced motion there is no animation at all. */
@@ -580,6 +593,12 @@
   from {
     opacity: 0;
     transform: translateX(var(--footer-step-from, 8px));
+  }
+}
+
+@keyframes line-reveal-safety {
+  to {
+    opacity: 1;
   }
 }
 

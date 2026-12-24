@@ -56,6 +56,25 @@ describe("no pointer, mouse or scroll tracking", () => {
     expect(chrome).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|document\.cookie|console\./);
   });
 
+  it("covers the scroll motion (src/site/motion): no listeners or positions of its own, and nothing stored, sent or logged", () => {
+    const motion = files.filter((f) => f.path.startsWith("src/site/motion/"));
+    expect(motion.map((f) => f.path).sort()).toEqual([
+      "src/site/motion/gsap-bundle.ts",
+      "src/site/motion/gsap-loader.ts",
+      "src/site/motion/line-reveal.tsx",
+      "src/site/motion/thread-line.tsx",
+      "src/site/motion/use-motion.ts",
+    ]);
+    for (const { path, text } of motion) {
+      // GSAP's ScrollTrigger reads the scroll position inside the browser to drive the animation; this
+      // code never listens for scrolling or the pointer itself, and never reads a position to keep it.
+      expect(text, path).not.toMatch(/addEventListener\(\s*["'](scroll|wheel|pointer\w*|mouse\w*|touch\w*)["']/);
+      expect(text, path).not.toMatch(/\b(scrollY|scrollX|pageYOffset|pageXOffset|scrollTop|scrollLeft)\b|\b(client|page|screen|movement|offset|layer)[XY]\b/);
+      expect(text, path).not.toMatch(/\.(progress|scroll)\(\)|onUpdate|getVelocity/);
+      expect(text, path).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie|console\.|gtag|dataLayer/);
+    }
+  });
+
   it("sends no beacons and loads no analytics script", () => {
     expect(hits(/sendBeacon|gtag\(|dataLayer|googletagmanager|google-analytics|posthog|mixpanel|hotjar|clarity\.ms|plausible|umami|segment\.(com|io)|analytics\.(track|page)\(/i)).toEqual([]);
   });
