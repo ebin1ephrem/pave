@@ -232,14 +232,14 @@ function Purpose({
           aria-hidden="true"
           className={cn(
             "inline-flex h-6 w-10 items-center rounded-full border p-0.5",
-            checked ? "border-ink bg-ink" : "border-line-strong bg-subtle",
+            checked ? "border-ink bg-ink" : "border-line-control bg-subtle",
             locked && "opacity-60",
           )}
         >
           <span
             className={cn(
               "block size-[18px] rounded-full bg-canvas shadow-sm transition-transform duration-[180ms] ease-[var(--ease-out-soft)]",
-              checked ? "translate-x-4" : "translate-x-0 border border-line-strong",
+              checked ? "translate-x-4" : "translate-x-0 border border-line-control",
             )}
           />
         </span>

@@ -17,14 +17,15 @@ Proportion rule: about 78% white or off-white, about 18% charcoal, under 5% lime
 | `ink-3` | `#2a2a2a` | Primary button hover |
 | `body` | `#151515` | Body text |
 | `muted` | `#707070` | Secondary text, eyebrow |
-| `faint` | `#9a9a9a` | Placeholder, inactive icons, fact labels |
+| `faint` | `#707070` | Placeholder, inactive icons, fact labels (was `#9a9a9a`, 2.8:1; raised for AA) |
 | `on-dark` | `#ffffff` | Text on ink |
 | `on-dark-muted` | `#a6a6a6` | Secondary text on ink |
-| `on-dark-faint` | `#707070` | Tertiary text on ink |
+| `on-dark-faint` | `#8f8f8f` | Tertiary text on ink (was `#707070`, 3.7:1; raised for AA) |
 | `accent` | `#b9ff5a` | Accent button, active nav icon, emphasis bar, selection |
 | `accent-hover` | `#aaf04d` | Accent button hover |
 | `line` | `#e7e7e7` | Default 1px border |
 | `line-strong` | `#d8d8d8` | Hover border, dashed empty-state border |
+| `line-control` | `#8a8a8a` | Borders of fields and switches: 3.45:1 on white, 3.21:1 on `subtle` (WCAG 1.4.11) |
 | `ok` | `#1f7a4d` | Positive status |
 | `warn` | `#b76e00` | Caution status |
 | `danger` | `#c0392b` | Error and destructive status |
@@ -145,8 +146,6 @@ Light by default: white and off-white surfaces, ink for text, dark panels and pr
 | Token | Value | Use |
 |---|---|---|
 | `muted-strong` | `#555555` | Inactive nav and header links (readable over the translucent pill on dark sections) |
-| `faint` (site only) | `#707070` | Raised from `#9a9a9a` inside `.site`, for AA |
-| `on-dark-faint` (site only) | `#8f8f8f` | Raised from `#707070` inside `.site`, for AA |
 
 ### Type scale
 
@@ -237,7 +236,9 @@ The header glass is white at 96% opacity. Over the darkest section (ink) that is
 | Inactive nav `#555555` on white | 7.46 |
 | Active nav ink on the pill over a dark section | 16.90 |
 | Muted `#707070` on white / on `subtle` | 4.95 / 4.61 |
-| Site `on-dark-faint` `#8f8f8f` on ink | 5.65 |
+| Faint `#707070` on white / on `subtle` (placeholders too) | 4.95 / 4.61 |
+| `on-dark-faint` `#8f8f8f` on ink | 5.65 |
+| `line-control` `#8a8a8a` (field and switch borders) on white / on `subtle` | 3.45 / 3.21 |
 | `on-dark-muted` `#a6a6a6` on ink | 7.50 |
 | Back to top: white fill against a dark section / ink border against white | 18.26 / 18.26 |
 | Ink on accent | 15.23 |
