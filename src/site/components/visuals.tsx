@@ -17,7 +17,7 @@ const SAMPLE_COHORT: Row[] = [
   { name: "Startup E", sector: "Edtech", stages: [[7, "HIGH"], [5, "HIGH"], [5, "HIGH"], [2, "MEDIUM"], [4, "HIGH"], [5, "MEDIUM"]] },
 ];
 
-function SampleTag({ dark = false }: { dark?: boolean }) {
+export function SampleTag({ dark = false }: { dark?: boolean }) {
   return (
     <span
       className={cn(
@@ -159,6 +159,11 @@ export function ProfileChart({
 const SAMPLE_BENCH = [2, 3, 2, 1, 2, 2];
 const SAMPLE_END = [4, 4, 3, 2, 3, 3];
 
+/** The profile chart with the sample startup's Benchmark and Endline. */
+export function SampleProfileChart() {
+  return <ProfileChart benchmark={SAMPLE_BENCH} endline={SAMPLE_END} />;
+}
+
 /** A page from a sample Venture Progression Profile. */
 export function ProfilePreview() {
   return (
@@ -175,7 +180,7 @@ export function ProfilePreview() {
           <SampleTag />
         </div>
         <div className="mx-auto mt-2 max-w-[300px]">
-          <ProfileChart benchmark={SAMPLE_BENCH} endline={SAMPLE_END} />
+          <SampleProfileChart />
         </div>
         <div className="flex justify-center gap-5 text-[11.5px] text-muted">
           <span className="inline-flex items-center gap-1.5">

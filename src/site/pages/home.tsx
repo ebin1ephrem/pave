@@ -1,6 +1,6 @@
 import { ArrowRight, Building2, FileStack, GraduationCap, Landmark, Rocket } from "lucide-react";
 import { Link } from "react-router-dom";
-import { DIMENSIONS } from "../../../framework/schema";
+import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
 import { Button } from "@/components/ui/button";
 import { PROOF_ONLY_LINE, SHOW_COHORT_RESULTS, SHOW_STAGE_DETAIL, SITE } from "@/site/config";
 import {
@@ -16,14 +16,17 @@ import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content
 import { CheckList, Eyebrow, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 import { Climb } from "@/site/components/climb";
 import { Roadmap } from "@/site/components/roadmap";
-import { CohortGridPreview, EvidenceGapPreview, ProfilePreview } from "@/site/components/visuals";
+import { CohortGridPreview, EvidenceGapPreview, SampleProfileChart, SampleTag } from "@/site/components/visuals";
 import { LineReveal } from "@/site/motion/line-reveal";
 import { FaqList } from "./faq";
+
+/** The three checkpoints, in order: the stat below and the roadmap's tiers. */
+export const CHECKPOINTS = ["Benchmark", "Midline", "Endline"];
 
 const STATS = [
   { value: "6", label: "dimensions assessed" },
   { value: "9", label: "stages per dimension" },
-  { value: "3", label: "checkpoints: Benchmark, Midline, Endline" },
+  { value: "3", label: `checkpoints: ${CHECKPOINTS.join(", ")}` },
 ];
 
 const PROBLEMS = [
@@ -50,6 +53,18 @@ export const STEPS = [
   { title: "Repeat at Midline and Endline.", body: "PAVE carries earlier evidence forward and reports the change from first to last." },
 ];
 
+/** The six dimensions in the framework's order (DIMENSION_QUESTIONS), each with its question: the profile
+ *  part of the roadmap, where each lights its corner of the chart. */
+export const PROFILE_DIMENSIONS = (Object.keys(DIMENSION_QUESTIONS) as DimensionCode[]).map((code) => ({
+  name: DIMENSIONS.find((d) => d.code === code)!.name,
+  question: DIMENSION_QUESTIONS[code],
+}));
+
+/** The Venture Progression Profile, as its own window had it: the roadmap's last block and its chart. */
+export const REPORT_TITLE = "The Venture Progression Profile.";
+export const REPORT_BODY =
+  "A PDF for each startup at each checkpoint: its stage in all six dimensions, the reasoning, the evidence relied on, the evidence missing, and suggested next actions. A cohort summary shows the change from Benchmark to Endline.";
+
 const AUDIENCES = [
   { icon: Building2, title: "Incubators", body: "A Benchmark for every incubatee and a record of what your support changed.", anchor: "incubators" },
   { icon: Rocket, title: "Accelerators", body: "Measurable movement within a fixed program window.", anchor: "accelerators" },
@@ -57,10 +72,10 @@ const AUDIENCES = [
   { icon: Landmark, title: "Government and donor programs", body: "The same measure across many implementing partners.", anchor: "government" },
 ];
 
-// The sections after the report alternate white and grey. "In practice" (grey) and the method
-// panel (white) are each optional, so the last two sections take whichever tone keeps the
-// alternation: with the method shown and "In practice" hidden they swap.
-const TAIL_SWAPPED = SHOW_STAGE_DETAIL && !SHOW_COHORT_RESULTS;
+// The sections after the evidence view (white) alternate grey and white. The method panel and "In
+// practice" are each optional, so each section takes its tone from its place among those shown.
+const TAIL = [SHOW_STAGE_DETAIL && "method", SHOW_COHORT_RESULTS && "cohort", "audiences", "questions"].filter(Boolean);
+const tailTone = (name: string) => (TAIL.indexOf(name) % 2 === 0 ? "subtle" : "default");
 
 export default function Home() {
   usePageMeta("/");
@@ -139,7 +154,8 @@ export default function Home() {
       </Section>
 
       {/* The roadmap: one hexagon that changes with each of the five steps, then the three parts of the
-          assessment (src/site/components/roadmap.tsx, src/site/motion/roadmap-motion.tsx) */}
+          assessment, then flattens into the Venture Progression Profile and its six dimensions
+          (src/site/components/roadmap.tsx, src/site/motion/roadmap-motion.tsx) */}
       <Roadmap
         heading={STEPS_HEADING}
         action={
@@ -152,6 +168,21 @@ export default function Home() {
         steps={STEPS}
         caption={DOES_HEADING}
         items={DOES}
+        dimensions={PROFILE_DIMENSIONS}
+        tiers={CHECKPOINTS}
+        report={{
+          title: REPORT_TITLE,
+          body: REPORT_BODY,
+          action: (
+            <Button asChild variant="secondary">
+              <Link to="/product#profile">
+                See what's in the profile
+              </Link>
+            </Button>
+          ),
+          chart: <SampleProfileChart />,
+          note: <SampleTag />,
+        }}
       />
 
       {/* Framework */}
@@ -213,29 +244,9 @@ export default function Home() {
         </div>
       </Section>
 
-      {/* Report */}
-      <Section tone="subtle">
-        <div className="grid items-center gap-14 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
-          <div>
-            <SectionTitle
-              title="The Venture Progression Profile."
-              lede="A PDF for each startup at each checkpoint: its stage in all six dimensions, the reasoning, the evidence relied on, the evidence missing, and suggested next actions. A cohort summary shows the change from Benchmark to Endline."
-            />
-            <Button asChild variant="secondary" className="mt-8">
-              <Link to="/product#profile">
-                See what's in the profile
-              </Link>
-            </Button>
-          </div>
-          <div data-reveal>
-            <ProfilePreview />
-          </div>
-        </div>
-      </Section>
-
       {/* Method: the three checkpoint rules, held back until the independent review. */}
       {SHOW_STAGE_DETAIL ? (
-        <Section>
+        <Section tone={tailTone("method")}>
           <div className="on-dark relative overflow-hidden rounded-[22px] bg-ink px-6 py-14 text-on-dark md:px-14 md:py-16">
             <div className="relative">
               <p className="text-[11px] font-semibold tracking-[0.09em] text-on-dark-faint uppercase">The method</p>
@@ -259,7 +270,7 @@ export default function Home() {
 
       {/* Proof from the field: held back until the program's written permission (SHOW_COHORT_RESULTS). */}
       {SHOW_COHORT_RESULTS ? (
-        <Section tone="subtle">
+        <Section tone={tailTone("cohort")}>
           <div className="grid gap-12 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
             <div>
               <SectionTitle eyebrow={COHORT_EYEBROW} title={COHORT_TITLE} />
@@ -283,7 +294,7 @@ export default function Home() {
       ) : null}
 
       {/* Who it's for */}
-      <Section tone={TAIL_SWAPPED ? "subtle" : "default"}>
+      <Section tone={tailTone("audiences")}>
         <SectionTitle title="For the people who run and fund startup support." />
         <div data-reveal="row" className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {AUDIENCES.map(({ icon: Icon, title, body, anchor }) => (
@@ -303,7 +314,7 @@ export default function Home() {
       </Section>
 
       {/* FAQ teaser */}
-      <Section tone={TAIL_SWAPPED ? "default" : "subtle"}>
+      <Section tone={tailTone("questions")}>
         <div className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
           <div>
             <SectionTitle title="What programs ask first." />

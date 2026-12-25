@@ -100,7 +100,7 @@ describe("contrast floors read from src/index.css", () => {
     expect(css).toContain("color-mix(in srgb, var(--color-ink) calc(var(--climb-row-ink, 1) * 100%), var(--color-muted))");
   });
 
-  it("the roadmap's text is at least 4.5:1 on the section, and the chip numbers on their lime fill", () => {
+  it("the roadmap's text is at least 4.5:1 on the section, the chip numbers on their lime fill, and the model's names (soft ink, no knockout) on the canvas", () => {
     const t = ROADMAP_TOKENS;
     const block = css.slice(css.indexOf("/* The roadmap (src/site/components/roadmap.tsx)"), css.indexOf("@media (prefers-reduced-motion: reduce)"));
     // The tokens are the ones the CSS uses. The text sits on the section itself, never on the drawing.
@@ -110,9 +110,22 @@ describe("contrast floors read from src/index.css", () => {
     expect(block).toMatch(/\.roadmap-item-title \{\s*color: var\(--color-ink\);/);
     expect(block).toMatch(/\.roadmap-item-copy \{[^}]*color: var\(--color-muted\);/);
     expect(block).toMatch(/\.roadmap-chip \{[^}]*background: var\(--color-accent\);\s*color: var\(--color-ink\);/);
-    expect(t).toEqual({ background: "canvas", title: "ink", body: "muted", caption: "ink", chip: "accent", number: "ink" });
-    for (const fg of [t.title, t.body, t.caption]) expect(contrast(token(fg), token(t.background)), fg).toBeGreaterThanOrEqual(4.5);
+    // The names on the model: plain text in the soft ink, straight on the canvas (no knockout); the numerals ink on white.
+    expect(block).toMatch(/\.rp-mark,\s*\.rp-tiername \{[^}]*color: var\(--color-ink-soft\);/);
+    expect(block).not.toMatch(/text-stroke|paint-order/);
+    expect(block).toMatch(/\.rp-numeral \{[^}]*color: var\(--color-ink\);/);
+    // The profile's blocks: the counter muted, the name ink, the question ink at reduced emphasis; the chart's active name ink.
+    expect(block).toMatch(/\.roadmap-counter \{[^}]*color: var\(--color-muted\);/);
+    expect(block).toMatch(/\.roadmap-dimension \.roadmap-title,\s*\.roadmap-report \.roadmap-caption \{\s*color: var\(--color-ink\);/);
+    expect(block).toMatch(/\.roadmap-dimension \.roadmap-copy,\s*\.roadmap-report \.roadmap-copy \{[^}]*color: var\(--color-muted-strong\);/);
+    expect(block).toMatch(/\.roadmap-chart-names text \{\s*fill: var\(--color-ink\);/);
+    expect(t).toEqual({ background: "canvas", title: "ink", body: "muted", caption: "ink", chip: "accent", number: "ink", label: "ink-soft", counter: "muted", question: "muted-strong" });
+    for (const fg of [t.title, t.body, t.caption, t.counter, t.question]) expect(contrast(token(fg), token(t.background)), fg).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token(t.number), token(t.chip))).toBeGreaterThanOrEqual(4.5);
+    // The soft ink is a lighter ink (about 80%), still well over 4.5:1 on the canvas and the subtle tint.
+    expect(contrast(token(t.label), token(t.background))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(t.label), token("subtle"))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(t.label), token("canvas"))).toBeLessThan(contrast(token("ink"), token("canvas")));
   });
 
   it("the accent is unchanged", () => {

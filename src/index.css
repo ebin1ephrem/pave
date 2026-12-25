@@ -76,6 +76,7 @@
 
   /* Public site (design/tokens.md, "Public site"). Used only inside .site. */
   --color-muted-strong: #555555;
+  --color-ink-soft: #444444;
   --text-hero: clamp(44px, 7vw, 88px);
   --text-hero--line-height: 1;
   --text-hero--letter-spacing: -0.03em;
@@ -1027,13 +1028,17 @@
 
 @layer utilities {
   /* The roadmap (src/site/components/roadmap.tsx) -------------------------------------------------
-     The venture profile as a 3D model of hexagonal prisms beside six blocks of text: the five steps,
-     then the caption with its three items. Three layouts (data-roadmap-layout):
-     - "list" (small screens, touch): a small final frame above a plain list. These rules are the base.
-     - "columns" (wide screens, no motion): the final frame between two columns of text, all shown.
-     - "pin" (wide screens, motion): the stage is 100vh; the model fills the space under the heading and
-       the blocks take turns in the side margins (block 1 until GSAP sets the rest).
-     The model: --u is the largest unit that fits a 1000 x 640 box in the scene (the numbers are in
+     The venture profile as a 3D model of hexagonal prisms beside thirteen blocks of text: the five
+     steps, the caption with its three items, then the profile: six dimensions and the profile's own
+     block, beside its chart. Three layouts (data-roadmap-layout):
+     - "list" (small screens, touch): a small final frame above a plain list, the profile below. These
+       rules are the base.
+     - "columns" (wide screens, no motion): the final frame between two columns of text, all shown, the
+       profile below.
+     - "pin" (wide screens, motion): the stage is the window less the header; the model fills the space
+       under the heading and the blocks take turns in the side margins (block 1 until GSAP sets the
+       rest); the chart sits where the model's base lies flat at the end.
+     The model: --u is the largest unit that fits a 1000 x 550 box in the scene (the numbers are in
      roadmap-geometry.ts). Places are inline transforms in units on elements GSAP never animates; the
      story animates only movers, stretches, the camera, faces and text, and at rest the CSS is the
      final frame. Opacity is set only on faces, never on an element with 3D children. Tones and the
@@ -1056,8 +1061,13 @@
     column-gap: 12px;
   }
 
-  .roadmap-closing > .roadmap-text {
+  .roadmap-closing > .roadmap-text,
+  .roadmap-dimension > .roadmap-text {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .roadmap-action {
+    margin-top: 20px;
   }
 
   /* The number chip: ink on a lime fill. */
@@ -1121,6 +1131,123 @@
     line-height: 1.5;
   }
 
+  /* The profile, below the list: the chart, the six dimensions, the profile's own block. */
+  .roadmap-report {
+    margin-top: 40px;
+  }
+
+  .roadmap-chart {
+    position: relative;
+    width: min(100%, 360px);
+    margin: 0 auto 24px;
+  }
+
+  .roadmap-chart-art {
+    position: relative;
+  }
+
+  .roadmap-chart-note {
+    display: flex;
+    justify-content: center;
+    margin-top: 8px;
+  }
+
+  /* The six dimensions and the profile's own block, larger: a counter (muted), the name (ink), the
+     question or text (ink at reduced emphasis), a lime line on the block's left edge. */
+  .roadmap-dimension > .roadmap-text,
+  .roadmap-report > .roadmap-closing > .roadmap-text {
+    padding-left: 20px;
+    border-left: 2px solid var(--color-accent);
+  }
+
+  .roadmap-counter {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--color-muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+  }
+
+  .roadmap-dimension .roadmap-title,
+  .roadmap-report .roadmap-caption {
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+
+  .roadmap-dimension .roadmap-copy,
+  .roadmap-report .roadmap-copy {
+    margin-top: 10px;
+    color: var(--color-muted-strong);
+    font-size: 20px;
+    line-height: 1.45;
+  }
+
+  /* The active dimension's name in the chart: the same chart again over it, only its names shown, in
+     ink and bolder, each faded in (in motion) while its block shows. */
+  .roadmap-chart-names {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .roadmap-chart-names svg > :not(text) {
+    display: none;
+  }
+
+  .roadmap-chart-names text {
+    fill: var(--color-ink);
+    font-weight: 600;
+    opacity: 0;
+  }
+
+  /* A dimension's corner of the chart (the outer ring's, at 106 of 300 from the centre), lit in turn. */
+  .roadmap-vertex {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border: 1.5px solid var(--color-ink);
+    border-radius: 50%;
+    background: var(--color-accent);
+    opacity: 0;
+  }
+
+  [data-roadmap-vertex="0"] {
+    top: 14.6667%;
+    left: 50%;
+  }
+
+  [data-roadmap-vertex="1"] {
+    top: 32.3333%;
+    left: 80.5996%;
+  }
+
+  [data-roadmap-vertex="2"] {
+    top: 67.6667%;
+    left: 80.5996%;
+  }
+
+  [data-roadmap-vertex="3"] {
+    top: 85.3333%;
+    left: 50%;
+  }
+
+  [data-roadmap-vertex="4"] {
+    top: 67.6667%;
+    left: 19.4004%;
+  }
+
+  [data-roadmap-vertex="5"] {
+    top: 32.3333%;
+    left: 19.4004%;
+  }
+
   /* Without motion on wide screens: three columns, the final frame in the middle, the text in rows. */
   [data-roadmap-layout="columns"] .roadmap-body {
     display: grid;
@@ -1171,6 +1298,32 @@
     grid-row: 3;
   }
 
+  /* The profile, below the three rows: the chart beside the dimensions and the profile's own block. */
+  [data-roadmap-layout="columns"] .roadmap-report {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-row: 4;
+    grid-template-columns: min(40%, 420px) minmax(0, 1fr);
+    column-gap: 64px;
+    row-gap: 32px;
+    align-items: start;
+    margin-top: 0;
+    padding-top: 48px;
+    border-top: 1px solid var(--color-line);
+  }
+
+  [data-roadmap-layout="columns"] .roadmap-chart {
+    grid-row: 1 / span 2;
+    width: 100%;
+    margin: 0;
+  }
+
+  [data-roadmap-layout="columns"] .roadmap-dimensions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 32px;
+  }
+
   /* Pinned: the stage is exactly 100vh: one compact heading row, then the scene in all the rest. The
      blocks sit in the side margins, 21% of the stage wide, centred on the scene's height. */
   /* Pinned below the floating site header (--roadmap-top, ROADMAP_TOP in roadmap-motion.tsx), so the
@@ -1199,6 +1352,30 @@
     min-height: 0;
     flex: 1 1 auto;
     margin-top: 12px;
+    container-type: size;
+  }
+
+  [data-roadmap-layout="pin"] .roadmap-report {
+    display: contents;
+  }
+
+  /* The chart exactly over the base's top as the profile pose sees it (chartBox in roadmap-geometry.ts):
+     its outer ring is the base's top, its centre the base's. Hidden until the model has flattened. */
+  [data-roadmap-layout="pin"] .roadmap-chart {
+    --u: min(100cqw / 1000, 100cqh / 550);
+    position: absolute;
+    top: calc(50% + -240.57 * var(--u));
+    left: calc(50% + -390.57 * var(--u));
+    width: calc(481.13 * var(--u));
+    margin: 0;
+    opacity: 0;
+  }
+
+  [data-roadmap-layout="pin"] .roadmap-chart-note {
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
   }
 
   [data-roadmap-layout="pin"] .roadmap-object {
@@ -1226,8 +1403,21 @@
     right: 0;
   }
 
+  /* The six dimensions and the profile's block stand right beside the chart: BESIDE (48px) from its
+     right edge (chartBox: 90.57 units right of the scene's centre), centred on it, at most 380px wide. */
+  [data-roadmap-layout="pin"] :is(.roadmap-dimension, .roadmap-report > .roadmap-closing) {
+    --u: min(100cqw / 1000, 100cqh / 550);
+    left: calc(50% + 90.57 * var(--u) + 48px);
+    width: min(380px, calc(50% - 90.57 * var(--u) - 48px));
+  }
+
   [data-roadmap-mode="pin"] .roadmap-block:not([data-roadmap-block="1"]) > .roadmap-text {
     opacity: 0;
+  }
+
+  /* A block that holds keyboard focus (the profile's link) shows, whatever the scroll. */
+  [data-roadmap-mode="pin"] .roadmap-text:focus-within {
+    opacity: 1 !important;
   }
 
   /* The model -------------------------------------------------------------------------------------- */
@@ -1256,11 +1446,11 @@
     width: 0;
     height: 0;
     transform-style: preserve-3d;
-    transform: translate3d(calc(-152 * var(--u)), calc(120 * var(--u)), calc(160 * var(--u))) rotateX(62deg);
+    transform: translate3d(calc(-236 * var(--u)), calc(260 * var(--u)), calc(-800 * var(--u))) rotateX(68deg);
   }
 
   [data-roadmap-layout="pin"] .rp-camera {
-    transform: translate3d(calc(-215 * var(--u)), calc(130 * var(--u)), calc(160 * var(--u))) rotateX(62deg);
+    transform: translate3d(calc(-300 * var(--u)), calc(290 * var(--u)), calc(-800 * var(--u))) rotateX(68deg);
   }
 
   .rp-spin {
@@ -1286,13 +1476,13 @@
     transform: rotateX(90deg);
   }
 
-  /* The final frame: the venture is the Endline, two tiers up; the Midline one tier up. */
+  /* The final frame, an exploded view: the venture is the Endline, two floors up; the Midline one floor up. */
   [data-rp="solid"] {
-    transform: translate3d(calc(300 * var(--u)), 0, calc(270 * var(--u)));
+    transform: translate3d(calc(480 * var(--u)), 0, calc(520 * var(--u)));
   }
 
-  [data-rp-ghost="2"] {
-    transform: translate3d(calc(150 * var(--u)), 0, calc(135 * var(--u)));
+  [data-rp-midline] {
+    transform: translate3d(calc(240 * var(--u)), 0, calc(260 * var(--u)));
   }
 
   /* Each column's height at the Endline, in notches. */
@@ -1407,11 +1597,26 @@
     --rp-edge: var(--color-ink);
   }
 
+  /* The earlier tiers: solid floors filled with the canvas colour (nothing behind shows through), thin light edges. */
   .rp-ghost {
-    --rp-lit: transparent;
-    --rp-mid: transparent;
-    --rp-dark: transparent;
-    --rp-edge: color-mix(in srgb, var(--color-ink) 30%, transparent);
+    --rp-lit: var(--color-canvas);
+    --rp-mid: var(--color-canvas);
+    --rp-dark: var(--color-canvas);
+    --rp-edge: color-mix(in srgb, var(--color-ink) 28%, var(--color-canvas));
+  }
+
+  /* A tower's lime cap: a second top face, CAP.lift (0.3) units over its own. */
+  .rp-top.rp-cap {
+    transform: translateZ(calc((var(--h) + 0.3) * var(--u)));
+  }
+
+  /* No outline: the edge is drawn in the fill's own lime, so the fill alone shows. (Chrome leaves parts of a
+     stroke-less polygon on this face unpainted inside the tower's 3D context; the lime edge keeps it whole.) */
+  .rp-cap polygon {
+    fill: var(--color-accent);
+    stroke: var(--color-accent);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
   }
 
   .rp-target {
@@ -1441,9 +1646,7 @@
 
   .rp-tag polygon {
     fill: var(--color-accent);
-    stroke: var(--color-ink);
-    stroke-width: 1;
-    vector-effect: non-scaling-stroke;
+    stroke: none;
   }
 
   /* Upright panels: an evidence slab (as uploaded, accepted, weak), the slip, the flag, the line. */
@@ -1476,15 +1679,40 @@
     background: transparent;
   }
 
+  /* The written reason: a ruled slip with a clip at its top, standing off the tower's side. */
   .rp-slip {
-    top: calc(-22 * var(--u));
-    left: calc(-7 * var(--u));
-    width: calc(14 * var(--u));
-    height: calc(22 * var(--u));
+    top: calc(-36 * var(--u));
+    left: calc(-13 * var(--u));
+    width: calc(26 * var(--u));
+    height: calc(36 * var(--u));
     border: 1px solid var(--color-ink);
-    border-left: 3px solid var(--color-accent);
     background: var(--color-canvas);
     transform: rotateX(-90deg);
+  }
+
+  .rp-rule {
+    position: absolute;
+    right: calc(4 * var(--u));
+    left: calc(4 * var(--u));
+    border-top: 1px solid var(--color-muted);
+  }
+
+  .rp-rule:first-child {
+    top: calc(14 * var(--u));
+  }
+
+  .rp-rule:nth-child(2) {
+    top: calc(23 * var(--u));
+  }
+
+  .rp-clip {
+    position: absolute;
+    top: calc(-4 * var(--u));
+    left: calc(9 * var(--u));
+    width: calc(8 * var(--u));
+    height: calc(7 * var(--u));
+    border-radius: 1px;
+    background: var(--color-ink);
   }
 
   .rp-flag {
@@ -1510,12 +1738,91 @@
   }
 
   .rp-thread {
-    top: calc(-507.23 * var(--u));
+    top: calc(-805.42 * var(--u));
     left: calc(-1.5 * var(--u));
     width: calc(3 * var(--u));
-    height: calc(507.23 * var(--u));
+    height: calc(805.42 * var(--u));
     background: var(--color-accent);
-    transform: rotate(46.37deg);
+    transform: rotate(41.85deg);
+  }
+
+  /* A cell's number, lying on its top: ink on the white face. */
+  .rp-numeral {
+    position: absolute;
+    top: calc(-15 * var(--u));
+    left: calc(-15 * var(--u));
+    display: grid;
+    width: calc(30 * var(--u));
+    height: calc(30 * var(--u));
+    place-items: center;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: calc(24 * var(--u));
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  /* The billboards: turned back to face the viewer (the closing pose here; the timeline in motion) and
+     scaled by the inverse of the camera's dolly. Their contents lie flat in the screen. */
+  .rp-bill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    width: 0;
+    height: 0;
+    align-items: flex-end;
+    justify-content: center;
+    transform: rotate(-30deg) rotateX(-68deg) scale(1.2);
+  }
+
+  /* The towers' numbers and names, the tiers' names: plain text in the soft ink, regular weight, nothing
+     behind the letters. A tier's name stands LABEL.gap above its anchor; a tower's number and name stand
+     on their tower's top, raised by the timeline (riseTweens: NAME_GAP on screen above the top's edge). */
+  .rp-mark,
+  .rp-tiername {
+    flex: none;
+    color: var(--color-ink-soft);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 15px;
+    white-space: nowrap;
+  }
+
+  .rp-mark {
+    letter-spacing: 0.01em;
+  }
+
+  /* A name in sentence case. */
+  .rp-name {
+    text-transform: lowercase;
+  }
+
+  .rp-name::first-letter {
+    text-transform: uppercase;
+  }
+
+  .rp-number {
+    position: absolute;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rp-tiername {
+    margin-bottom: 6px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* Where the lime line meets each tier's weakest tower. */
+  .rp-linedot {
+    position: absolute;
+    top: -5px;
+    left: -5px;
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid var(--color-ink);
+    border-radius: 50%;
+    background: var(--color-accent);
   }
 
   .rp-ground {

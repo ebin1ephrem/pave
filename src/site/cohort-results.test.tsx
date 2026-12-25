@@ -74,8 +74,9 @@ describe("with the cohort results off (now)", () => {
     for (const stage of [false, true]) {
       const { tones } = await renderHome({ cohort: false, stage });
       expect(alternates(tones), tones.join(" ")).toBe(true);
-      // The roadmap (in place of the two blocks it replaced) draws its own section with a top rule, as the climb does.
-      expect(tones.length).toBe(stage ? 7 : 6);
+      // The roadmap (in place of the two blocks it replaced, and now of the profile section too) draws its own
+      // section with a top rule, as the climb does.
+      expect(tones.length).toBe(stage ? 6 : 5);
     }
   });
 });
@@ -91,12 +92,13 @@ describe("with the cohort results on", () => {
     }
   });
 
-  it("keeps the pending-permission marker in development, and the grey band between the report and the audiences", async () => {
+  it("keeps the pending-permission marker in development, and the section backgrounds alternating", async () => {
     expect((await renderHome({ cohort: true, dev: true })).html).toContain(`data-pending="${cohort.COHORT_PERMISSION_NOTE}"`);
     expect((await renderHome({ cohort: true, dev: false })).html).not.toContain("data-pending=");
     const { tones } = await renderHome({ cohort: true });
-    // Today's order: problem, (the roadmap, its own section), framework, evidence, report, in practice, audiences, questions.
-    expect(tones).toEqual(["white", "grey", "white", "grey", "grey", "white", "grey"]);
+    // Today's order: problem, (the roadmap, its own section, ending on the profile), framework, evidence, in practice,
+    // audiences, questions.
+    expect(tones).toEqual(["white", "grey", "white", "grey", "white", "grey"]);
     expect(alternates((await renderHome({ cohort: true, stage: true })).tones)).toBe(true);
   });
 });

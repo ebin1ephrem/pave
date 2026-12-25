@@ -146,6 +146,7 @@ Light by default: white and off-white surfaces, ink for text, dark panels and pr
 | Token | Value | Use |
 |---|---|---|
 | `muted-strong` | `#555555` | Inactive nav and header links (readable over the translucent pill on dark sections) |
+| `ink-soft` | `#444444` | The roadmap's names on the model: about 80% ink, plain text with nothing behind it |
 
 ### Type scale
 
