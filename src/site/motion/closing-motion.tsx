@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { CLOSING_START, DEPTHS, OPEN, PART, SCREENS, TILT, closing, morph, outlines, type ClosingValues } from "@/site/components/closing-passage";
+import { CLOSING_START, DEPTHS, PART, SCREENS, TILT, closing, type ClosingValues } from "@/site/components/closing-passage";
 import { usePinned } from "./grid-motion";
 import { loadGsap } from "./gsap-loader";
 
@@ -7,10 +7,10 @@ import { loadGsap } from "./gsap-loader";
  * Scroll motion for the home page's ending (src/site/components/closing.tsx).
  *
  * - "pin" (wide screen, fine pointer, motion allowed; the roadmap's thresholds): the stage, the whole window,
- *   pins for SCREENS extra screens. The hexagon that the dots have made opens into the closing card (a clip-path
- *   polygon from the hexagon to the card's rounded rectangle, point for point), turning in depth over three
- *   layers; the card is held; it gives way to its dots, and the view goes into one of them. Every step is
- *   scrubbed and reversible. The dots themselves are drawn by closing-dots.ts from the values moved here.
+ *   pins for SCREENS extra screens. The dots, gathered over the card's rectangle by then, fill it; the solid
+ *   card comes in over them, leaning back over three layers, and settles flat; it is held; it gives way to its
+ *   own dots, and the view goes into one of them. Every step is scrubbed and reversible. The dots themselves
+ *   are drawn by closing-dots.ts from the values moved here, leaning exactly as the card does.
  * - "still" (reduced motion, touch, small screens, or GSAP failed to load): nothing here runs; the closing band
  *   and the footer are as on every other page.
  *
@@ -44,7 +44,7 @@ export function useClosingMotion() {
           const part = (name: keyof ClosingValues, scrollTrigger: ScrollTrigger.Vars) => gsap.fromTo(closing, { [name]: 0 }, { [name]: 1, ease: "none", overwrite: false, scrollTrigger: { ...common, ...scrollTrigger } });
           part("ride", { trigger: questions, start: "top bottom", endTrigger: root, end: "top top" });
           part("show", { trigger: questions, start: "top 85%", end: "top 40%" });
-          part("gather", { trigger: root, start: "top 62%", end: "top top" });
+          part("gather", { trigger: root, start: "top 75%", end: "top top" });
 
           const timeline = gsap.timeline({
             defaults: { ease: "none" },
@@ -52,15 +52,6 @@ export function useClosingMotion() {
           });
           const span = ([from, to]: readonly [number, number]) => ({ at: from, duration: to - from });
           const value = (name: "merge" | "gone" | "swell" | "burst" | "zoom", ease = "none") => timeline.fromTo(closing, { [name]: 0 }, { [name]: 1, duration: span(PART[name]).duration, ease, immediateRender: false }, PART[name][0]);
-          /** The outline, for the card's size now; cut again on every refresh. */
-          const cut = () => {
-            const { width, height } = getComputedStyle(card);
-            const { hexagon, card: whole } = outlines(parseFloat(width), parseFloat(height));
-            for (const part of [card, ...layers]) part.style.clipPath = morph(hexagon, whole);
-          };
-          cut();
-
-          timeline.set(turn, { [OPEN]: 0 }, 0);
           timeline.set(card, { opacity: 0, pointerEvents: "none" }, 0);
           timeline.set(layers, { opacity: 0 }, 0);
           timeline.set(words, { opacity: 0 }, 0);
@@ -68,19 +59,23 @@ export function useClosingMotion() {
           timeline.to(card, { opacity: 1, duration: span(PART.solid).duration }, PART.solid[0]);
           value("gone");
 
-          // Open: the outline all the way, the turn in depth out and back, so it ends flat and exactly in place.
-          const open = span(PART.open);
-          const out = open.duration * TILT.peak;
-          timeline.to(turn, { [OPEN]: 1, duration: open.duration, ease: "power1.inOut" }, open.at);
-          timeline.fromTo(turn, { rotationX: 0, rotationY: 0, z: 0 }, { rotationX: TILT.x, rotationY: TILT.y, z: TILT.z, duration: out, ease: "sine.inOut" }, open.at);
-          timeline.to(turn, { rotationX: 0, rotationY: 0, z: 0, duration: open.duration - out, ease: "sine.inOut" }, open.at + out);
-          timeline.set(layers, { opacity: 1 }, open.at + 0.001);
+          // The lean, the same for the card and for the dots on it: back while they fill, then flat, exactly in place.
+          const [level, leant] = [{ rotationX: 0, rotationY: 0, z: 0 }, { rotationX: TILT.x, rotationY: TILT.y, z: TILT.z }];
+          const [back, flat] = [span(PART.lean), span(PART.flat)];
+          timeline.fromTo(turn, level, { ...leant, duration: back.duration, ease: "sine.inOut" }, back.at);
+          timeline.fromTo(closing, { lean: 0 }, { lean: 1, duration: back.duration, ease: "sine.inOut", immediateRender: false }, back.at);
+          timeline.to(turn, { ...level, duration: flat.duration, ease: "sine.inOut" }, flat.at);
+          timeline.to(closing, { lean: 0, duration: flat.duration, ease: "sine.inOut" }, flat.at);
+          // The layers fall back once the card in front of them is solid, and close up as it settles.
+          const depth = span(PART.layers);
+          timeline.set(layers, { opacity: 1 }, depth.at);
           layers.forEach((layer, i) => {
-            timeline.fromTo(layer, { z: 0 }, { z: DEPTHS[i]!, duration: out, ease: "sine.inOut" }, open.at);
-            timeline.to(layer, { z: 0, duration: open.duration - out, ease: "sine.inOut" }, open.at + out);
+            timeline.fromTo(layer, { z: 0 }, { z: DEPTHS[i]!, duration: depth.duration * 0.35, ease: "sine.out" }, depth.at);
+            timeline.to(layer, { z: 0, duration: depth.duration * 0.65, ease: "sine.inOut" }, depth.at + depth.duration * 0.35);
           });
+          // The words only once the card stands finished.
           timeline.to(words, { opacity: 1, duration: span(PART.words).duration }, PART.words[0]);
-          // Held: the outline is the card's own rounded rectangle, and the layers are right behind it.
+          // Held: flat, with the layers right behind it.
           timeline.set(layers, { opacity: 0 }, PART.held[0]);
           timeline.set(card, { pointerEvents: "auto" }, PART.held[0]);
           timeline.set(card, { pointerEvents: "none" }, PART.held[1]);
@@ -92,8 +87,10 @@ export function useClosingMotion() {
           value("zoom", "power1.inOut");
           timeline.set({}, {}, SCREENS);
 
-          const tell = (range: "active" | "full") => (self: { isActive: boolean }) => {
-            closing[range] = self.isActive;
+          // By `progress`: right after a refresh `isActive` can still say what was so in the middle of it.
+          const within = (self: { progress: number }) => self.progress > 0 && self.progress < 1;
+          const tell = (range: "active" | "full") => (self: { progress: number }) => {
+            closing[range] = within(self);
             closing.onActive?.();
           };
           const pinEnd = () => `top+=${reserve.offsetHeight} top`;
@@ -102,8 +99,7 @@ export function useClosingMotion() {
           const inked = () => `top+=${((PART.zoom[1] + 0.05) / SCREENS) * reserve.offsetHeight} top`;
           ScrollTrigger.create({ trigger: root, start: inked, endTrigger: footer, end: "bottom top", onToggle: tell("full"), onRefresh: tell("full") });
 
-          const mark = (target: HTMLElement, name: string) => (self: { isActive: boolean }) => target.toggleAttribute(name, self.isActive);
-          ScrollTrigger.create({ trigger: root, onRefresh: cut });
+          const mark = (target: HTMLElement, name: string) => (self: { progress: number }) => target.toggleAttribute(name, within(self));
           const heldAt = (at: number) => () => `top+=${(at / SCREENS) * reserve.offsetHeight} top`;
           const held = mark(root, "data-closing-held");
           ScrollTrigger.create({ trigger: root, start: heldAt(PART.held[0]), end: heldAt(PART.held[1] - 0.06), onToggle: held, onRefresh: held });
@@ -115,7 +111,6 @@ export function useClosingMotion() {
         ScrollTrigger.refresh();
         undo = () => {
           context.revert();
-          for (const part of [card, ...layers]) part.style.clipPath = "";
           root.removeAttribute("data-closing-held");
           footer.removeAttribute("data-on-screen");
           Object.assign(closing, CLOSING_START, { active: false, full: false });

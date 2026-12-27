@@ -144,6 +144,11 @@ describe("contrast floors read from src/index.css", () => {
     expect(contrast(token(t.label), token("canvas"))).toBeLessThan(contrast(token("ink"), token("canvas")));
   });
 
+  it("the home footer's button: ink text on lime and its hover at least 4.5:1, its white edge and lime focus ring at least 3:1 on ink", () => {
+    for (const fill of ["accent", "accent-hover"]) expect(contrast(token("ink"), token(fill)), fill).toBeGreaterThanOrEqual(4.5);
+    for (const line of ["canvas", "accent"]) expect(contrast(token(line), token("ink")), line).toBeGreaterThanOrEqual(3);
+  });
+
   it("the accent is unchanged", () => {
     expect(token("accent")).toBe("#b9ff5a");
   });

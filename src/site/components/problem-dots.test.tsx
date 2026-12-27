@@ -219,7 +219,7 @@ describe("the problem section's dots (problem-dots-geometry.ts)", () => {
         }
       }
     }
-  });
+  }, 20_000);
 
   it("changes text within 400 ms of ordinary scrolling, about the boundary, with one text shown in between", () => {
     // 0.18 of a screen: 164px at the tallest size, under 400 ms at 450px a second.

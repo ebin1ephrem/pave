@@ -1,25 +1,21 @@
 /**
  * The dots of the home page's ending (src/site/motion/closing-dots.ts): where they stand behind the questions,
- * in the hexagon and over the card, and how they fly. Seeded, no DOM.
+ * over the card, and how they fly. Seeded, no DOM.
  */
 import { prng } from "./problem-dots-geometry";
-import { CORNER, HEX } from "./closing-passage";
+import { CORNER } from "./closing-passage";
 
 const SEED = 11;
 
-/** Rings of dots round the middle one. */
-const RINGS = 11;
-/** The hexagon's dots stand this far apart (px); at COVER they leave no gap. */
-export const STEP = (HEX - 6) / RINGS;
+/** The dots behind the questions. */
+export const FIELD_COUNT = 397;
+/** Dots in rows this far apart leave no gap at this radius (px). */
 export const COVER = (step: number) => step / Math.sqrt(3) + 0.6;
-export const FIELD_COUNT = 1 + 3 * RINGS * (RINGS + 1);
 
 export interface Field {
   count: number;
   /** Behind the questions, in shares of the window. */
   rest: Float32Array;
-  /** In the hexagon, from its middle (px). */
-  hexagon: Float32Array;
   radius: Float32Array;
   alpha: Float32Array;
   phase: Float32Array;
@@ -30,13 +26,6 @@ export interface Field {
 export function makeField(seed = SEED): Field {
   const r = prng(seed);
   const count = FIELD_COUNT;
-  const hexagon: number[] = [];
-  for (let q = -RINGS; q <= RINGS; q++)
-    for (let s = Math.max(-RINGS, -q - RINGS); s <= Math.min(RINGS, -q + RINGS); s++) {
-      // Rows across, turned a quarter so a corner points up.
-      const [x, y] = [STEP * (q + s / 2), STEP * s * (Math.sqrt(3) / 2)];
-      hexagon.push(-y, x);
-    }
   // Spread evenly: one to a cell of a loose grid, in a shuffled order.
   const across = Math.ceil(Math.sqrt(count * 1.6));
   const down = Math.ceil(count / across);
@@ -51,7 +40,52 @@ export function makeField(seed = SEED): Field {
     rest[i * 2] = ((cells[i]! % across) + r()) / across;
     rest[i * 2 + 1] = (Math.floor(cells[i]! / across) + r()) / down;
   }
-  return { count, rest, hexagon: Float32Array.from(hexagon), radius: each(() => 1.3 + 1.5 * r()), alpha: each(() => 0.22 + 0.4 * r()), phase: Float32Array.from({ length: count * 2 }, () => r() * 2 * Math.PI), stagger: each(() => r()) };
+  return { count, rest, radius: each(() => 1.3 + 1.5 * r()), alpha: each(() => 0.22 + 0.4 * r()), phase: Float32Array.from({ length: count * 2 }, () => r() * 2 * Math.PI), stagger: each(() => r()) };
+}
+
+/** Gathered, dots stand this far inside the card's edge, and about this far apart along it (px). */
+export const INSET = 6;
+const ALONG_EDGE = 22;
+
+/** Where the same dots stand on a card of this size, from its middle (px): a line of them round its edge, the
+ *  rest in even rows inside. At `cover` (px) they leave no gap. */
+export function makeTargets(width: number, height: number, count = FIELD_COUNT): { places: Float32Array; cover: number } {
+  const [w, h, corner] = [width / 2 - INSET, height / 2 - INSET, CORNER - INSET];
+  const [flat, side, turn] = [2 * (w - corner), 2 * (h - corner), (corner * Math.PI) / 2];
+  const round = 2 * (flat + side) + 4 * turn;
+  const edge = Math.min(Math.round(round / ALONG_EDGE), Math.floor(count / 2));
+  const places: number[] = [];
+  for (let i = 0; i < edge; i++) {
+    // Along the top from its left end, then round, a quarter at a time.
+    let at = (i / edge) * round;
+    let quarter = 0;
+    for (;;) {
+      const straight = quarter % 2 ? side : flat;
+      if (at < straight + turn || quarter === 3) {
+        const [a, b] = quarter % 2 ? [h, w] : [w, h];
+        const angle = Math.max(0, at - straight) / corner;
+        // On this quarter's own axes: along it, and out from the middle.
+        const along = -(a - corner) + Math.min(at, straight) + corner * Math.sin(angle);
+        const out = b - corner + corner * Math.cos(angle);
+        places.push(...[[along, -out], [out, along], [-along, out], [-out, -along]][quarter]!);
+        break;
+      }
+      at -= straight + turn;
+      quarter++;
+    }
+  }
+  const inner = count - edge;
+  const rows = Math.max(1, Math.round(Math.sqrt((inner * h) / w)));
+  const down = (2 * h) / (rows + 1);
+  for (let j = 0, left = inner; j < rows; j++) {
+    const n = Math.round(left / (rows - j));
+    left -= n;
+    // Every other row stands half a place along.
+    const step = (2 * w) / (n + 0.5);
+    for (let i = 0; i < n; i++) places.push(-w + step * (i + (j % 2 ? 1 : 0.5)), -h + down * (j + 1));
+  }
+  const across = (2 * w) / (Math.floor(inner / rows) + 0.5);
+  return { places: Float32Array.from(places), cover: Math.hypot(across, down) * 0.62 };
 }
 
 /** The card's dots, this far apart (px). */

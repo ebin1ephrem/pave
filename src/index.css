@@ -1273,13 +1273,17 @@
     height: 100svh;
     place-items: center;
     overflow: hidden;
-    perspective: 1300px;
     pointer-events: none;
+  }
+
+  /* PERSPECTIVE in closing-passage.ts, for the dots. */
+  .closing-place {
+    width: min(100% - 72px, var(--container-page) - 72px);
+    perspective: 1300px;
   }
 
   .closing-turn {
     position: relative;
-    width: min(100% - 72px, var(--container-page) - 72px);
     transform-style: preserve-3d;
   }
 
@@ -1299,7 +1303,6 @@
   /* The keyboard reaches its links wherever the page is: then the card is simply shown. */
   .closing-card:has(:focus-visible),
   .closing-card:has(:focus-visible) [data-closing-words] {
-    clip-path: none !important;
     opacity: 1 !important;
   }
 
@@ -1349,6 +1352,26 @@
     text-align: left;
   }
 
+  /* Its button, on this footer only: ink on lime with a white edge, 1.2 times the usual size. */
+  .footer-ask > div > [data-slot="button"] {
+    height: 56px;
+    padding-inline: 24px;
+    border: 2px solid var(--color-canvas);
+    background: var(--color-accent);
+    color: var(--color-ink);
+    font-size: 17.5px;
+  }
+
+  .footer-ask > div > [data-slot="button"]:hover {
+    background: var(--color-accent-hover);
+  }
+
+  /* The lime ring stands clear of the white edge, on the footer's ink. */
+  .footer-ask > div > [data-slot="button"]:focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 4px;
+  }
+
   @media (min-width: 1024px) and (min-height: 700px) {
     .home-footer {
       display: flex;
@@ -1370,12 +1393,13 @@
     }
   }
 
-  /* Approved exception: the footer's "Ask a question" bobs a few px, about 3.5s a wave (pending Ebin). Only
+  /* Approved exception: footer button bob (pending Ebin). 2px up and 2px down, 2.4s a wave, on a sine curve;
+     it starts a quarter of the way in, at the button's own place. Only
      while the footer is on screen (data-on-screen, closing-motion.tsx), and not under the mouse, with keyboard
      focus or with its form open. */
   @media (prefers-reduced-motion: no-preference) {
     [data-on-screen] .footer-ask > div > [data-slot="button"] {
-      animation: footer-bob 3.5s ease-in-out infinite;
+      animation: footer-bob 2.4s cubic-bezier(0.37, 0, 0.63, 1) -0.6s infinite;
     }
 
     [data-on-screen] .footer-ask > div > [data-slot="button"]:is(:hover, :focus-visible, [aria-expanded="true"]) {
@@ -1390,8 +1414,13 @@
   }
 
   @keyframes footer-bob {
+    0%,
+    100% {
+      transform: translateY(2px);
+    }
+
     50% {
-      transform: translateY(-6px);
+      transform: translateY(-2px);
     }
   }
 
