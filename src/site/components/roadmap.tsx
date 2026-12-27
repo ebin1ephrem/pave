@@ -368,7 +368,7 @@ export function Roadmap({
       data-roadmap-mode={mode}
       data-roadmap-layout={layout}
       data-roadmap-shaded={shaded ? "" : undefined}
-      className="roadmap overflow-x-clip border-t border-line"
+      className="roadmap overflow-x-clip"
     >
       <div ref={stage} className={cn("roadmap-stage page-shell", mode === "pin" ? "py-4" : "py-16 md:py-24 xl:py-32")}>
         <div className="roadmap-head flex flex-wrap items-end justify-between gap-6">

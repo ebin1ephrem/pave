@@ -312,7 +312,8 @@ describe("LineReveal", () => {
     expect(css).toMatch(/@keyframes line-reveal-safety \{\s*to \{\s*opacity: 1;\s*\}\s*\}/);
     // Nothing outside the no-preference block targets the pending state or the words.
     expect(css.replace(block, "")).not.toMatch(/data-line-reveal|data-line-word/);
-    for (const { name, text } of motionSources) expect(text, name).not.toMatch(/setTimeout|setInterval/);
+    // The landing intro has its own timers, among them its failsafe (intro.test.ts).
+    for (const { name, text } of motionSources.filter((s) => !s.name.startsWith("intro-"))) expect(text, name).not.toMatch(/setTimeout|setInterval/);
   });
 
   it("reveals each line in under 400 ms with a small stagger, once, never looping", () => {
@@ -424,6 +425,15 @@ describe("GSAP stays on the public site and out of the app", () => {
     expect(roots.filter((r) => /problem-dots|problem-motion|dot-(passage|bridge)/.test(read(r))).map(rel)).toEqual([]);
     for (const r of roots) for (const f of reachable(r)) if (existsSync(f)) expect(rel(f), rel(r)).not.toMatch(/problem-(dots|motion)|dot-(passage|bridge)/);
   }, 30000);
+
+  it("covers the landing intro: a small start in the entry, its drawing a chunk of its own, and no GSAP in either", () => {
+    const reached = [...reachable(join(SRC, "main.tsx"))].map((f) => (existsSync(f) ? rel(f) : f));
+    expect(reached).toContain("src/site/motion/intro-boot.ts");
+    for (const lazy of ["intro-play", "intro-thread", "intro-letters"]) expect(reached).not.toContain(`src/site/motion/${lazy}.ts`);
+    expect([...reachable(join(MOTION_DIR, "intro-play.ts"))].map(rel).sort()).toEqual(["src/site/motion/intro-letters.ts", "src/site/motion/intro-play.ts", "src/site/motion/intro-thread.ts"]);
+    expect([...reachable(join(MOTION_DIR, "intro-boot.ts"))].filter((f) => /gsap/.test(f))).toEqual([]);
+    expect(roots.filter((r) => /intro-(boot|play)/.test(read(r))).map(rel)).toEqual([]);
+  });
 
   it("finds the app's files", () => {
     expect(roots.map(rel)).toContain("src/pages/founder/form.tsx");
@@ -2034,7 +2044,7 @@ describe("The roadmap (home page)", () => {
     expect(body('[data-roadmap-layout="pin"] .roadmap-object')).toMatch(/position: absolute;\s*inset: 0;/);
     expect(body('[data-roadmap-layout="pin"] .roadmap-report')).toContain("display: contents;");
     expect(component).toContain('mode === "pin" ? "py-4" : "py-16 md:py-24 xl:py-32"');
-    expect(html).toMatch(/^<section [^>]*class="roadmap overflow-x-clip border-t border-line"/);
+    expect(html).toMatch(/^<section [^>]*class="roadmap overflow-x-clip"/);
   });
 
   it("centres the model in its scene: the camera's own rule places it at the middle, no reset rule overrides that", () => {

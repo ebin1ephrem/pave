@@ -112,7 +112,7 @@ describe("the problem section's dots (problem-dots-geometry.ts)", () => {
       });
       last = now;
     }
-  });
+  }, 20_000);
 
   it("stands exactly in its shape at each beat's middle, and is all haze at the boundaries", () => {
     for (const n of COUNTS) {

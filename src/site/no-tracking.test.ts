@@ -36,6 +36,9 @@ describe("no pointer, mouse or scroll tracking", () => {
   /** Approved exception, problem section only (pending Ebin's confirmation): its cloud of dots drifts by a
    * pixel while on screen. A frame loop and nothing else: it never reads the pointer or the scrolling. */
   const DOTS = "src/site/motion/problem-dots-loop.ts";
+  /** The landing intro: its drawing has a finite frame loop. It never reads the pointer or the
+   * scrolling, and stores nothing (src/site/motion/intro.test.ts). */
+  const INTRO_PLAY = "src/site/motion/intro-play.ts";
 
   it("has no pointer, mouse or touch movement listeners anywhere in the app, apart from the drawn cursor and the hero's slabs", () => {
     expect(hits(/(mouse|pointer|touch)(move|over|out|rawupdate)\b|on(Mouse|Pointer|Touch)(Move|Over|Out)\b/i)).toEqual([CURSOR, FLOW]);
@@ -78,8 +81,8 @@ describe("no pointer, mouse or scroll tracking", () => {
     expect([...motion.matchAll(/\bon[A-Z]\w+(?=: tell)/g)].map((m) => m[0])).toEqual(["onToggle", "onRefresh"]);
   });
 
-  it("runs frame loops only where they were before, and in the hero's and the problem section's marked files", () => {
-    expect(hits(/requestAnimationFrame/).sort()).toEqual(["src/site/components/scroll-chrome.tsx", "src/site/components/site-cursor.tsx", FLOW, DOTS].sort());
+  it("runs frame loops only where they were before, in the hero's and the problem section's marked files, and in the intro's drawing (finite)", () => {
+    expect(hits(/requestAnimationFrame/).sort()).toEqual(["src/site/components/scroll-chrome.tsx", "src/site/components/site-cursor.tsx", FLOW, DOTS, INTRO_PLAY].sort());
   });
 
   it("has exactly one scroll listener: the site's scroll chrome, which keeps two true/false values and a bar width", () => {
@@ -101,6 +104,10 @@ describe("no pointer, mouse or scroll tracking", () => {
       "src/site/motion/gsap-bundle.ts",
       "src/site/motion/gsap-loader.ts",
       FLOW,
+      "src/site/motion/intro-boot.ts",
+      "src/site/motion/intro-letters.ts",
+      INTRO_PLAY,
+      "src/site/motion/intro-thread.ts",
       "src/site/motion/line-reveal.tsx",
       DOTS,
       "src/site/motion/problem-motion.tsx",

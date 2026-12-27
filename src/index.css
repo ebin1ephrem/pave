@@ -427,6 +427,70 @@
     line-height: var(--text-lead--line-height);
   }
 
+  /* Landing intro (src/site/motion/intro-boot.ts and intro-play.ts): a white overlay over the page, the
+     thread and the wordmark drawn on it, and the Skip button. The page cannot scroll meanwhile; the scrollbar's space
+     is kept, so nothing moves when it comes back. The drawn cursor stays on top. */
+  html[data-intro] {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
+
+  html[data-intro="on"] #site-home [data-wordmark] {
+    visibility: hidden;
+  }
+
+  .intro {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483646;
+    overflow: hidden;
+  }
+
+  .intro-veil {
+    position: absolute;
+    inset: 0;
+    background: var(--color-canvas);
+  }
+
+  .intro-canvas {
+    position: absolute;
+    max-width: none;
+  }
+
+  .intro-wordmark {
+    position: absolute;
+    color: var(--color-ink);
+    white-space: pre;
+    transform-origin: 0 0;
+  }
+
+  /* No size of its own: it stands on the baseline, which the drawing reads. */
+  .intro-baseline {
+    display: inline-block;
+    width: 0;
+    height: 0;
+  }
+
+  .intro-skip {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    z-index: 2;
+    min-width: 64px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 9999px;
+    background: var(--color-canvas);
+    color: var(--color-muted-strong);
+    font-size: 13.5px;
+    cursor: pointer;
+  }
+
+  .intro-skip:hover {
+    color: var(--color-ink);
+  }
+
   /* Header: a full-width bar at the top; past 40px it becomes a floating pill. */
   .site-glass {
     background: var(--site-glass);

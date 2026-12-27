@@ -116,6 +116,13 @@ export const SHOW_STAGE_DETAIL = false;
  */
 export const SHOW_COHORT_RESULTS = true;
 
+/**
+ * The landing intro: each time the home page is loaded or refreshed, a thread traces the wordmark, which
+ * then travels to the header (src/site/motion/intro-boot.ts). Not when coming to the home page from
+ * another page of the site, and never under reduced motion.
+ */
+export const SHOW_INTRO = true;
+
 /** Shown in place of held-back scoring rules. */
 export const PROOF_ONLY_LINE = "Early stages are answered in writing. Later stages need attached proof that a program manager can open.";
 
