@@ -98,17 +98,18 @@ describe("computeEnrollment", () => {
 
 describe("findGaps", () => {
   const c = cp("benchmark", "in_progress");
-  it("flags claims above Stage 1 with no, only weak, or only rejected proof", () => {
+  it("flags claims at Stage 4 or above with no, only weak, or only rejected proof", () => {
     const gaps = findGaps(c, {
       responses: [
-        answer("prd.testing_done", "measured"),
-        answer("cus.pattern", "pattern_logged"),
-        answer("biz.who_pays", "written"),
-        answer("cap.runway_view", "budget"),
-        answer("tea.core_team", "one_founder"),
+        answer("prd.testing_done", "measured"), // Stage 4
+        answer("cus.pattern", "pattern_logged"), // Stage 4
+        answer("tea.core_team", "roles_owned"), // Stage 4
+        answer("biz.who_pays", "written"), // Stage 2
+        answer("cap.runway_view", "budget"), // Stage 2
       ],
       evidence: [
         evidence(c.id, "cus.pattern", "interview_log", "CUS", "weak"),
+        evidence(c.id, "tea.core_team", "role_map", "TEA", "rejected"),
         evidence(c.id, "biz.who_pays", "written_model", "BIZ", "rejected"),
         evidence(c.id, "cap.runway_view", "budget_runway_sheet", "CAP", "pending"),
       ],
@@ -116,8 +117,37 @@ describe("findGaps", () => {
     expect(gaps.map((g) => [g.questionId, g.issue])).toEqual([
       ["prd.testing_done", "missing"],
       ["cus.pattern", "weak"],
-      ["biz.who_pays", "rejected"],
+      ["tea.core_team", "rejected"],
     ]);
+  });
+
+  it("does not list Stage 2 or Stage 3 answers without an attachment: they are answered in writing", () => {
+    const gaps = findGaps(c, {
+      responses: [
+        answer("cus.conversations", "a_few"), // Stage 2
+        answer("prd.testing_done", "informal"), // Stage 3
+        answer("tea.core_team", "in_talks"), // Stage 2
+        answer("cus.segment_clarity", "one_group_named"), // Stage 3
+      ],
+      evidence: [],
+    }, []);
+    expect(gaps).toEqual([]);
+  });
+
+  it("still lists a Stage 2 or 3 answer whose only proof was reviewed as weak, since it scores one lower", () => {
+    const gaps = findGaps(c, { responses: [answer("prd.testing_done", "informal")], evidence: [evidence(c.id, "prd.testing_done", "test_report", "PRD", "weak")] }, []);
+    expect(gaps.map((g) => [g.questionId, g.issue, g.claimedStage])).toEqual([["prd.testing_done", "weak", 3]]);
+  });
+
+  it("lists a Stage 4 answer without an attachment, and nothing once proof is attached", () => {
+    const responses = [answer("cus.segment_clarity", "confirmed_by_interviews")]; // Stage 4
+    expect(findGaps(c, { responses, evidence: [] }, []).map((g) => [g.questionId, g.issue, g.claimedStage])).toEqual([["cus.segment_clarity", "missing", 4]]);
+    expect(findGaps(c, { responses, evidence: [evidence(c.id, "cus.segment_clarity", "interview_log", "CUS")] }, [])).toEqual([]);
+    // The same with Stage 2 and 3 answers attached: nothing listed either.
+    expect(findGaps(c, {
+      responses: [answer("cus.conversations", "a_few"), answer("prd.testing_done", "informal")],
+      evidence: [evidence(c.id, "cus.conversations", "conversation_notes", "CUS"), evidence(c.id, "prd.testing_done", "test_report", "PRD")],
+    }, [])).toEqual([]);
   });
 
   it("counts proof carried from an earlier checkpoint unless the answer was marked lost", () => {

@@ -30,7 +30,7 @@ const SEGMENTS = [
     icon: Landmark,
     title: "Government and donor-funded programs",
     problem: "Many implementing partners, each reporting in its own format.",
-    pave: "The same six dimensions and nine stages across every partner, with evidence behind each figure.",
+    pave: "The same six dimensions and nine stages across every partner, measured by the same rules.",
   },
 ];
 

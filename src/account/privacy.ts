@@ -60,7 +60,7 @@ export async function loadPrivacy(call: Rpc = rpc): Promise<PrivacyRecord> {
 export const showsChoices = (role: Role | null | undefined, record: PrivacyRecord): boolean => role === "founder" || record.hasRecord;
 
 /** Shown instead of the switches to a manager, customer admin or Merstra admin with no record. */
-export const NOT_A_FOUNDER = "Your data notice, research and marketing choices apply to founders. If you want to see or remove your data,";
+export const NOT_A_FOUNDER = "Your data notice and marketing choice apply to founders. If you want to see or remove your data,";
 
 /** Saves one choice against the text version on the page; returns what is now stored. */
 export async function saveChoice(purpose: Purpose, granted: boolean, call: Rpc = rpc, now: () => Date = () => new Date()): Promise<Choice> {

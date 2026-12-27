@@ -177,17 +177,26 @@ const DECLINE_WORD: Record<DeclineReason, string> = {
   over_scored: "disclosed earlier over-scoring",
 };
 
-function scoreDimension(
-  vpaf: Vpaf,
+/** One answer that claims a stage, and whether its written note is real (rules 3 and 4). */
+export interface WrittenClaim {
+  question: string;
+  stage: number;
+  narrated: boolean;
+}
+
+/**
+ * The answers in one dimension that claim a stage, with contradicted answers set aside (rule 4),
+ * and whether each one's note is real text. The scoring uses this, and so does the founder form's
+ * "this answer will not count" hint, so the two can never disagree.
+ */
+export function dimensionClaims(
   questions: QuestionBank,
   rules: ContradictionRule[],
-  labels: Map<string, string>,
   dimension: DimensionCode,
-  submission: Submission,
-): DimensionScore {
+  answers: AnswerInput[],
+): { claims: WrittenClaim[]; contradicted: Set<string>; contradictions: string[]; answered: QuestionBank["questions"] } {
   const own = questions.questions.filter((q) => q.dimension === dimension);
-  const byId = new Map(submission.answers.map((a) => [a.questionId, a]));
-  const anchor = submission.anchors?.[dimension] ?? null;
+  const byId = new Map(answers.map((a) => [a.questionId, a]));
   const optionOf = (questionId: string) => {
     const a = byId.get(questionId);
     return a?.optionId ?? null;
@@ -221,7 +230,28 @@ function scoreDimension(
       stage: q.options.find((o) => o.id === optionOf(q.id))?.stage ?? null,
       narrated: !isPlaceholder(byId.get(q.id)?.narrative),
     }))
-    .filter((c): c is { question: string; stage: number; narrated: boolean } => c.stage !== null);
+    .filter((c): c is WrittenClaim => c.stage !== null);
+  return { claims, contradicted, contradictions, answered };
+}
+
+/**
+ * Rule 3: a real written answer (not blank, placeholder or template text, and not contradicted)
+ * that claims this stage or higher covers Stages 2 and 3. From Stage 4 up, only proof does.
+ */
+export function writtenCovers(stage: number, claims: WrittenClaim[]): boolean {
+  return stage >= 2 && stage <= 3 && claims.some((c) => c.stage >= stage && c.narrated);
+}
+
+function scoreDimension(
+  vpaf: Vpaf,
+  questions: QuestionBank,
+  rules: ContradictionRule[],
+  labels: Map<string, string>,
+  dimension: DimensionCode,
+  submission: Submission,
+): DimensionScore {
+  const anchor = submission.anchors?.[dimension] ?? null;
+  const { claims, contradictions, answered } = dimensionClaims(questions, rules, dimension, submission.answers);
 
   // Proof available: this checkpoint's, plus earlier proof that still stands (rule 7).
   const lostQuestions = new Set(submission.answers.filter((a) => a.carry === "lost").map((a) => a.questionId));
@@ -237,12 +267,8 @@ function scoreDimension(
     review: e.review,
     carried: e.carried === true,
   });
-  /**
-   * Rule 3: a real written answer (not blank, placeholder or template text, and not contradicted)
-   * that claims this stage or higher covers Stages 2 and 3. From Stage 4 up, only proof does.
-   * Used both to award a stage without proof and to cover a stage below a proven one (rule 12).
-   */
-  const writtenCovers = (stage: number) => stage >= 2 && stage <= 3 && claims.some((c) => c.stage >= stage && c.narrated);
+  /** Rule 3 (writtenCovers above), used both to award a stage without proof and to cover a stage below a proven one (rule 12). */
+  const coveredInWriting = (stage: number) => writtenCovers(stage, claims);
   const nextStageOf = (stage: number) =>
     stage >= 9 ? null : { stage: stage + 1, needs: checkStage(vpaf, labels, dimension, stage + 1, pool).missing };
   /**
@@ -254,7 +280,7 @@ function scoreDimension(
   const gapsBelow = (stage: number) => {
     const unprovenNeeds: { stage: number; needs: string[] }[] = [];
     for (let s = 2; s < stage; s++) {
-      if (writtenCovers(s)) continue;
+      if (coveredInWriting(s)) continue;
       const check = checkStage(vpaf, labels, dimension, s, pool);
       if (!check.met) unprovenNeeds.push({ stage: s, needs: check.missing });
     }
@@ -315,7 +341,7 @@ function scoreDimension(
       break;
     }
     // A written answer alone can carry the Explore band (Stages 2-3), at low confidence.
-    if (writtenCovers(s)) {
+    if (coveredInWriting(s)) {
       passed = s;
       mode = "narrative";
       break;

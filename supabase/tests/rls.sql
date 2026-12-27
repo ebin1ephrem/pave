@@ -15,7 +15,8 @@ declare
   score_a uuid; ev_a uuid; n int; n2 int; ok boolean; ok2 boolean; s text;
   sr uuid; er uuid; rf_out uuid; sq uuid; who uuid; sm2 uuid; em2 uuid; cm2 uuid;
   cu1 uuid := gen_random_uuid(); cu2 uuid := gen_random_uuid(); n3 int; ghost uuid := gen_random_uuid();
-  lead_pr uuid; lead_demo uuid; doc jsonb; doc_text text;
+  lead_pr uuid; lead_demo uuid; lead_ph uuid; doc jsonb; doc_text text;
+  pl uuid; act uuid; ev_d uuid; em text;
   two_rows jsonb := '[{"line":2,"name":"Imported A","sector":"agritech","website":"https://a.example.org","founded_year":2021},
                       {"line":3,"name":"Imported B","founded_year":null}]';
 begin
@@ -283,31 +284,44 @@ begin
     names := names || 'Merstra admin can import into any program'::text; oks := oks || (ok and n = 1); notes := notes || coalesce(s, 'returned: ' || n);
 
     -- Co-founders --------------------------------------------------------
-    -- Founder A adds founder C to startup A (as the pave function does, with founder A's sign-in).
+    -- add_cofounder is called only by the pave function (service role), with the caller's id as
+    -- _actor (20261222120000_security_fixes.sql). A signed-in founder cannot call it directly.
     perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
     perform set_config('role', 'authenticated', true);
+    ok := false; s := null; begin
+      perform public.add_cofounder(sa, fc, fa);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'a signed-in founder cannot call add_cofounder directly, even for their own startup'::text;
+    oks := oks || ok; notes := notes || coalesce(s, 'direct call was allowed');
+    -- Founder A adds founder C to startup A, through the server.
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    perform set_config('role', 'service_role', true);
     ok := null; s := null; begin
-      ok := public.add_cofounder(sa, fc);
+      ok := public.add_cofounder(sa, fc, fa);
     exception when others then ok := false; s := sqlerrm; end;
     perform set_config('role', 'none', true);
     select count(*) into n from public.startup_members where startup_id = sa and user_id = fc;
     select count(*) into n2 from public.audit_log
-    where table_name = 'startup_members' and action = 'INSERT' and actor = fa and row_id = fc::text
+    where table_name = 'startup_members' and action = 'add_cofounder' and actor = fa and row_id = fc::text
       and new_row -> 'ids' ->> 'startup_id' = sa::text;
-    perform set_config('role', 'authenticated', true);
+    perform set_config('role', 'service_role', true);
     names := names || 'a founder can add a co-founder to their own startup, with an audit row'::text;
     oks := oks || (coalesce(ok, false) and n = 1 and n2 = 1); notes := notes || coalesce(s, 'added: ' || n || ', audit rows by founder A: ' || n2);
     ok := false; s := null; begin
-      perform public.add_cofounder(sb, x1);
+      perform public.add_cofounder(sb, x1, fa);
     exception when insufficient_privilege then ok := true; s := sqlerrm; end;
     names := names || 'a founder cannot add a co-founder to another startup'::text; oks := oks || ok; notes := notes || coalesce(s, 'add was allowed');
-    perform public.add_cofounder(sa, x1);
-    perform public.add_cofounder(sa, x2);
-    perform public.add_cofounder(sa, x3);
     ok := false; s := null; begin
-      perform public.add_cofounder(sa, x4);
+      perform public.add_cofounder(sa, x1, null);
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    names := names || 'add_cofounder refuses a call without a caller'::text; oks := oks || ok; notes := notes || coalesce(s, 'add was allowed');
+    perform public.add_cofounder(sa, x1, fa);
+    perform public.add_cofounder(sa, x2, fa);
+    perform public.add_cofounder(sa, x3, fa);
+    ok := false; s := null; begin
+      perform public.add_cofounder(sa, x4, fa);
     exception when check_violation then ok := true; s := sqlerrm; end;
-    select public.add_cofounder(sa, fc) into ok2;
+    select public.add_cofounder(sa, fc, fa) into ok2;
     names := names || 'a sixth founder is refused; re-adding an existing one is not counted'::text;
     oks := oks || (ok and ok2 = false); notes := notes || coalesce(s, 'a sixth founder was added');
     perform set_config('role', 'none', true);
@@ -315,6 +329,7 @@ begin
       insert into public.startup_members (startup_id, user_id) values (sa, x4);
     exception when check_violation then ok := true; s := sqlerrm; end;
     select count(*) into n from public.startup_members where startup_id = sa;
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
     perform set_config('role', 'authenticated', true);
     names := names || 'the 5-founder cap also holds for a direct insert (invite and import paths)'::text;
     oks := oks || (ok and n = 5); notes := notes || (coalesce(s, 'insert was allowed') || '; founders: ' || n);
@@ -332,16 +347,19 @@ begin
     exception when insufficient_privilege then ok := true; s := sqlerrm; end;
     names := names || 'a founder cannot list another startup''s founders'::text; oks := oks || ok; notes := notes || coalesce(s, 'read was allowed');
 
-    -- Manager of the program can add; a manager in another tenant cannot; nor can anyone signed out.
-    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    -- Manager of the program can add (through the server); a manager of another program cannot;
+    -- nor can anyone signed out.
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    perform set_config('role', 'service_role', true);
     ok := true; s := null; begin
-      perform public.add_cofounder(sb, x4);
+      perform public.add_cofounder(sb, x4, m1);
     exception when others then ok := false; s := sqlerrm; end;
     names := names || 'the program''s manager can add a co-founder'::text; oks := oks || ok; notes := notes || coalesce(s, 'added');
-    perform set_config('request.jwt.claims', json_build_object('sub', m2, 'role', 'authenticated')::text, true);
     ok := false; s := null; begin
-      perform public.add_cofounder(sb, x1);
+      perform public.add_cofounder(sb, x1, m2);
     exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    perform set_config('request.jwt.claims', json_build_object('sub', m2, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
     ok2 := false; begin
       perform public.startup_founders(sb);
     exception when insufficient_privilege then ok2 := true; end;
@@ -349,7 +367,7 @@ begin
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     perform set_config('role', 'anon', true);
     ok := false; s := null; begin
-      perform public.add_cofounder(sa, x4);
+      perform public.add_cofounder(sa, x4, fa);
     exception when insufficient_privilege then ok := true; s := sqlerrm; end;
     names := names || 'signed-out visitors cannot add a co-founder'::text; oks := oks || ok; notes := notes || coalesce(s, 'add was allowed');
 
@@ -1253,6 +1271,47 @@ begin
     oks := oks || (n = 0 and n2 = 1 and ok and n3 = 1);
     notes := notes || ('seen by founder, manager, customer admin: ' || n || ', by admin: ' || n2 || ', admin update refused: ' || ok || ', still open: ' || n3);
 
+    -- Phone or WhatsApp number on a lead (leads.phone) ---------------------------
+    -- Written with the privileged role, as the lead function does with the service role.
+    perform set_config('role', 'none', true);
+    insert into public.leads (kind, work_email, phone, consent_version, consent_at)
+    values ('demo', 'rls-test-phone@example.org', '+91 (484) 555-0100', 'test', now()) returning id into lead_ph;
+    select phone into s from public.leads where id = lead_ph;
+    select count(*) into n from public.leads where id = lead_demo and phone is null;
+    names := names || 'lead phone: stored as sent; optional, so a lead without one stays null'::text;
+    oks := oks || (s = '+91 (484) 555-0100' and n = 1); notes := notes || ('stored: ' || coalesce(s, 'null') || ', null on other lead: ' || n);
+
+    ok := false; begin
+      insert into public.leads (kind, work_email, phone, consent_version, consent_at)
+      values ('demo', 'rls-test-phone@example.org', repeat('1', 31), 'test', now());
+    exception when check_violation then ok := true; end;
+    ok2 := true; begin
+      insert into public.leads (kind, work_email, phone, consent_version, consent_at)
+      values ('demo', 'rls-test-phone@example.org', repeat('1', 30), 'test', now());
+    exception when check_violation then ok2 := false; end;
+    names := names || 'lead phone: longer than 30 characters is refused; 30 is accepted'::text;
+    oks := oks || (ok and ok2); notes := notes || ('31 refused: ' || ok || ', 30 accepted: ' || ok2);
+
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    perform set_config('role', 'anon', true);
+    ok := false; begin
+      perform phone from public.leads where id = lead_ph;
+    exception when insufficient_privilege then ok := true; end;
+    perform set_config('role', 'none', true);
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
+    select count(phone) into n from public.leads where id = lead_ph;
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    select n + count(phone) into n from public.leads where id = lead_ph;
+    perform set_config('request.jwt.claims', json_build_object('sub', ta1, 'role', 'authenticated')::text, true);
+    select n + count(phone) into n from public.leads where id = lead_ph;
+    perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true);
+    select count(phone) into n2 from public.leads where id = lead_ph;
+    perform set_config('role', 'none', true);
+    names := names || 'lead phone: visitors cannot read it; only a Merstra admin can'::text;
+    oks := oks || (ok and n = 0 and n2 = 1);
+    notes := notes || ('visitor refused: ' || ok || ', seen by founder, manager, customer admin: ' || n || ', by admin: ' || n2);
+
     -- Download my data (my_data_export) -----------------------------------------
     -- By now startup A's Benchmark (ca) is submitted with scores; startup B's (cb) is submitted too.
     perform set_config('role', 'none', true);
@@ -1291,6 +1350,41 @@ begin
     names := names || 'my data: one audit row per download, ids only, no values'::text;
     oks := oks || (n2 = 1 and n3 = 1); notes := notes || ('rows for founder: ' || n2 || ', new rows: ' || n3);
 
+    -- Decision 21 (22 Dec 2026): a founder's file leaves out what managers overrode, and keeps the
+    -- founder's own answers, evidence and consent history. Startup A's Benchmark (ca) holds the
+    -- manager's override made above. fa records a consent here; it is deleted again below.
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.overrides where checkpoint_id = ca and justification like 'Signed pilot agreement%';
+    select count(*) into n3 from public.consents where user_id = fa;
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
+    s := null; begin
+      perform public.record_consent('n-export', null, null, false, 'm-export');
+      doc := public.my_data_export();
+    exception when others then s := sqlerrm; end;
+    doc_text := doc::text;
+    perform set_config('role', 'none', true);
+    names := names || 'my data: a founder''s file holds no override rows or override text'::text;
+    oks := oks || (s is null and n >= 1
+                   and not exists (select 1 from public.overrides o where o.checkpoint_id = ca and doc_text like '%' || o.id::text || '%')
+                   and doc_text not like '%Signed pilot agreement%'
+                   and doc_text not like '%override%' and doc_text not like '%justification%' and doc_text not like '%manager_stage%');
+    notes := notes || coalesce(s, 'overrides on the founder''s checkpoint: ' || n || ', document length: ' || length(doc_text));
+
+    names := names || 'my data: a founder''s file still holds their own answers, evidence and consent history'::text;
+    oks := oks || (s is null and n3 = 0
+                   and jsonb_path_exists(doc, '$.founder.startups[*].checkpoints[*] ? (@.checkpoint_id == $c).answers[*]', jsonb_build_object('c', ca::text))
+                   and jsonb_path_exists(doc, '$.founder.startups[*].checkpoints[*] ? (@.checkpoint_id == $c).evidence[*]', jsonb_build_object('c', ca::text))
+                   and doc_text like '%cus.segment_clarity%' and doc_text like '%https://example.org/a%'
+                   and doc #>> '{consent,current,version}' = 'n-export'
+                   and jsonb_path_exists(doc, '$.consent.history[*] ? (@.purpose == "essential" && @.text_version == "n-export")')
+                   and jsonb_path_exists(doc, '$.consent.history[*] ? (@.purpose == "marketing" && @.text_version == "m-export")'));
+    notes := notes || coalesce(s, 'consent rows before: ' || n3 || ', history entries: ' || coalesce(jsonb_array_length(doc #> '{consent,history}'), -1));
+
+    -- Clean up: remove the consent fa recorded for this test.
+    delete from public.consent_events where user_id = fa and text_version in ('n-export', 'm-export');
+    delete from public.consents where user_id = fa and version = 'n-export';
+
     -- A manager has no startup: no answers, evidence or scores at all.
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
@@ -1312,6 +1406,118 @@ begin
     perform set_config('role', 'none', true);
     names := names || 'my data: visitors are refused'::text;
     oks := oks || ok; notes := notes || ('refused: ' || ok);
+
+    -- Security fixes (20261222120000_security_fixes.sql) ------------------
+    -- B1. A person can change their own name but not the email on their profile.
+    perform set_config('request.jwt.claims', json_build_object('sub', fa, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
+    ok := false; s := null; begin
+      update public.profiles set email = 'someone-else@example.org' where id = fa;
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select email into em from public.profiles where id = fa;
+    names := names || 'security: a signed-in user cannot change their own profile email'::text;
+    oks := oks || (ok and em = 'rls-test-' || fa || '@example.org'); notes := notes || (coalesce(s, 'update was allowed') || '; email now: ' || coalesce(em, 'null'));
+
+    perform set_config('role', 'authenticated', true);
+    ok := true; s := null; begin
+      update public.profiles set full_name = 'Renamed Founder' where id = fa;
+    exception when others then ok := false; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select full_name into em from public.profiles where id = fa;
+    names := names || 'security: a signed-in user can still change their own name'::text;
+    oks := oks || (ok and em = 'Renamed Founder'); notes := notes || coalesce(s, 'name now: ' || coalesce(em, 'null'));
+
+    -- The invitation lookup finds accounts by the sign-in email only. A profile email set to someone
+    -- else's address (as before this migration) is ignored.
+    update public.profiles set email = 'future-manager@example.org' where id = fa;
+    perform set_config('role', 'service_role', true);
+    select count(*) into n from public.auth_user_ids(array['future-manager@example.org']);
+    select max(user_id::text) into em from public.auth_user_ids(array['RLS-TEST-' || fa || '@EXAMPLE.ORG']);
+    perform set_config('role', 'none', true);
+    names := names || 'security: the invitation lookup ignores a changed profile email and uses the sign-in email'::text;
+    oks := oks || (n = 0 and em = fa::text); notes := notes || ('matches for the profile email: ' || n || ', sign-in email gives: ' || coalesce(em, 'nothing'));
+
+    perform set_config('role', 'authenticated', true);
+    ok := false; begin
+      perform public.auth_user_ids(array['rls-test-' || fa || '@example.org']);
+    exception when insufficient_privilege then ok := true; end;
+    perform set_config('role', 'none', true);
+    names := names || 'security: signed-in users cannot look accounts up by email'::text; oks := oks || ok; notes := notes || ('refused: ' || ok);
+
+    -- The profile email follows the sign-in email when it changes.
+    update auth.users set email = 'rls-test-renamed-' || fa || '@example.org' where id = fa;
+    select email into em from public.profiles where id = fa;
+    names := names || 'security: the profile email follows a change of the sign-in email'::text;
+    oks := oks || (em = 'rls-test-renamed-' || fa || '@example.org'); notes := notes || ('profile email: ' || coalesce(em, 'null'));
+
+    -- S8. complete_plan_action only touches evidence of the plan's own enrollment.
+    insert into public.plans (checkpoint_id) values (ca) returning id into pl;
+    insert into public.plan_actions (plan_id, dimension, action, proof, owner)
+    values (pl, 'CUS', 'Talk to ten buyers', 'Call notes', 'Founder') returning id into act;
+    insert into public.evidence (checkpoint_id, kind, url, evidence_type, dimension)
+    values (cd, 'link', 'https://example.org/other-tenant', 'conversation_notes', 'CUS') returning id into ev_d;
+
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
+    ok := false; s := null; begin
+      update public.plan_actions set evidence_id = ev_d where id = act;
+    exception when insufficient_privilege then ok := true; s := sqlerrm; end;
+    ok2 := true; begin
+      update public.plan_actions set owner = 'Program manager' where id = act;
+    exception when others then ok2 := false; s := coalesce(s, '') || ' / ' || sqlerrm; end;
+    perform set_config('role', 'none', true);
+    names := names || 'security: a manager cannot set a plan action''s evidence link, and can still edit the action'::text;
+    oks := oks || (ok and ok2); notes := notes || coalesce(s, 'evidence link was writable');
+
+    -- An evidence link stored before the fix and pointing at another tenant's evidence is ignored.
+    update public.plan_actions set evidence_id = ev_d, status = 'done' where id = act;
+    perform set_config('role', 'authenticated', true);
+    ok := true; s := null; begin
+      perform public.complete_plan_action(act, false);
+    exception when others then ok := false; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.evidence where id = ev_d;
+    select count(*) into n2 from public.plan_actions where id = act and status = 'open' and evidence_id is null;
+    names := names || 'security: undoing a plan action never deletes another enrollment''s evidence'::text;
+    oks := oks || (ok and n = 1 and n2 = 1 and public.checkpoint_is_editable(cd));
+    notes := notes || coalesce(s, 'other evidence left: ' || n || ', action reopened: ' || n2 || ', that checkpoint editable: ' || public.checkpoint_is_editable(cd));
+
+    -- Allowed caller (the program's manager) completes it; a manager of another program cannot.
+    perform set_config('request.jwt.claims', json_build_object('sub', m2, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
+    ok := false; s := null; begin
+      perform public.complete_plan_action(act, true, 'https://example.org/proof');
+    exception when others then ok := (sqlerrm = 'Not allowed'); s := sqlerrm; end;
+    perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+    ok2 := true; begin
+      perform public.complete_plan_action(act, true, 'https://example.org/proof');
+    exception when others then ok2 := false; s := coalesce(s, '') || ' / ' || sqlerrm; end;
+    perform set_config('role', 'none', true);
+    select count(*) into n from public.plan_actions where id = act and status = 'done' and proof_url = 'https://example.org/proof';
+    names := names || 'security: complete_plan_action works for the program''s manager and refuses another program''s manager'::text;
+    oks := oks || (ok and ok2 and n = 1); notes := notes || (coalesce(s, '?') || '; done with proof: ' || n);
+
+    -- S10. Websites and proof links must be http or https (new and changed rows).
+    perform set_config('role', 'authenticated', true);
+    ok := false; s := null; begin
+      update public.startups set website = 'javascript:alert(1)' where id = sa;
+    exception when check_violation then ok := true; s := sqlerrm; end;
+    ok2 := true; begin
+      update public.startups set website = 'https://a.example.org' where id = sa;
+    exception when others then ok2 := false; s := coalesce(s, '') || ' / ' || sqlerrm; end;
+    perform set_config('role', 'none', true);
+    names := names || 'security: a startup website must be http or https'::text; oks := oks || (ok and ok2); notes := notes || coalesce(s, 'javascript: website was stored');
+    ok := false; s := null; begin
+      update public.plan_actions set proof_url = 'javascript:alert(1)' where id = act;
+    exception when check_violation then ok := true; s := sqlerrm; end;
+    names := names || 'security: a plan proof link must be http or https, even for a privileged writer'::text; oks := oks || ok; notes := notes || coalesce(s, 'javascript: proof link was stored');
+    perform set_config('role', 'authenticated', true);
+    ok := false; s := null; begin
+      perform public.import_startups(p1, '[{"line":2,"name":"Bad site","website":"javascript:alert(1)"}]'::jsonb);
+    exception when invalid_parameter_value then ok := true; s := sqlerrm; end;
+    perform set_config('role', 'none', true);
+    names := names || 'security: the import refuses a website that is not http or https'::text; oks := oks || ok; notes := notes || coalesce(s, 'import was allowed');
 
     raise exception 'ROLLBACK_FIXTURES';
   exception when others then

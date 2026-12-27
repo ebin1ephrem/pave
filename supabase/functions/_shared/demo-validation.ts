@@ -22,12 +22,30 @@ export interface DemoRequest {
   role: string;
   orgType: string;
   country: string;
+  /** Optional: a phone or WhatsApp number, for people who prefer a call. Never required. */
+  phone: string;
   volume: string;
   message: string;
   consent: boolean;
 }
 
 export type DemoErrors = Partial<Record<keyof DemoRequest, string>>;
+
+/** Phone or WhatsApp number: 6 to 20 characters, digits, spaces, +, -, and round brackets, with at least one digit. */
+export const PHONE_MIN = 6;
+export const PHONE_MAX = 20;
+const PHONE = /^[0-9 +\-()]+$/;
+export const PHONE_INVALID = "Please enter a phone number (digits, spaces, +, - and brackets only), or leave this empty.";
+
+/**
+ * Loose check of the optional phone field. Empty (or only spaces) is always fine: the number is never
+ * needed to send the form. Otherwise the trimmed value must be 6 to 20 characters from the allowed set.
+ */
+export function validPhone(raw: string): boolean {
+  const v = (raw ?? "").trim();
+  if (!v) return true;
+  return v.length >= PHONE_MIN && v.length <= PHONE_MAX && PHONE.test(v) && /\d/.test(v);
+}
 
 /** Longest accepted value per field, matching the database's limits. */
 export const MAX_LENGTH: Record<Exclude<keyof DemoRequest, "consent">, number> = {
@@ -37,6 +55,7 @@ export const MAX_LENGTH: Record<Exclude<keyof DemoRequest, "consent">, number> =
   role: 200,
   orgType: 100,
   country: 100,
+  phone: PHONE_MAX,
   volume: 100,
   message: 5000,
 };
@@ -59,6 +78,7 @@ export function validateDemoRequest(r: DemoRequest): DemoErrors {
   if (!(ORG_TYPES as readonly string[]).includes(r.orgType)) e.orgType = "Please choose an organisation type.";
   if (!r.country.trim()) e.country = REQUIRED;
   else if (long("country")) e.country = TOO_LONG;
+  if (!validPhone(r.phone)) e.phone = PHONE_INVALID;
   if (r.volume && !(VOLUMES as readonly string[]).includes(r.volume)) e.volume = "Please choose one of the options.";
   if (long("message")) e.message = TOO_LONG;
   if (r.consent !== true) e.consent = REQUIRED;

@@ -17,12 +17,11 @@ import {
   type Purpose,
 } from "@/account/privacy";
 import { useSession, type Role } from "@/auth/session";
-import { LegalPending } from "@/components/patterns/legal-pending";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { SectionHeader } from "@/components/patterns/section-header";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
-import { CONSENT } from "@/content/consent";
+import { CONSENT, SHOW_MARKETING_CHOICE } from "@/content/consent";
 import { cn } from "@/lib/utils";
 import { privacyContact } from "@/site/config";
 
@@ -47,7 +46,7 @@ export default function AccountPrivacy() {
 
   return (
     <AppShell>
-      <PageHeader title="Privacy" description="Your data notice, and the choices about your data that you can change." />
+      <PageHeader title="Privacy" description="Your data notice, how your data is used, and copies of your data." />
       <PageBody>
         <PrivacyView role={user?.role ?? null} record={record} loadError={loadError} onReload={() => setAttempt((n) => n + 1)} />
       </PageBody>
@@ -55,20 +54,26 @@ export default function AccountPrivacy() {
   );
 }
 
-/** The page body: loading, a load failure with Try again, or the notice, the two choices and "Your data". */
+/**
+ * The page body: loading, a load failure with Try again, or the notice, research use (decided by the
+ * program, so no switch), the marketing choice while SHOW_MARKETING_CHOICE is on, and "Your data".
+ */
 export function PrivacyView({
   role,
   record,
   loadError,
   onReload,
   save = saveChoice,
+  showMarketing = SHOW_MARKETING_CHOICE,
 }: {
-  /** The signed-in person's role: the switches are for founders and anyone with a record. */
+  /** The signed-in person's role: the switch is for founders and anyone with a record. */
   role: Role | null;
   record: PrivacyRecord | null;
   loadError: string | null;
   onReload: () => void;
-  save?: (purpose: Purpose, granted: boolean) => Promise<PrivacyRecord["research"]>;
+  save?: (purpose: Purpose, granted: boolean) => Promise<PrivacyRecord["marketing"]>;
+  /** For tests: the marketing switch-back-on path. */
+  showMarketing?: boolean;
 }) {
   return (
     <div className="grid max-w-[720px] gap-10">
@@ -77,30 +82,35 @@ export function PrivacyView({
           <>
             <section aria-labelledby="privacy-notice">
               <SectionHeader eyebrow="Required" title="Data notice" />
-              <LegalPending>
-                <div className="mt-4 rounded-[12px] border border-line p-4">
-                  <h2 id="privacy-notice" className="text-[14.5px] font-medium">
-                    {CONSENT.purposes.essential.label}
-                  </h2>
-                  <p className="mt-1 text-[13px] leading-relaxed text-muted">{CONSENT.purposes.essential.body}</p>
-                  <p className="mt-3 text-[12.5px] text-muted">{noticeMeta(record.notice)}</p>
-                </div>
-              </LegalPending>
+              <div className="mt-4 rounded-[12px] border border-line p-4">
+                <h2 id="privacy-notice" className="text-[14.5px] font-medium">
+                  {CONSENT.purposes.essential.label}
+                </h2>
+                <p className="mt-1 text-[13px] leading-relaxed text-muted">{CONSENT.purposes.essential.body}</p>
+                <p className="mt-3 text-[12.5px] text-muted">{noticeMeta(record.notice)}</p>
+              </div>
+              <div className="mt-3 rounded-[12px] border border-line p-4">
+                <h2 id="privacy-program-research" className="text-[14.5px] font-medium">
+                  {CONSENT.programResearch.label}
+                </h2>
+                <p className="mt-1 text-[13px] leading-relaxed text-muted">{CONSENT.programResearch.body}</p>
+              </div>
             </section>
 
-            <section aria-label={CONSENT.optionalHeading}>
-              <SectionHeader eyebrow={CONSENT.optionalHeading} title="Your choices" />
-              {showsChoices(role, record) ? (
-                <div className="mt-4 grid gap-3">
-                  <ChoiceSwitch purpose="research" initial={record.research} save={save} />
-                  <ChoiceSwitch purpose="marketing" initial={record.marketing} save={save} />
-                </div>
-              ) : (
-                <p className="mt-4 text-[14px] leading-relaxed">
-                  {NOT_A_FOUNDER} <ContactLine />
-                </p>
-              )}
-            </section>
+            {showMarketing ? (
+              <section aria-label={CONSENT.optionalHeading}>
+                <SectionHeader eyebrow={CONSENT.optionalHeading} title="Your choices" />
+                {showsChoices(role, record) ? (
+                  <div className="mt-4 grid gap-3">
+                    <ChoiceSwitch purpose="marketing" initial={record.marketing} save={save} />
+                  </div>
+                ) : (
+                  <p className="mt-4 text-[14px] leading-relaxed">
+                    {NOT_A_FOUNDER} <ContactLine />
+                  </p>
+                )}
+              </section>
+            ) : null}
           </>
         ) : null}
       </LoadState>
@@ -122,7 +132,7 @@ export type DownloadStatus = { status: "idle" } | { status: "loading" } | { stat
 
 /**
  * "Download my data": fetches the caller's own data (my_data_export) and saves it as
- * pave-my-data-YYYY-MM-DD.json. Deletion is asked for through the privacy request form.
+ * pave-my-data-YYYY-MM-DD.json. Deletion is asked for by email or through the privacy request form.
  */
 export function DownloadMyData({
   download = () => downloadMyData(),
@@ -146,11 +156,7 @@ export function DownloadMyData({
   return (
     <div className="mt-4 grid gap-3" data-download="my-data">
       <p className="text-[14px] leading-relaxed">
-        To download a copy of your data, press Download my data. To have your data deleted, use the{" "}
-        <Link to="/privacy-request" className="underline underline-offset-2 hover:text-ink">
-          privacy request form
-        </Link>
-        .
+        To download a copy of your data, press Download my data. To have your data deleted, <ContactLine />
       </p>
       <div>
         <Button type="button" variant="secondary" onClick={run} disabled={loading} aria-busy={loading || undefined}>
@@ -173,8 +179,9 @@ export function DownloadMyData({
 }
 
 /**
- * "email <privacy contact>, or use the privacy request form." or, with no shareable address, "use the
- * privacy request form.". Used by the line non-founders see instead of the switches.
+ * "write to <privacy contact> or use the privacy request form." or, with no shareable address, "use
+ * the privacy request form.". Used for deletion requests and by the line non-founders see instead of
+ * the switches.
  */
 function ContactLine() {
   const contact = privacyContact();
@@ -185,11 +192,11 @@ function ContactLine() {
   );
   return contact ? (
     <>
-      email{" "}
+      write to{" "}
       <a href={`mailto:${contact}`} className="underline underline-offset-2 hover:text-ink">
         {contact}
-      </a>
-      , or use the {form}.
+      </a>{" "}
+      or use the {form}.
     </>
   ) : (
     <>use the {form}.</>
@@ -234,17 +241,15 @@ export function ChoiceSwitch({
   return (
     <div className="grid gap-2">
       <div className="flex items-start justify-between gap-4 rounded-[12px] border border-line p-4">
-        <LegalPending>
-          <div className="min-w-0">
-            <p id={`${id}-label`} className="text-[14px] font-medium">
-              {text.label}
-            </p>
-            <p id={`${id}-hint`} className="mt-1 text-[13px] leading-relaxed text-muted">
-              {text.body}
-            </p>
-            <p className="mt-2 text-[12.5px] text-muted">{choiceMeta(state.stored)}</p>
-          </div>
-        </LegalPending>
+        <div className="min-w-0">
+          <p id={`${id}-label`} className="text-[14px] font-medium">
+            {text.label}
+          </p>
+          <p id={`${id}-hint`} className="mt-1 text-[13px] leading-relaxed text-muted">
+            {text.body}
+          </p>
+          <p className="mt-2 text-[12.5px] text-muted">{choiceMeta(state.stored)}</p>
+        </div>
         <button
           type="button"
           role="switch"
@@ -261,9 +266,9 @@ export function ChoiceSwitch({
         >
           <span
             aria-hidden="true"
-            className={cn("inline-flex h-6 w-10 items-center rounded-full border p-0.5", on ? "justify-end border-ink bg-ink" : "justify-start border-line-control bg-subtle")}
+            className={cn("inline-flex h-6 w-10 items-center rounded-full border p-0.5", on ? "justify-end border-ink bg-ink" : "justify-start border-control bg-subtle")}
           >
-            <span className={cn("block size-[18px] rounded-full bg-canvas", !on && "border border-line-control")} />
+            <span className={cn("block size-[18px] rounded-full bg-canvas", !on && "border border-control")} />
           </span>
           <span className="sr-only">{on ? "On" : "Off"}</span>
         </button>

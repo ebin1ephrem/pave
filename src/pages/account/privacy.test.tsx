@@ -5,7 +5,7 @@ import { EXPORT_ERROR, NOT_A_FOUNDER, PRIVACY_ROLES, SAVE_ERROR, type PrivacyRec
 import { NOTHING_NEEDED } from "@/auth/consent";
 import type { Role, SessionUser } from "@/auth/session";
 import { LOAD_FAILED } from "@/components/patterns/notice";
-import { CONSENT } from "@/content/consent";
+import { CONSENT, SHOW_MARKETING_CHOICE } from "@/content/consent";
 
 // The signed-in person the route guard and the shell see; set per test.
 let current: SessionUser | null = null;
@@ -29,11 +29,19 @@ const EMPTY: PrivacyRecord = {
   research: { granted: false, version: null, decidedAt: null },
   marketing: { granted: false, version: null, decidedAt: null },
 };
-const save = async () => RECORD.research;
+const save = async () => RECORD.marketing;
+/** The page as shipped: research is decided by the program; marketing follows SHOW_MARKETING_CHOICE. */
+const shipped = (record: PrivacyRecord | null, role: Role | null = "founder") =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <PrivacyView role={role} record={record} loadError={null} onReload={() => undefined} save={save} />
+    </MemoryRouter>,
+  );
+/** The page with the marketing choice switched back on. */
 const view = (record: PrivacyRecord | null, loadError: string | null = null, role: Role | null = "founder") =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <PrivacyView role={role} record={record} loadError={loadError} onReload={() => undefined} save={save} />
+      <PrivacyView role={role} record={record} loadError={loadError} onReload={() => undefined} save={save} showMarketing />
     </MemoryRouter>,
   );
 const switches = (html: string) => html.match(/<button[^>]*role="switch"[^>]*>/g) ?? [];
@@ -55,27 +63,43 @@ describe("the Privacy page", () => {
     expect(switches(html)).toHaveLength(0);
   });
 
-  it("shows the notice read-only with its version, and each choice with its state, version and wording", () => {
+  it("shows the research notice decided by the program, and no research or marketing switch", () => {
+    expect(SHOW_MARKETING_CHOICE).toBe(false);
+    for (const role of PRIVACY_ROLES) {
+      for (const record of [RECORD, EMPTY]) {
+        const html = shipped(record, role);
+        expect(html).toContain("Your program has agreed that anonymised results are used for Merstra&#x27;s research.");
+        expect(switches(html)).toHaveLength(0);
+        expect(html).not.toContain('data-purpose="research"');
+        expect(html).not.toContain('data-purpose="marketing"');
+        expect(html).not.toContain(CONSENT.purposes.research.label);
+        expect(html).not.toContain(CONSENT.purposes.marketing.label);
+        expect(html).not.toContain(NOT_A_FOUNDER);
+      }
+    }
+  });
+
+  it("shows the notice read-only with its version, and the marketing choice once switched back on", () => {
     const html = view(RECORD);
     expect(html).toContain(CONSENT.purposes.essential.label);
     expect(html).toContain(CONSENT.purposes.essential.body.replace(/'/g, "&#x27;"));
     expect(html).toContain("Version 2026-12 · Accepted");
-    expect(html).toContain(CONSENT.purposes.research.label);
+    expect(html).toContain(CONSENT.programResearch.label);
+    expect(html).not.toContain(CONSENT.purposes.research.label);
     expect(html).toContain(CONSENT.purposes.marketing.label);
-    const [research, marketing] = switches(html);
-    expect(research).toContain('data-purpose="research"');
-    expect(research).toContain('aria-checked="true"');
+    const [marketing] = switches(html);
+    expect(marketing).toContain('data-purpose="marketing"');
     expect(marketing).toContain('aria-checked="false"');
-    expect(html).toContain("Version 2026-11 · Chosen");
-    // The notice has no switch of its own.
-    expect(switches(html)).toHaveLength(2);
+    expect(html).toContain("Version 2026-12 · Chosen");
+    // The notice and research use have no switch: only marketing does.
+    expect(switches(html)).toHaveLength(1);
     expect(html).not.toContain(CONSENT.purposes.analytics.label);
   });
 
-  it("lets a founder with no rows turn either choice on", () => {
+  it("lets a founder with no rows turn marketing on", () => {
     const html = view(EMPTY);
     expect(html).toContain("No acceptance on record");
-    expect(html.match(/Not chosen yet/g)).toHaveLength(2);
+    expect(html.match(/Not chosen yet/g)).toHaveLength(1);
     for (const s of switches(html)) {
       expect(s).toContain('aria-checked="false"');
       expect(s).not.toContain("aria-disabled");
@@ -89,22 +113,22 @@ describe("the Privacy page", () => {
       expect(html).not.toContain('role="alert"');
       expect(html).not.toContain(SAVE_ERROR);
       expect(html).toContain(NOT_A_FOUNDER);
-      // The same contact line as "Your data": an address, or the privacy request form.
-      const tail = /href="mailto:[^"]+"/.test(html) ? "email" : "use the ";
+      // The same contact line as "Your data": the address or the privacy request form.
+      const tail = /href="mailto:[^"]+"/.test(html) ? "write to" : "use the ";
       expect(html).toContain(`${NOT_A_FOUNDER} ${tail}`);
     }
   });
 
-  it("still shows a founder both switches, with or without a record", () => {
+  it("still shows a founder the marketing switch, with or without a record", () => {
     for (const record of [RECORD, EMPTY]) {
       const html = view(record, null, "founder");
-      expect(switches(html)).toHaveLength(2);
+      expect(switches(html)).toHaveLength(1);
       expect(html).not.toContain(NOT_A_FOUNDER);
     }
   });
 
   it("shows the switches to another role that does have a record", () => {
-    expect(switches(view(RECORD, null, "manager"))).toHaveLength(2);
+    expect(switches(view(RECORD, null, "manager"))).toHaveLength(1);
   });
 
   it("shows the value being saved while it saves", () => {
@@ -125,10 +149,12 @@ describe("the Privacy page", () => {
     expect(html).toContain(">Retry<");
   });
 
-  it("says once how to get a copy (the button) and how to ask for deletion (the form), and links the Privacy Policy", () => {
+  it("says once how to get a copy (the button) and how to ask for deletion (the address or the form), and links the Privacy Policy", () => {
     const html = view(RECORD);
     expect(html.match(/To download a copy of your data, press Download my data\./g)).toHaveLength(1);
-    expect(html.match(/To have your data deleted, use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>\./g)).toHaveLength(1);
+    expect(
+      html.match(/To have your data deleted, write to <a [^>]*href="mailto:hello@getpave\.si"[^>]*>hello@getpave\.si<\/a> or use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>\./g),
+    ).toHaveLength(1);
     expect(html).not.toContain("To download or delete your data");
     expect(html).not.toContain("ask your program manager");
     expect(html).toContain('href="/privacy"');
@@ -142,9 +168,9 @@ describe("the Privacy page", () => {
     else expect(html).toMatch(/use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>\./);
   });
 
-  it("outlines the wording as pending in development only", () => {
+  it("shows the final wording with no pending marker, in development or production", () => {
     vi.stubEnv("DEV", true);
-    expect(view(RECORD)).toContain('data-pending="Consent wording: final text from the lawyer"');
+    expect(view(RECORD)).not.toContain("data-pending");
     vi.stubEnv("DEV", false);
     expect(view(RECORD)).not.toContain("data-pending");
   });
@@ -201,7 +227,7 @@ describe("Download my data", () => {
     const html = render();
     expect(html).toMatch(/<button[^>]*>Download my data<\/button>/);
     expect(html).toContain("To download a copy of your data, press Download my data.");
-    expect(html).toMatch(/To have your data deleted, use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>/);
+    expect(html).toMatch(/To have your data deleted, write to <a [^>]*href="mailto:hello@getpave\.si"[^>]*>hello@getpave\.si<\/a> or use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>\./);
     expect(html).not.toContain(EXPORT_ERROR);
   });
 

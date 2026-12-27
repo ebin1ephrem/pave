@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CLIMB_FACES, CLIMB_ROW_TOKENS } from "@/site/components/climb";
 import { ROADMAP_TOKENS } from "@/site/components/roadmap";
 
-// Contrast floors for the text and control colours (WCAG 2.1 AA), read from the tokens in
+// Contrast floors for the text and control colours (WCAG 2.2 AA), read from the tokens in
 // src/index.css, so a later change cannot quietly lower them. Small text: 4.5:1 (1.4.3). Borders of
 // fields and switches: 3:1 (1.4.11). Applies to the public site and the app, which share the tokens.
 
@@ -55,14 +55,24 @@ describe("contrast floors read from src/index.css", () => {
     for (const bg of DARK) expect(contrast(token(name), token(bg)), `${name} on ${bg}`).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("the caution colour is at least 4.5:1 as text on every light surface and on its own 5% tint, and under white text", () => {
+    for (const bg of LIGHT) expect(contrast(token("warn"), token(bg)), `warn on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token("warn"), mix(token("warn"), 5, token("canvas")))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token("canvas"), token("warn"))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps the hierarchy: muted is darker than faint", () => {
+    expect(luminance(token("muted"))).toBeLessThan(luminance(token("faint")));
+  });
+
   it("placeholders use faint, which meets 4.5:1 on a field's white fill", () => {
     expect(css).toMatch(/\.field::placeholder \{\s*color: var\(--color-faint\);/);
     expect(contrast(token("faint"), "#ffffff")).toBeGreaterThanOrEqual(4.5);
   });
 
   it("field and switch borders are at least 3:1 on every light surface", () => {
-    expect(css).toMatch(/\.field \{[^}]*border: 1px solid var\(--color-line-control\);/);
-    for (const bg of LIGHT) expect(contrast(token("line-control"), token(bg)), `line-control on ${bg}`).toBeGreaterThanOrEqual(3);
+    expect(css).toMatch(/\.field \{[^}]*border: 1px solid var\(--color-control\);/);
+    for (const bg of LIGHT) expect(contrast(token("control"), token(bg)), `control on ${bg}`).toBeGreaterThanOrEqual(3);
   });
 
   it("a disabled field still looks disabled: lighter border, subtle fill, muted text", () => {
@@ -70,13 +80,13 @@ describe("contrast floors read from src/index.css", () => {
     expect(disabled).toContain("border-color: var(--color-line);");
     expect(disabled).toContain("background: var(--color-subtle);");
     expect(disabled).toContain("color: var(--color-muted);");
-    expect(token("line")).not.toBe(token("line-control"));
+    expect(token("line")).not.toBe(token("control"));
     expect(token("muted")).not.toBe(token("ink"));
   });
 
   it("no scope overrides the text or control tokens with a lower value", () => {
     const outside = css.replace(theme, "");
-    expect(outside).not.toMatch(/--color-(muted|faint|on-dark-faint|on-dark-muted|line-control):/);
+    expect(outside).not.toMatch(/--color-(muted|faint|on-dark-faint|on-dark-muted|control):/);
   });
 
   it("the numbers on the home page's climb are at least 4.5:1 on every face fill and shade, lightest to darkest", () => {

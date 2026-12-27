@@ -31,9 +31,10 @@ export function StatusCard({
   return (
     <article
       className={cn(
-        "group relative flex min-w-0 flex-col rounded-[12px] border border-line bg-canvas p-4 sm:p-5",
+        "group relative flex min-w-0 flex-col rounded-[12px] border border-line p-4 sm:p-5",
         href && "card-interactive",
-        muted && "opacity-70",
+        // Muted (not open yet, closed): a subtle tint instead of fading, so every text keeps 4.5:1.
+        muted ? "bg-subtle" : "bg-canvas",
       )}
     >
       <div className="mb-3 flex items-start justify-between gap-3">

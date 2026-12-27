@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadState, Notice } from "@/components/patterns/notice";
+import { AdminProgramControls } from "@/components/programs/admin-program-controls";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -137,6 +138,8 @@ export default function AdminPrograms() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [invites, setInvites] = useState<InviteRow[]>([]);
+  /** The last status, organisation or delete change, shown above the list. */
+  const [changed, setChanged] = useState<string | null>(null);
   const programs = useLoad(form.tenantId || null, () => listPrograms(form.tenantId));
   const managerCount = parseEmailList(form.managers).length;
   const dateWarnings = programDateWarnings(form.startDate, form.endDate, todayIso());
@@ -205,7 +208,7 @@ export default function AdminPrograms() {
           <form onSubmit={onCreate} noValidate className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
             <div className="sm:col-span-2 lg:col-span-3">
               <Label htmlFor="ap-tenant">Organisation</Label>
-              <Select id="ap-tenant" required {...bind("tenantId")} value={form.tenantId} onChange={(e) => { set("tenantId", e.target.value); setInvites([]); setResult(null); }}>
+              <Select id="ap-tenant" required {...bind("tenantId")} value={form.tenantId} onChange={(e) => { set("tenantId", e.target.value); setInvites([]); setResult(null); setChanged(null); }}>
                 <option value="">{tenants.loading ? "Loading…" : "Choose an organisation"}</option>
                 {(tenants.data ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </Select>
@@ -275,6 +278,7 @@ export default function AdminPrograms() {
         {!form.tenantId ? (
           <p className="text-[13.5px] text-muted">Choose an organisation to see its programs.</p>
         ) : null}
+        {changed ? <Notice tone="ok">{changed}</Notice> : null}
         {form.tenantId ? (
           <LoadState loading={programs.loading} error={programs.error} onRetry={programs.reload}>
             {programs.data && programs.data.length === 0 ? (
@@ -293,6 +297,17 @@ export default function AdminPrograms() {
                     <p className="mt-1.5 text-[13.5px] text-muted">{p.managers.length ? p.managers.map((m) => m.name || m.email).join(", ") : "None assigned"}</p>
                     {/* The route is already admin-only; this keeps the control off any other role's view of the page. */}
                     {isSuperAdmin ? <AddManagers program={p} tenantId={form.tenantId} onDone={programs.reload} /> : null}
+                    {isSuperAdmin ? (
+                      <AdminProgramControls
+                        program={p}
+                        tenantId={form.tenantId}
+                        tenants={tenants.data ?? []}
+                        onDone={(message) => {
+                          setChanged(message);
+                          programs.reload();
+                        }}
+                      />
+                    ) : null}
                   </Card>
                 ))}
               </div>

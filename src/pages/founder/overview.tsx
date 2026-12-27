@@ -1,4 +1,5 @@
 import { LayoutDashboard } from "lucide-react";
+import { needsProof, PROOF_RULE } from "@/lib/proof-rule";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { DIMENSIONS } from "../../../framework/schema";
@@ -87,7 +88,8 @@ export default function FounderOverview() {
   const view = overviewState({ enrollment: status, loadingProfile: loading, profileFailed: failed, hasProfile: !!profile });
   const lowest = profile ? bottleneck(profile.scores) : null;
   const average = profile ? profile.scores.reduce((t, s) => t + s.stage, 0) / profile.scores.length : 0;
-  const missingCount = profile ? profile.scores.filter((s) => s.nextStage && s.nextStage.needs.length > 0).length : 0;
+  // Stages 2 and 3 are answered in writing, so only a next stage of 4 or above needs proof.
+  const missingCount = profile ? profile.scores.filter((s) => s.nextStage && needsProof(s.nextStage.stage) && s.nextStage.needs.length > 0).length : 0;
 
   return (
     <AppShell>
@@ -145,7 +147,7 @@ export default function FounderOverview() {
                 { label: "Checkpoint", value: cpLabel(profile.checkpoint.type), hint: profile.checkpoint.status === "reviewed" ? "Reviewed by your manager" : "Awaiting manager review" },
                 { label: "Average stage", value: average.toFixed(1), hint: `${bandOf(Math.round(average))} band` },
                 { label: "Bottleneck", value: lowest ? DIMENSION_NAME.get(lowest.dimension)! : "—", hint: lowest ? `Stage ${lowest.stage}` : undefined, emphasis: true },
-                { label: "Dimensions needing proof", value: missingCount, hint: "To reach the next stage" },
+                { label: "Dimensions needing proof", value: missingCount, hint: "To reach the next stage. Proof is required from Stage 4" },
               ]}
             />
 
@@ -191,7 +193,11 @@ export default function FounderOverview() {
                   {s.override ? null : s.nextStage ? (
                     <div className="mt-4 border-t border-line pt-3.5">
                       <p className="eyebrow">To reach Stage {s.nextStage.stage}</p>
-                      {s.nextStage.needs.length > 0 ? (
+                      {!needsProof(s.nextStage.stage) ? (
+                        <p className="mt-2 text-[13.5px] text-muted">
+                          {PROOF_RULE} Describe it in your answer at the next checkpoint{s.nextStage.needs.length ? `; proof such as ${s.nextStage.needs.join(", ")} helps but is not required` : ""}.
+                        </p>
+                      ) : s.nextStage.needs.length > 0 ? (
                         <ul className="mt-2 grid gap-1 text-[13.5px]">
                           {s.nextStage.needs.map((n) => (
                             <li key={n} className="flex gap-2">

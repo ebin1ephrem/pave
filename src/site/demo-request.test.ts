@@ -4,11 +4,13 @@ import {
   FOOTER_MESSAGE_MAX,
   leadEndpoint,
   leadHost,
+  PHONE_INVALID,
   submitDemoRequest,
   submitFooterQuestion,
   utmFrom,
   validateDemoRequest,
   validateFooterQuestion,
+  validPhone,
   type DemoRequest,
 } from "./demo-request";
 
@@ -19,6 +21,7 @@ const valid: DemoRequest = {
   role: "Program manager",
   orgType: "Incubator",
   country: "India",
+  phone: "",
   volume: "",
   message: "",
   consent: true,
@@ -53,6 +56,44 @@ describe("validateDemoRequest", () => {
   it("lists errors in form order so focus goes to the first one", () => {
     const e = validateDemoRequest({ ...valid, country: "", role: "" });
     expect(Object.keys(e)).toEqual(["role", "country"]);
+  });
+});
+
+describe("optional phone or WhatsApp number", () => {
+  it("is never required: an empty or blank phone sends the form", () => {
+    expect(validateDemoRequest({ ...valid, phone: "" })).toEqual({});
+    expect(validateDemoRequest({ ...valid, phone: "   " })).toEqual({});
+  });
+
+  it("accepts common ways of writing a number: digits, spaces, +, - and brackets, 6 to 20 characters", () => {
+    for (const phone of ["+91 98470 12345", "(0484) 255-0100", "+46-8-123 456 78", "123456", "+1 (555) 010-0199", "1".repeat(20), " 98470 12345 "]) {
+      expect(validPhone(phone), phone).toBe(true);
+      expect(validateDemoRequest({ ...valid, phone }), phone).toEqual({});
+    }
+  });
+
+  it("refuses letters and other signs, fewer than 6 or more than 20 characters, and numbers with no digit", () => {
+    for (const phone of ["12345", "1".repeat(21), "call me", "+91 98470 12345 ext 2", "98470.12345", "+46/8/123", "------", "( ) ( )"]) {
+      expect(validPhone(phone), phone).toBe(false);
+      expect(validateDemoRequest({ ...valid, phone }), phone).toEqual({ phone: PHONE_INVALID });
+    }
+  });
+
+  it("puts its error in form order, after country and before the startups-per-year choice", () => {
+    const e = validateDemoRequest({ ...valid, country: "", phone: "x", volume: "lots", consent: false });
+    expect(Object.keys(e)).toEqual(["country", "phone", "volume", "consent"]);
+  });
+
+  it("is sent with the demo request", async () => {
+    const f = fakeFetch(200, '{"ok":true}');
+    await submitDemoRequest({ ...valid, phone: "+91 98470 12345" }, extras, f);
+    expect(JSON.parse(f.calls[0]!.init.body as string).phone).toBe("+91 98470 12345");
+  });
+
+  it("is never sent with the footer question", async () => {
+    const f = fakeFetch(200, '{"ok":true}');
+    await submitFooterQuestion({ fullName: "", workEmail: "person@example.org", message: "A question", consent: true }, extras, f);
+    expect(JSON.parse(f.calls[0]!.init.body as string)).not.toHaveProperty("phone");
   });
 });
 

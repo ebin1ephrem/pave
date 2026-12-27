@@ -118,12 +118,25 @@ export const PROGRAM_FIELDS = ["tenantId", "name", "startDate", "endDate", "mana
 export type ProgramField = (typeof PROGRAM_FIELDS)[number];
 export type FieldErrors = Partial<Record<ProgramField, string>>;
 
-/** One message per field that stops the form being sent; empty when it can be sent. */
-export function checkProgramForm(f: NewProgramForm): FieldErrors {
-  const errors: FieldErrors = {};
-  if (!f.tenantId) errors.tenantId = "Choose an organisation";
+/** The longest program name accepted, in every program form. */
+export const MAX_PROGRAM_NAME = 200;
+
+/** The fields a customer admin may edit on a program: name, dates and sector tags. */
+export interface ProgramDetailsForm {
+  name: string;
+  startDate: string;
+  endDate: string;
+  tags: string;
+}
+export type DetailsField = "name" | "startDate" | "endDate";
+export type DetailsErrors = Partial<Record<DetailsField, string>>;
+export const DETAILS_FIELDS: DetailsField[] = ["name", "startDate", "endDate"];
+
+/** The name and date rules, shared by "New program" and the customer admin's "Edit details". */
+export function checkProgramDetails(f: ProgramDetailsForm): DetailsErrors {
+  const errors: DetailsErrors = {};
   if (!f.name.trim()) errors.name = "Enter a program name";
-  else if (f.name.trim().length > 200) errors.name = "The program name is too long (200 characters at most)";
+  else if (f.name.trim().length > MAX_PROGRAM_NAME) errors.name = `The program name is too long (${MAX_PROGRAM_NAME} characters at most)`;
   if (!f.startDate) errors.startDate = "Choose a start date";
   else if (!isIsoDate(f.startDate)) errors.startDate = "Enter a real start date";
   if (!f.endDate) errors.endDate = "Choose an end date";
@@ -131,6 +144,19 @@ export function checkProgramForm(f: NewProgramForm): FieldErrors {
   else if (isIsoDate(f.startDate) && f.endDate < f.startDate) {
     errors.endDate = `The end date (${formatIsoDate(f.endDate)}) is before the start date (${formatIsoDate(f.startDate)})`;
   }
+  return errors;
+}
+
+/** The edit form filled in from a stored program. */
+export function detailsFormFrom(p: { name: string; start_date: string | null; end_date: string | null; sector_tags: string[] }): ProgramDetailsForm {
+  return { name: p.name, startDate: p.start_date ?? "", endDate: p.end_date ?? "", tags: p.sector_tags.join(", ") };
+}
+
+/** One message per field that stops the form being sent; empty when it can be sent. */
+export function checkProgramForm(f: NewProgramForm): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!f.tenantId) errors.tenantId = "Choose an organisation";
+  Object.assign(errors, checkProgramDetails(f));
   if (parseEmailList(f.managers).length > MAX_MANAGERS_PER_PROGRAM) {
     errors.managers = `Add at most ${MAX_MANAGERS_PER_PROGRAM} managers at a time`;
   }

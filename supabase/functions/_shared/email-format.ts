@@ -1,6 +1,13 @@
 // Shared wording helpers for every email the functions send (pave and lead). No imports and no
 // Deno or Vite globals, so the tests and the browser-free functions run the same code.
 
+/** The closing line of every email. */
+export const EMAIL_CLOSING = "PAVE, Venture Progression Assessment Framework";
+/** The legal owner, named only as such: the same line as the site footer and the PDFs. */
+export const EMAIL_OWNER_LINE = "© 2026 Merstra Foundation";
+/** What every email ends with, after a blank line. */
+export const EMAIL_FOOTER = `\n\n${EMAIL_CLOSING}\n${EMAIL_OWNER_LINE}`;
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 /**

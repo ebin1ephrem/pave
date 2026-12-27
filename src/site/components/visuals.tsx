@@ -52,7 +52,8 @@ export function ProductFrame({ title, children, className }: { title: string; ch
 export function CohortGridPreview({ compact = false }: { compact?: boolean }) {
   return (
     <ProductFrame title="Cohort grid · Benchmark">
-      <div className="overflow-x-auto">
+      {/* Scrolls sideways on narrow screens, so it must be reachable by keyboard (WCAG 2.1.1). */}
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Sample cohort grid, scrolls sideways">
         <table className="w-full min-w-[620px] border-collapse text-left text-[12.5px]">
           <caption className="sr-only">Sample cohort grid showing stage by dimension for five startups</caption>
           <thead>

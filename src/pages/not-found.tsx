@@ -7,7 +7,7 @@ import { useNoIndex } from "@/site/components/primitives";
 export default function NotFound() {
   // Signed in: back into the app, to the role's home page, not to the public site.
   const { user } = useSession();
-  useNoIndex();
+  useNoIndex("Page not found");
   const home = user?.role ? ROLE_HOME[user.role] : null;
   return (
     <main className="grid min-h-dvh place-items-center px-5">

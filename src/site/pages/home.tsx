@@ -7,13 +7,13 @@ import {
   COHORT_EYEBROW,
   COHORT_LEDE_NAMED,
   COHORT_LEDE_UNNAMED,
-  COHORT_PERMISSION_NOTE,
   COHORT_RESULTS,
+  COHORT_SOURCE,
   COHORT_TITLE,
 } from "@/site/cohort-results-content";
 import { DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
 import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content";
-import { Eyebrow, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
+import { Eyebrow, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 import { Climb } from "@/site/components/climb";
 import { Roadmap } from "@/site/components/roadmap";
 import { CohortGridPreview, SampleProfileChart, SampleTag } from "@/site/components/visuals";
@@ -34,7 +34,7 @@ export const DOES_HEADING = "One assessment, repeated three times, with evidence
 export const DOES = [
   { title: "Founders complete a structured assessment.", body: "Six short sections. Plain-language answer choices. An evidence slot on every question." },
   { title: "PAVE places each venture on a stage.", body: SHOW_STAGE_DETAIL ? HOME_SCORING_LINE : PROOF_ONLY_LINE },
-  { title: "Managers see the whole cohort.", body: "Stage by dimension for every startup, the evidence behind it, and a list of what is still missing." },
+  { title: "Managers see the whole cohort.", body: "Stage by dimension for every startup, the proof attached, and a list of what is still missing." },
 ];
 
 /** The five steps: the roadmap's first five blocks. */
@@ -89,7 +89,8 @@ export default function Home() {
               highlight="Prove how far it moved."
             />
             <p className="lede mt-6 max-w-[62ch]">
-              PAVE assesses each venture across six dimensions and nine stages, backed by evidence founders upload. Program
+              PAVE assesses each venture across six dimensions and nine stages. Early stages are answered in writing; later stages
+              need proof that founders upload. Program
               managers see what is proven, what is missing, and what changed between the start and end of the program.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
@@ -226,15 +227,14 @@ export default function Home() {
         </Section>
       ) : null}
 
-      {/* Proof from the field: held back until the program's written permission (SHOW_COHORT_RESULTS). */}
+      {/* Proof from the field: shown with the program's written permission (SHOW_COHORT_RESULTS). */}
       {SHOW_COHORT_RESULTS ? (
         <Section tone={tailTone("cohort")}>
           <div className="grid gap-12 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
             <div>
               <SectionTitle eyebrow={COHORT_EYEBROW} title={COHORT_TITLE} />
-              <Pending note={COHORT_PERMISSION_NOTE} block>
-                <p className="lede mt-5">{SITE.iptifNamed ? COHORT_LEDE_NAMED : COHORT_LEDE_UNNAMED}</p>
-              </Pending>
+              <p className="lede mt-5">{SITE.iptifNamed ? COHORT_LEDE_NAMED : COHORT_LEDE_UNNAMED}</p>
+              <p className="mt-5 text-[13px] leading-relaxed text-muted">{COHORT_SOURCE}</p>
             </div>
             <dl className="grid gap-3 sm:grid-cols-2">
               {COHORT_RESULTS.map((r, i) => (

@@ -2,6 +2,7 @@ import { useEffect, useId, useReducer, useRef, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
+  CONSENT_CHANGED_EVENT,
   OPEN_SETTINGS_EVENT,
   browserStorage,
   initialNotice,
@@ -9,7 +10,6 @@ import {
   readConsent,
   saveConsent,
 } from "@/site/consent";
-import { Pending } from "./primitives";
 
 /** Reopens the settings panel, from anywhere on the public site (the footer link uses it). */
 export function openCookieSettings() {
@@ -21,13 +21,14 @@ export const CHOICE_BUTTON = "min-w-[96px] flex-1 max-sm:min-h-11 sm:flex-none";
 
 /**
  * Consent notice for the public site. Asks until a choice is made, and again once it is older
- * than six months (src/site/consent.ts). Nothing non-essential runs today; anything added later
- * must check analyticsAllowed() first. Not modal: the page stays usable while it is open.
+ * than six months (src/site/consent.ts). Google Analytics, the one non-essential purpose, runs only
+ * after Accept (src/site/components/site-analytics.tsx). Not modal: the page stays usable while it is open.
  */
 export function CookieNotice() {
   const [state, dispatch] = useReducer(noticeReducer, null, () => initialNotice(readConsent(browserStorage())));
   const settingsButton = useRef<HTMLButtonElement>(null);
   const panelHeading = useRef<HTMLHeadingElement>(null);
+  const region = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const previousView = useRef(state.view);
   const ids = useId();
@@ -52,6 +53,23 @@ export function CookieNotice() {
     };
   }, [state.view]);
 
+  // The space the notice takes at the bottom of the viewport, so focused items scroll clear of it (index.css).
+  useEffect(() => {
+    const el = region.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--cookie-notice-space", `${Math.max(0, window.innerHeight - el.getBoundingClientRect().top)}px`);
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      root.style.removeProperty("--cookie-notice-space");
+    };
+  }, [state.view]);
+
   // Focus: into the panel when it opens; back to Settings or to where it was opened from when it closes.
   useEffect(() => {
     const was = previousView.current;
@@ -69,11 +87,13 @@ export function CookieNotice() {
 
   const decide = (analytics: boolean) => {
     saveConsent(browserStorage(), analytics);
+    window.dispatchEvent(new Event(CONSENT_CHANGED_EVENT));
     dispatch({ type: "decided" });
   };
 
   return (
     <div
+      ref={region}
       role="region"
       aria-label="Cookie notice"
       className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-[560px] rounded-[12px] border border-line bg-canvas p-4 shadow-[var(--shadow-lifted)] sm:inset-x-6 sm:bottom-6"
@@ -86,12 +106,11 @@ export function CookieNotice() {
     >
       {state.view === "banner" ? (
         <>
-          <Pending note="Cookie wording with legal" block>
-            <p className="text-[13.5px] leading-relaxed text-ink">
-              This site uses only the storage it needs to work. We do not use analytics today. If we add them, they will run
-              only if you allow them here.
-            </p>
-          </Pending>
+          <p className="text-[13.5px] leading-relaxed text-ink">
+            This site uses the storage it needs to work. If you accept, we also use Google Analytics to count visits to
+            these public pages. It sets cookies that last up to 2 years, and the data goes to Google in the United States.
+            Nothing runs unless you accept.
+          </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" className={CHOICE_BUTTON} onClick={() => decide(true)}>
               Accept
@@ -153,24 +172,22 @@ export function SettingsPanel({
       <h2 id={`${ids}-title`} ref={headingRef} tabIndex={-1} className="text-[15px] font-medium tracking-[-0.01em]">
         Cookie settings
       </h2>
-      <Pending note="Cookie wording with legal" block>
-        <ul className="mt-3 grid gap-3">
-          <Purpose
-            id={`${ids}-essential`}
-            title="Essential"
-            body="Keeps the site working, for example remembering this choice and keeping you signed in. Always on."
-            checked
-            locked
-          />
-          <Purpose
-            id={`${ids}-analytics`}
-            title="Analytics"
-            body="We do not use analytics today. If we add them, they will run only if this is on."
-            checked={draftAnalytics}
-            onToggle={onToggle}
-          />
-        </ul>
-      </Pending>
+      <ul className="mt-3 grid gap-3">
+        <Purpose
+          id={`${ids}-essential`}
+          title="Essential"
+          body="Keeps the site working, for example remembering this choice and keeping you signed in. Always on."
+          checked
+          locked
+        />
+        <Purpose
+          id={`${ids}-analytics`}
+          title="Analytics"
+          body="Google Analytics counts visits to these public pages. It sets cookies (_ga) that last up to 2 years, and the data goes to Google in the United States. It runs only if this is on; turning it off stops it and removes its cookies."
+          checked={draftAnalytics}
+          onToggle={onToggle}
+        />
+      </ul>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" className={CHOICE_BUTTON} onClick={() => onDecide(true)}>
           Accept
@@ -232,14 +249,14 @@ function Purpose({
           aria-hidden="true"
           className={cn(
             "inline-flex h-6 w-10 items-center rounded-full border p-0.5",
-            checked ? "border-ink bg-ink" : "border-line-control bg-subtle",
+            checked ? "border-ink bg-ink" : "border-control bg-subtle",
             locked && "opacity-60",
           )}
         >
           <span
             className={cn(
               "block size-[18px] rounded-full bg-canvas shadow-sm transition-transform duration-[180ms] ease-[var(--ease-out-soft)]",
-              checked ? "translate-x-4" : "translate-x-0 border border-line-control",
+              checked ? "translate-x-4" : "translate-x-0 border border-control",
             )}
           />
         </span>

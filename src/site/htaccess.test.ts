@@ -55,11 +55,12 @@ describe("public/.htaccess security headers", () => {
         .map(([name, ...values]) => [name!, values]),
     );
     expect(csp["default-src"]).toEqual(["'self'"]);
-    expect(csp["script-src"]).toEqual(["'self'", "https://challenges.cloudflare.com"]);
+    // Google Analytics, loaded only after Accept: the tag host, and the collection hosts below.
+    expect(csp["script-src"]).toEqual(["'self'", "https://challenges.cloudflare.com", "https://www.googletagmanager.com"]);
     // Turnstile, and the evidence preview (a signed Storage URL in an iframe).
     expect(csp["frame-src"]).toEqual(["https://challenges.cloudflare.com", "https://*.supabase.co"]);
-    expect(csp["connect-src"]).toEqual(["'self'", "https://*.supabase.co"]);
-    expect(csp["img-src"]).toEqual(["'self'", "data:", "https://*.supabase.co"]);
+    expect(csp["connect-src"]).toEqual(["'self'", "https://*.supabase.co", "https://*.google-analytics.com", "https://*.analytics.google.com"]);
+    expect(csp["img-src"]).toEqual(["'self'", "data:", "https://*.supabase.co", "https://*.google-analytics.com", "https://www.googletagmanager.com"]);
     expect(csp["style-src"]).toEqual(["'self'", "'unsafe-inline'"]);
     expect(csp["font-src"]).toEqual(["'self'"]);
     expect(csp["object-src"]).toEqual(["'none'"]);

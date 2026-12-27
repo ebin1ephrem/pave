@@ -779,7 +779,7 @@ describe("The roadmap (home page)", () => {
     doesItems: [
       ["Founders complete a structured assessment.", "Six short sections. Plain-language answer choices. An evidence slot on every question."],
       ["PAVE places each venture on a stage.", PROOF_ONLY_LINE],
-      ["Managers see the whole cohort.", "Stage by dimension for every startup, the evidence behind it, and a list of what is still missing."],
+      ["Managers see the whole cohort.", "Stage by dimension for every startup, the proof attached, and a list of what is still missing."],
     ],
     report: "The Venture Progression Profile.",
     lede: "A PDF for each startup at each checkpoint: its stage in all six dimensions, the reasoning, the evidence relied on, the evidence missing, and suggested next actions. A cohort summary shows the change from Benchmark to Endline.",

@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CONSENT, LEGAL_TEXT_PENDING, MARKETING_VERSION, NOTICE_VERSION, RESEARCH_VERSION } from "./consent";
+import * as consentModule from "./consent";
+import { CONSENT, MARKETING_VERSION, NOTICE_VERSION, RESEARCH_VERSION } from "./consent";
 
 /**
  * Each text, fingerprinted next to the version it was published under. When a text changes, this
@@ -8,14 +11,14 @@ import { CONSENT, LEGAL_TEXT_PENDING, MARKETING_VERSION, NOTICE_VERSION, RESEARC
  * is updated in the same change.
  */
 const RECORDED = {
-  notice: { version: "2026-12", fingerprint: "57c7a2c8b4e7b8c2" },
+  notice: { version: "2026-12-24", fingerprint: "d1833f3723d3f2bf" },
   research: { version: "2026-11", fingerprint: "93af926564090baf" },
   marketing: { version: "2026-12", fingerprint: "f0899cd735f0dbf6" },
 };
 
 const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 const texts = {
-  notice: { title: CONSENT.title, intro: CONSENT.intro, sections: CONSENT.sections, essential: CONSENT.purposes.essential },
+  notice: { title: CONSENT.title, intro: CONSENT.intro, sections: CONSENT.sections, essential: CONSENT.purposes.essential, age: CONSENT.ageConfirmation },
   research: CONSENT.purposes.research,
   marketing: CONSENT.purposes.marketing,
 };
@@ -34,11 +37,32 @@ describe("consent text and versions", () => {
     expect(CONSENT.purposes.research.label).toBe("Allow anonymised research use");
   });
 
+  it("asks for the age confirmation in the notice, recorded through the notice version", () => {
+    expect(CONSENT.ageConfirmation).toBe("I confirm that I am 18 years or older.");
+    // Issued after "2026-12-age18", the first version accepted with the age box, so it records it too.
+    expect(NOTICE_VERSION).toBe("2026-12-24");
+    // record_consent accepts a version of 1 to 40 characters.
+    expect(NOTICE_VERSION.length).toBeLessThanOrEqual(40);
+  });
+
   it("does not ask about analytics, which the product does not use", () => {
     expect(CONSENT.purposes.analytics.shown).toBe(false);
   });
 
-  it("marks the wording as pending until the lawyer's text is in", () => {
-    expect(LEGAL_TEXT_PENDING).toBe(true);
+  it("is final wording: no pending flag and no placeholder markers", () => {
+    expect("LEGAL_TEXT_PENDING" in consentModule).toBe(false);
+    const source = readFileSync(join(__dirname, "consent.ts"), "utf8");
+    expect(source).not.toMatch(/\[LEGAL\]|\[CONFIRM\]|\[TBD\]|LEGAL_TEXT_PENDING|pending/i);
+  });
+
+  it("says only what the Privacy Policy says about the evidence, who sees it and how long it is kept", () => {
+    expect(CONSENT.intro).toBe("PAVE stores your answers, the evidence you add and your results. Here is what that means for your data.");
+    expect(CONSENT.intro).not.toContain("evidence behind it");
+    const [collected, who, kept] = CONSENT.sections.map((s) => s.body);
+    expect(collected).toContain("your answers, evidence links and files, scores, comments, reviews and 90-day plans");
+    expect(who).toContain("Merstra admins can open any startup, and each time is logged with a reason.");
+    expect(who).not.toContain("Merstra staff");
+    expect(kept).toContain("kept until deletion is requested");
+    expect(kept).toContain("within 14 days");
   });
 });

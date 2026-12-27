@@ -13,6 +13,7 @@ import { CookieNotice, openCookieSettings } from "./cookie-notice";
 import { FooterQuestionForm } from "./footer-question";
 import { Offices } from "./primitives";
 import { BackToTop, ScrollProgress, useInert, useScrollChrome } from "./scroll-chrome";
+import { SiteAnalytics } from "./site-analytics";
 import { SiteCursor } from "./site-cursor";
 import { ThreadLine } from "@/site/motion/thread-line";
 
@@ -62,6 +63,7 @@ export const FOOTER: { title: string; links: { to: string; label: string }[] }[]
       { to: "/privacy", label: "Privacy" },
       { to: "/privacy-request", label: "Privacy request" },
       { to: "/terms", label: "Terms" },
+      { to: "/accessibility", label: "Accessibility" },
       { to: "/sign-in", label: "Sign in" },
     ],
   },
@@ -239,7 +241,7 @@ function SiteFooter() {
               <Brand className="text-on-dark" />
             </Link>
             <p className="mt-4 max-w-[34ch] text-[14px] leading-relaxed text-on-dark-muted">
-              PAVE is the Venture Progression Assessment tool from Merstra.
+              PAVE is the Venture Progression Assessment tool.
             </p>
             {email ? (
               <p className="mt-3 text-[13.5px]">
@@ -269,7 +271,7 @@ function SiteFooter() {
         </div>
         <div className="mt-14 flex flex-col gap-2 border-t border-line pt-6 text-[12.5px] text-on-dark-faint sm:flex-row sm:justify-between">
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>© 2026 Merstra. All rights reserved.</span>
+            <span>© 2026 Merstra Foundation</span>
             <button
               type="button"
               onClick={openCookieSettings}
@@ -349,6 +351,7 @@ export function SiteLayout() {
       <SiteFooter />
       <BackToTop shown={pastScreen} focusId={HOME_LINK_ID} />
       <CookieNotice />
+      <SiteAnalytics />
       <SiteCursor />
       <ThreadLine />
     </div>

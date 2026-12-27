@@ -28,6 +28,7 @@ import SectionPage from "@/pages/section";
 import SignIn from "@/pages/sign-in";
 import { SiteLayout } from "@/site/components/site-layout";
 import About from "@/site/pages/about";
+import Accessibility from "@/site/pages/accessibility";
 import Demo from "@/site/pages/demo";
 import Faq from "@/site/pages/faq";
 import Framework from "@/site/pages/framework";
@@ -61,6 +62,7 @@ export default function App() {
             <Route path="/privacy" element={<Legal kind="privacy" />} />
             <Route path="/privacy-request" element={<PrivacyRequestPage />} />
             <Route path="/terms" element={<Legal kind="terms" />} />
+            <Route path="/accessibility" element={<Accessibility />} />
             <Route path="/unsubscribe" element={<Unsubscribe />} />
           </Route>
 

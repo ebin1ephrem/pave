@@ -197,6 +197,50 @@ export async function createProgram(
   return data as { id: string; start_date: string | null; end_date: string | null };
 }
 
+// Changing a program --------------------------------------------------------------
+
+export type ProgramStatus = "draft" | "active" | "completed" | "archived";
+/** The values of the program_status type, in the order they are offered. */
+export const PROGRAM_STATUSES: ProgramStatus[] = ["draft", "active", "completed", "archived"];
+export const statusLabel = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+
+/**
+ * Merstra admin only: changes a program's status or organisation through admin_update_program,
+ * which checks the caller itself. The server's own message is shown when it refuses (for example
+ * moving a program that has startups enrolled).
+ */
+export async function adminUpdateProgram(programId: string, changes: { status?: ProgramStatus; tenant_id?: string }): Promise<void> {
+  const { error } = await db().rpc("admin_update_program", { _program: programId, _changes: changes });
+  fail(error);
+}
+
+/**
+ * Merstra admin only (programs_delete policy): deletes a program and, through the database, its
+ * enrollments, answers, evidence and scores. Refused by the server while stored profiles exist.
+ */
+export async function deleteProgram(programId: string): Promise<void> {
+  const { data, error } = await db().from("programs").delete().eq("id", programId).select("id");
+  fail(error);
+  if (!data?.length) throw new Error("The program was not deleted. Only a Merstra admin can delete a program.");
+}
+
+/**
+ * The customer admin's (and the program's managers') edit: name, dates and sector tags only, the
+ * columns they may update (programs_update policy and the column grant).
+ */
+export async function updateProgramDetails(
+  programId: string,
+  input: { name: string; start_date: string; end_date: string; sector_tags: string[] },
+): Promise<void> {
+  const { data, error } = await db()
+    .from("programs")
+    .update({ name: input.name.trim(), start_date: input.start_date, end_date: input.end_date, sector_tags: input.sector_tags })
+    .eq("id", programId)
+    .select("id");
+  fail(error);
+  if (!data?.length) throw new Error("Not saved. You cannot change this program.");
+}
+
 export async function assignManager(programId: string, userId: string): Promise<void> {
   const { error } = await db().from("program_managers").upsert({ program_id: programId, user_id: userId });
   fail(error);

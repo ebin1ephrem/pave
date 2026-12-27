@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowRight, Check, ExternalLink, FileText, Link2, Lock, Paperclip, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ExternalLink, FileText, Link2, Lock, Paperclip, TriangleAlert, X } from "lucide-react";
+import { needsProof, PROOF_RULE } from "@/lib/proof-rule";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
@@ -12,9 +13,10 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, Label, Select, Textarea } from "@/components/ui/input";
+import { SubmitConfirm } from "@/founder/submit-confirm";
 import { createAutosave, makeResponseSaver, prepareSubmit, shouldWarnOnLeave, statusText, submitBlockReason } from "@/founder/autosave";
 import { formAccess } from "@/founder/form-access";
-import { computeProgress, isAnswered } from "@/founder/progress";
+import { computeProgress, detailLabelNote, isAnswered, NO_DETAIL_HINT, noDetailLine } from "@/founder/progress";
 import { addFileEvidence, addLinkEvidence, ACCEPTED_FILE_TYPES, CHECKPOINT_ORDER, checkFile, evidenceHref, loadCheckpointData, loadEnrollment, loadEnrollmentById, removeEvidence, saveResponse, submitCheckpoint, type Checkpoint, type CheckpointType, type Enrollment, type EvidenceRow, type ResponseRow } from "@/founder/api";
 import { cn } from "@/lib/utils";
 import { listComments, type Comment } from "@/manager/collab";
@@ -71,6 +73,15 @@ export default function FounderForm({
   useEffect(() => reloadComments(), [reloadComments]);
   /** Evidence slots with an upload running or a link typed but not added yet. */
   const evidenceActive = useRef(new Set<string>());
+  // "Not yet" (or Escape) on the submit confirmation puts focus back on Submit.
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const focusSubmit = useRef(false);
+  useEffect(() => {
+    if (!confirming && focusSubmit.current) {
+      focusSubmit.current = false;
+      submitButton.current?.focus();
+    }
+  }, [confirming]);
 
   const checkpoint: Checkpoint | undefined = enrollment?.checkpoints.find((c) => c.type === checkpointType);
   const priorCheckpoint = useMemo(() => {
@@ -348,6 +359,7 @@ export default function FounderForm({
               evidence={evidence.filter((e) => e.question_id === q.id)}
               previous={previous ? { response: previous.responses[q.id], evidence: previous.evidence.filter((e) => e.question_id === q.id), label: priorCheckpoint ? cpLabel(priorCheckpoint.type) : "previous checkpoint" } : null}
               locked={locked}
+              noDetail={!locked && progress.noDetailIds.includes(q.id)}
               canResubmit={submitted && !asManager}
               enrollment={enrollment}
               checkpointId={checkpoint.id}
@@ -379,6 +391,15 @@ export default function FounderForm({
               {totals.answered} of {totals.total} questions answered
               {totals.missing ? `, ${totals.missing} without proof` : ""}
             </h3>
+            {progress.noDetail ? (
+              <p className="mt-1.5 flex items-start gap-1.5 text-[13px] text-warn">
+                <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {noDetailLine(progress.noDetail)} {progress.dimensions.filter((d) => d.noDetail).map((d) => `${d.name} (${d.noDetail})`).join(", ")}.
+                </span>
+              </p>
+            ) : null}
+            <p className="mt-1.5 text-[13px] text-muted">{PROOF_RULE}</p>
             <ul className="mt-3 grid gap-1.5 text-[13.5px] sm:grid-cols-2">
               {progress.dimensions.map((p) => (
                 <li key={p.code} className="flex justify-between gap-3 border-b border-line py-1.5">
@@ -434,13 +455,16 @@ export default function FounderForm({
           ) : locked ? (
             <Button asChild><Link to={home}>{adminView ? "Back to startup" : asManager ? "Back to startups" : submitted ? "View your profile" : "Back to overview"}</Link></Button>
           ) : confirming ? (
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="text-[13px] text-muted">Submit and lock?</span>
-              <Button variant="ghost" onClick={() => setConfirming(false)}>Not yet</Button>
-              <Button variant="accent" onClick={() => void onSubmit()}>Yes, submit</Button>
-            </span>
+            <SubmitConfirm
+              onCancel={() => {
+                focusSubmit.current = true;
+                setConfirming(false);
+              }}
+              onConfirm={() => void onSubmit()}
+              noDetail={progress.noDetail}
+            />
           ) : (
-            <Button variant="accent" disabled={nothingAnswered} aria-describedby={nothingAnswered || blockReason ? "submit-reasons" : undefined} onClick={() => setConfirming(true)}>
+            <Button ref={submitButton} variant="accent" disabled={nothingAnswered} aria-describedby={nothingAnswered || blockReason ? "submit-reasons" : undefined} onClick={() => setConfirming(true)}>
               Submit {cpLabel(checkpointType)}
             </Button>
           )}
@@ -464,6 +488,7 @@ function QuestionCard({
   evidence,
   previous,
   locked,
+  noDetail,
   canResubmit,
   enrollment,
   checkpointId,
@@ -478,6 +503,8 @@ function QuestionCard({
   evidence: EvidenceRow[];
   previous: { response: ResponseRow | undefined; evidence: EvidenceRow[]; label: string } | null;
   locked: boolean;
+  /** A Stage 2 or 3 answer that would not count as it stands (progress.noDetailIds); false once locked. */
+  noDetail: boolean;
   canResubmit: boolean;
   enrollment: Enrollment;
   checkpointId: string;
@@ -493,7 +520,9 @@ function QuestionCard({
   const mustConfirm = !!priorOption && !carry && !selected;
   const carriedEvidence = carry === "lost" ? [] : (previous?.evidence ?? []);
   const hasProof = evidence.length + carriedEvidence.length > 0;
-  const needsProof = !!selected && selected.stage !== null && selected.stage > 1;
+  // Stages 2 and 3 are answered in writing: no "Evidence missing" there, but an attachment is still shown.
+  const proofRequired = !!selected && needsProof(selected.stage);
+  const showProof = proofRequired || (!!selected && (selected.stage ?? 0) > 1 && hasProof);
   // After submission, proof a manager marked weak or rejected can be replaced; answers stay locked.
   const resubmit = canResubmit && evidence.some((e) => e.review_status === "weak" || e.review_status === "rejected");
   const name = `q-${question.id}`;
@@ -511,7 +540,7 @@ function QuestionCard({
       <div className="flex flex-wrap items-start gap-2">
         <p className="mr-auto font-display text-[12px] font-medium text-muted tabular-nums">{String(index).padStart(2, "0")}</p>
         {response?.entered_by_manager ? <Badge>Entered by manager</Badge> : null}
-        {needsProof ? (
+        {showProof ? (
           hasProof ? (
             <Badge tone="ok"><Paperclip className="size-3" aria-hidden="true" /> Evidence attached</Badge>
           ) : (
@@ -597,14 +626,21 @@ function QuestionCard({
       </fieldset>
 
       <div className="mt-4">
+        {noDetail ? (
+          <p id={`${name}-no-detail`} className="mb-2 flex items-start gap-1.5 text-[13px] text-warn">
+            <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <span><span className="font-medium">Will not count yet: </span>{NO_DETAIL_HINT}</span>
+          </p>
+        ) : null}
         <Label htmlFor={`${name}-note`}>
-          {carry === "lost" ? "What was lost, and when?" : "Add detail"} <span className="font-normal text-muted">{carry === "lost" ? "" : "(optional)"}</span>
+          {carry === "lost" ? "What was lost, and when?" : "Add detail"} <span className="font-normal text-muted">{carry === "lost" ? "" : detailLabelNote(selected?.stage)}</span>
         </Label>
         <Textarea
           id={`${name}-note`}
           className="min-h-[76px] max-sm:resize-none"
           placeholder="Names, dates and numbers make an answer easier to verify."
           value={response?.narrative ?? ""}
+          aria-describedby={noDetail ? `${name}-no-detail` : undefined}
           disabled={locked || mustConfirm}
           onChange={(e) => onChange(question.id, { narrative: e.target.value }, true)}
         />

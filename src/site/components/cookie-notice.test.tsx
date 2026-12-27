@@ -90,17 +90,21 @@ describe("cookie notice", () => {
   it("every choice in the panel goes through the same save-and-close as the banner", () => {
     const src = readFileSync(join(__dirname, "cookie-notice.tsx"), "utf8");
     expect(src).toContain("onDecide={decide}");
-    expect(src).toMatch(/const decide = \(analytics: boolean\) => \{\s*saveConsent\(browserStorage\(\), analytics\);\s*dispatch\(\{ type: "decided" \}\);/);
+    // Saved, then announced so analytics can start or stop at once, then closed.
+    expect(src).toMatch(/const decide = \(analytics: boolean\) => \{\s*saveConsent\(browserStorage\(\), analytics\);\s*window\.dispatchEvent\(new Event\(CONSENT_CHANGED_EVENT\)\);\s*dispatch\(\{ type: "decided" \}\);/);
   });
 
-  it("says truthfully that no analytics run today", () => {
-    expect(html).toContain("We do not use analytics today.");
-    expect(html).toContain("only if you allow them here");
-    expect(html).not.toMatch(/we use (analytics|tracking)/i);
+  it("names Google Analytics, says it sets cookies and that the data goes to Google, and that it waits for Accept", () => {
+    expect(html).toContain("Google Analytics");
+    expect(html).toContain("It sets cookies that last up to 2 years");
+    expect(html).toContain("the data goes to Google in the United States");
+    expect(html).toContain("Nothing runs unless you accept.");
+    expect(html).not.toContain("We do not use analytics today.");
   });
 
-  it("keeps its wording marked as pending legal review", () => {
-    expect(html).toContain("Cookie wording with legal");
+  it("shows its final wording, with no pending marker", () => {
+    expect(html).not.toContain("Cookie wording with legal");
+    expect(html).not.toContain("data-pending");
   });
 
   it("closes Settings with Escape and moves focus into and out of the panel", () => {
