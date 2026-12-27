@@ -521,7 +521,7 @@ describe("The climb (home page)", () => {
     expect(html).toMatch(/<section aria-labelledby="climb-heading"[^>]*><div[^>]*><div[^>]*><h2 id="climb-heading"/);
     const home = read(join(SRC, "site", "pages", "home.tsx"));
     expect(home.indexOf("<Climb />")).toBeGreaterThan(home.indexOf("</header>"));
-    expect(home.indexOf("<Climb />")).toBeLessThan(home.indexOf("{/* Stat strip */}"));
+    expect(home.indexOf("<Climb />")).toBeLessThan(home.indexOf("{/* Problem */}"));
   });
 
   it("keeps the group names in one constant, spelt as elsewhere on the site, and no stage wording anywhere else", () => {

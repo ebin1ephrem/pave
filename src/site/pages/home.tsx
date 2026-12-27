@@ -13,21 +13,15 @@ import {
 } from "@/site/cohort-results-content";
 import { DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
 import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content";
-import { CheckList, Eyebrow, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
+import { Eyebrow, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 import { Climb } from "@/site/components/climb";
 import { Roadmap } from "@/site/components/roadmap";
-import { CohortGridPreview, EvidenceGapPreview, SampleProfileChart, SampleTag } from "@/site/components/visuals";
+import { CohortGridPreview, SampleProfileChart, SampleTag } from "@/site/components/visuals";
 import { LineReveal } from "@/site/motion/line-reveal";
 import { FaqList } from "./faq";
 
-/** The three checkpoints, in order: the stat below and the roadmap's tiers. */
+/** The three checkpoints, in order: the roadmap's tiers. */
 export const CHECKPOINTS = ["Benchmark", "Midline", "Endline"];
-
-const STATS = [
-  { value: "6", label: "dimensions assessed" },
-  { value: "9", label: "stages per dimension" },
-  { value: "3", label: `checkpoints: ${CHECKPOINTS.join(", ")}` },
-];
 
 const PROBLEMS = [
   { title: "Scores without proof.", body: "A founder says they have customers. Nobody asked to see the invoice." },
@@ -72,10 +66,10 @@ const AUDIENCES = [
   { icon: Landmark, title: "Government and donor programs", body: "The same measure across many implementing partners.", anchor: "government" },
 ];
 
-// The sections after the evidence view (white) alternate grey and white. The method panel and "In
+// The sections after the framework (grey) alternate white and grey. The method panel and "In
 // practice" are each optional, so each section takes its tone from its place among those shown.
-const TAIL = [SHOW_STAGE_DETAIL && "method", SHOW_COHORT_RESULTS && "cohort", "audiences", "questions"].filter(Boolean);
-const tailTone = (name: string) => (TAIL.indexOf(name) % 2 === 0 ? "subtle" : "default");
+const TAIL = [SHOW_STAGE_DETAIL && "method", SHOW_COHORT_RESULTS && "cohort", "audiences"].filter(Boolean);
+const tailTone = (name: string) => (TAIL.indexOf(name) % 2 === 0 ? "default" : "subtle");
 
 export default function Home() {
   usePageMeta("/");
@@ -119,22 +113,8 @@ export default function Home() {
       {/* The climb: nine numbered stages as a staircase, assembled on scroll (src/site/motion/climb-motion.tsx) */}
       <Climb />
 
-      {/* Stat strip */}
-      <div className="border-y border-line bg-subtle">
-        <div className="page-shell">
-          <dl className="grid grid-cols-3 gap-px bg-line">
-            {STATS.map((s) => (
-              <div key={s.label} className="flex flex-col-reverse justify-end gap-2 bg-subtle px-3 py-8 sm:px-4 lg:px-8">
-                <dt className="max-w-[24ch] text-[13.5px] leading-snug text-muted">{s.label}</dt>
-                <dd className="font-display text-[44px] leading-none font-medium tracking-[-0.04em] tabular-nums">{s.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </div>
-
       {/* Problem */}
-      <Section>
+      <Section tone="subtle">
         {/* SectionTitle's markup, with the heading revealed line by line (src/site/motion). */}
         <div className="max-w-[760px]">
           <LineReveal className="display-md" text="Programs collect plenty of data. Very little of it shows progress." />
@@ -222,28 +202,6 @@ export default function Home() {
         </div>
       </Section>
 
-      {/* Evidence view */}
-      <Section>
-        <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
-          <div>
-            <SectionTitle eyebrow="For program managers" title="See what is proven and what is only claimed." />
-            <CheckList
-              className="mt-8"
-              items={[
-                "A cohort grid: every startup, every dimension, one stage number each.",
-                "A confidence marker on every score: high, medium or low.",
-                "An evidence-gap list showing each claim with no proof or weak proof.",
-                "One click to ask a founder for the missing document.",
-                "Both the system score and any manager override are kept on record.",
-              ]}
-            />
-          </div>
-          <div data-reveal>
-            <EvidenceGapPreview />
-          </div>
-        </div>
-      </Section>
-
       {/* Method: the three checkpoint rules, held back until the independent review. */}
       {SHOW_STAGE_DETAIL ? (
         <Section tone={tailTone("method")}>
@@ -293,7 +251,7 @@ export default function Home() {
         </Section>
       ) : null}
 
-      {/* Who it's for */}
+      {/* Who it's for, with the questions programs ask first */}
       <Section tone={tailTone("audiences")}>
         <SectionTitle title="For the people who run and fund startup support." />
         <div data-reveal="row" className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -311,13 +269,9 @@ export default function Home() {
             </Link>
           ))}
         </div>
-      </Section>
-
-      {/* FAQ teaser */}
-      <Section tone={tailTone("questions")}>
-        <div className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
+        <div className="mt-16 grid gap-10 md:mt-20 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
           <div>
-            <SectionTitle title="What programs ask first." />
+            <h3 className="font-display text-[26px] leading-tight font-medium tracking-[-0.03em]">What programs ask first.</h3>
             <Button asChild variant="secondary" className="mt-8">
               <Link to="/faq">
                 <FileStack className="size-4" aria-hidden="true" /> All questions

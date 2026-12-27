@@ -219,33 +219,6 @@ export function ProfilePreview() {
   );
 }
 
-/** Evidence-gap list with confidence and a request action. */
-export function EvidenceGapPreview() {
-  const gaps = [
-    { startup: "Startup B", dim: "Customer", claim: "Paying customers in two districts", status: "No proof" },
-    { startup: "Startup D", dim: "Capital", claim: "Twelve months of runway", status: "Weak proof" },
-    { startup: "Startup A", dim: "Moat", claim: "Design registration filed", status: "No proof" },
-  ];
-  return (
-    <ProductFrame title="Evidence gaps · 3 open">
-      <ul className="divide-y divide-line">
-        {gaps.map((g) => (
-          <li key={g.claim} className="flex items-center justify-between gap-4 px-4 py-3.5">
-            <div className="min-w-0">
-              <p className="truncate text-[13px] font-medium">{g.claim}</p>
-              <p className="text-[11.5px] text-muted">
-                {g.startup} · {g.dim} ·{" "}
-                <span className={g.status === "No proof" ? "text-danger" : "text-warn"}>{g.status}</span>
-              </p>
-            </div>
-            <span className="shrink-0 rounded-[6px] border border-line px-2.5 py-1 text-[11.5px] font-medium">Request evidence</span>
-          </li>
-        ))}
-      </ul>
-    </ProductFrame>
-  );
-}
-
 /** A single assessment question as a founder sees it. */
 export function QuestionPreview() {
   const options = [

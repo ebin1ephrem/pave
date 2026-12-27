@@ -30,8 +30,8 @@ async function renderHome(flags: { cohort: boolean; stage?: boolean; dev?: boole
       <Home />
     </MemoryRouter>,
   ).replaceAll("&#x27;", "'");
-  // Sections rendered by <Section>: grey ones carry bg-subtle in their own class list.
-  const tones = [...html.matchAll(/<section(?: id="[^"]*")? class="([^"]*)"/g)].map((m) => (m[1]!.split(" ").includes("bg-subtle") ? "grey" : "white"));
+  // Every section, with the climb and the roadmap (which draw their own): grey ones carry bg-subtle in their own class list.
+  const tones = [...html.matchAll(/<section\b[^>]*? class="([^"]*)"/g)].map((m) => (m[1]!.split(" ").includes("bg-subtle") ? "grey" : "white"));
   return { html, tones };
 }
 
@@ -74,9 +74,53 @@ describe("with the cohort results off (now)", () => {
     for (const stage of [false, true]) {
       const { tones } = await renderHome({ cohort: false, stage });
       expect(alternates(tones), tones.join(" ")).toBe(true);
-      // The roadmap (in place of the two blocks it replaced, and now of the profile section too) draws its own
-      // section with a top rule, as the climb does.
-      expect(tones.length).toBe(stage ? 6 : 5);
+      // Climb, problem, roadmap, framework, (the method), audiences with the questions.
+      expect(tones).toEqual(["white", "grey", "white", "grey", "white", ...(stage ? ["grey"] : [])]);
+    }
+  });
+});
+
+describe("the home page's sections", () => {
+  it("are, in order: hero, climb, problem, roadmap, framework, audiences with the questions", async () => {
+    const { html } = await renderHome({ cohort: false });
+    const headings = [...html.matchAll(/<h([12])\b[^>]*>(.*?)<\/h\1>/g)].map((m) => m[2]!.replace(/<[^>]+>/g, ""));
+    expect(headings).toEqual([
+      "Know where every startup in your program stands. Prove how far it moved.",
+      "Nine stages. Six dimensions.",
+      "Programs collect plenty of data. Very little of it shows progress.",
+      "From invitation to report in five steps.",
+      "Six dimensions and nine stages make up one profile.",
+      "For the people who run and fund startup support.",
+    ]);
+    // The stat strip and the program managers' block are gone.
+    for (const text of ["dimensions assessed", "stages per dimension", "For program managers", "See what is proven", "Evidence gaps"]) expect(html, text).not.toContain(text);
+  });
+
+  it("the questions are one real list, once, in the audiences' section under their own heading", async () => {
+    const { html } = await renderHome({ cohort: false });
+    const last = html.slice(html.lastIndexOf("<section"));
+    expect(last).toContain("For the people who run and fund startup support.");
+    expect(last.match(/href="\/who-its-for#/g)).toHaveLength(4);
+    expect(last).toMatch(/<h3[^>]*>What programs ask first\.<\/h3>/);
+    expect(last).toContain('href="/faq"');
+    expect(html.match(/<details/g)).toHaveLength(3);
+    for (const q of ["What if a founder has no evidence?", "Can a score go down?", "Is PAVE an investment rating?"]) {
+      expect(html.split(q), q).toHaveLength(2);
+      expect(last).toContain(q);
+    }
+  });
+
+  it("every link leads to a public page, and every anchor to a section that page has", async () => {
+    const { html } = await renderHome({ cohort: false });
+    // The header, the footer and the closing band all live in the layout.
+    const layout = readFileSync(join(__dirname, "components", "site-layout.tsx"), "utf8");
+    const pages: Record<string, string> = { "/": "home", "/product": "product", "/framework": "framework", "/who-its-for": "who", "/pricing": "pricing", "/about": "about", "/demo": "demo", "/faq": "faq", "/privacy": "", "/privacy-request": "", "/terms": "", "/sign-in": "" };
+    const links = [...[...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!), ...[...layout.matchAll(/\bto(?:: |=)"([^"]+)"/g)].map((m) => m[1]!)];
+    expect(links.length).toBeGreaterThan(20);
+    for (const link of links) {
+      const [path, anchor] = link.split("#") as [string, string?];
+      expect(Object.keys(pages), link).toContain(path);
+      if (anchor) expect(readFileSync(join(__dirname, "pages", `${pages[path]}.tsx`), "utf8"), link).toMatch(new RegExp(`(id="|id: ")${anchor}"`));
     }
   });
 });
@@ -96,8 +140,8 @@ describe("with the cohort results on", () => {
     expect((await renderHome({ cohort: true, dev: true })).html).toContain(`data-pending="${cohort.COHORT_PERMISSION_NOTE}"`);
     expect((await renderHome({ cohort: true, dev: false })).html).not.toContain("data-pending=");
     const { tones } = await renderHome({ cohort: true });
-    // Today's order: problem, (the roadmap, its own section, ending on the profile), framework, evidence, in practice,
-    // audiences, questions.
+    // Today's order: climb, problem, roadmap (ending on the profile), framework, in practice, audiences with
+    // the questions.
     expect(tones).toEqual(["white", "grey", "white", "grey", "white", "grey"]);
     expect(alternates((await renderHome({ cohort: true, stage: true })).tones)).toBe(true);
   });
