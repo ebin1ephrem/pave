@@ -1,4 +1,4 @@
-# VPAF source notes (v1.0)
+# VPAF source notes (v1.1)
 
 Status: APPROVED by Merstra on 2026-11-16 (all 54 stage tests, count tiers, proof rules). Independent IP review is still outstanding and is required before public release.
 
@@ -27,14 +27,14 @@ Stage numbers keep the same meaning as the scores already issued to past cohorts
 6. If two answers contradict each other, the contradicted claim is not counted. **[Ruling]**
 7. A missing upload lowers confidence in that dimension; it does not by itself cancel the founder's written answer. **[Ruling]**
 8. Numbers with no source are not counted. **[Ruling]**
-9. Stages cannot be skipped: every stage below the awarded one must also be true.
+9. Proof at a stage is accepted even when lower stages lack their own proof. The gap sets confidence to LOW and the unproven stages are listed. A manager may lower the stage to the highest unbroken stage with a written justification. For Stages 2 and 3, a real written answer that meets the stage test counts as covering the stage; from Stage 4 up, only proof does.
 
 ## 3. Checkpoint rules (Benchmark, Midline, Endline)
 
 - Anchor: before re-scoring, restate the previous checkpoint's stage and the proof behind it.
 - Ratchet: a stage drops only on explicit proof of loss, pivot, or admitted earlier over-scoring.
 - Silence: a dimension not addressed stays at its anchor stage.
-- Low confidence: the result equals the anchor stage.
+- Low confidence: when the proof behind the new result has low confidence, the result equals the anchor stage. Low confidence caused only by unproven stages below a proven stage (rule 9) never holds or caps the stage.
 - Earlier proof still stands unless shown to be lost. A founder describing the venture more modestly than before is not proof of loss. **[Ruling]**
 - A failed test or lost trial does not lower a stage already earned; it is recorded as a risk. **[Ruling]**
 - New entrants with no Benchmark are scored from their submission alone, lower-stage default. **[Ruling]**
@@ -44,7 +44,7 @@ Stage numbers keep the same meaning as the scores already issued to past cohorts
 
 - HIGH: strong proof attached for the awarded stage.
 - MEDIUM: proof attached but weak, indirect, or partly missing.
-- LOW: written answer only, or proof contradicted elsewhere.
+- LOW: written answer only, proof contradicted elsewhere, or stages below the awarded one with no proof of their own (rule 9).
 
 ## 5. Count tiers for founder answer options
 
@@ -241,6 +241,9 @@ Recorded 2026-11-16:
 3. Both Moat items resolved (see 7.4).
 4. Proofs not in the catalogue use the default strong/weak rule in section 6.
 5. A stage's proofs are all required unless its test says "or" (section 6).
+
+Recorded 2026-12-15 (v1.1):
+6. Rule 9 replaced: a stage proven on its own is not capped by unproven stages below it. The gap lowers confidence and is listed; the manager's override is the way to lower the stage. For Stages 2 and 3 a real written answer that meets the stage test counts as covering the stage (decided by Merstra on 2026-12-14); from Stage 4 up, only proof does.
 
 Still open:
 - Confirm that stage numbers keep 1:1 meaning with scores issued to past cohorts.

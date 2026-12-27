@@ -1,18 +1,28 @@
 import { useEffect, type ReactNode } from "react";
+import { pageTitle } from "@/lib/page-title";
 import { cn } from "@/lib/utils";
+import { applyHead, faqLd, headTags, noindexTags, organizationLd, pageMeta, type PublicPath } from "@/site/seo";
 
-/** Sets the document title and meta description for a public page. */
-export function usePageMeta(title: string, description: string) {
+/**
+ * Sets a public page's title, description, canonical link, Open Graph and Twitter tags, robots and
+ * structured data, all from src/site/seo.ts. `noindex` adds robots noindex for a one-off state (the
+ * demo page once a request is sent).
+ */
+export function usePageMeta(path: PublicPath, { noindex = false }: { noindex?: boolean } = {}) {
   useEffect(() => {
-    document.title = title;
-    let tag = document.querySelector<HTMLMetaElement>('meta[name="description"]');
-    if (!tag) {
-      tag = document.createElement("meta");
-      tag.name = "description";
-      document.head.appendChild(tag);
-    }
-    tag.content = description;
-  }, [title, description]);
+    const meta = pageMeta(path);
+    const ld = path === "/" ? organizationLd() : path === "/faq" ? faqLd() : null;
+    applyHead(document, meta.title, headTags(path, { ...meta, noindex: meta.noindex || noindex }), ld);
+  }, [path, noindex]);
+}
+
+/**
+ * Keeps a page out of search results (sign-in, not found and every signed-in page) and sets its
+ * title to "<title> | PAVE", so it never keeps the previous page's. `null` only for the signed-in
+ * route guard, whose page inside sets its own title through PageHeader.
+ */
+export function useNoIndex(title: string | null) {
+  useEffect(() => applyHead(document, title === null ? null : pageTitle(title), noindexTags(), null), [title]);
 }
 
 /**

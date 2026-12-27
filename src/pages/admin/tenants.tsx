@@ -59,7 +59,7 @@ export default function AdminTenants() {
           {result ? <div className="mt-3"><Notice tone={result.tone}>{result.text}</Notice></div> : null}
         </Card>
 
-        <LoadState loading={loading} error={error}>
+        <LoadState loading={loading} error={error} onRetry={reload}>
           {data && data.length === 0 ? (
             <EmptyState icon={Building2} title="No tenants yet" body="Create the first organisation above." />
           ) : (

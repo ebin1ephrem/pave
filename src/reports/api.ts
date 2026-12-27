@@ -1,9 +1,14 @@
 import { checkpointLabel, type CheckpointType } from "@/founder/api";
 import { supabase } from "@/lib/supabase";
 import { loadPlans } from "@/manager/collab";
+import { logExport } from "@/ops/api";
 import type { StartupResult } from "@/manager/results";
+import { FRAMEWORK_VERSION } from "@/scoring/framework";
+import { assertPdf } from "./bulk";
 import { cohortSummary, reportCode, startupProfile } from "./content";
+import { pageThrough } from "./listing";
 import type { Meta } from "./pdf";
+import { deletedOne, reportInsert } from "./retention";
 
 /**
  * Generates Venture Progression Profiles in the browser, stores each PDF in the private `reports`
@@ -28,8 +33,10 @@ export interface StoredReport {
   storage_path: string;
   file_name: string;
   generated_at: string;
+  /** The framework version the profile was made under, e.g. "1.1". */
+  framework_version: string;
 }
-const COLUMNS = "id, code, kind, program_id, enrollment_id, checkpoint_type, storage_path, file_name, generated_at";
+const COLUMNS = "id, code, kind, program_id, enrollment_id, checkpoint_type, storage_path, file_name, generated_at, framework_version";
 
 const slug = (s: string) =>
   s
@@ -118,20 +125,13 @@ async function store(input: {
   type: CheckpointType;
   fileName: string;
 }): Promise<StoredReport> {
+  await assertPdf(input.blob); // never store a blank or broken file
   const path = `${input.programId}/${input.enrollmentId ?? "cohort"}/${input.code}.pdf`;
   const { error } = await db().storage.from("reports").upload(path, input.blob, { contentType: "application/pdf", upsert: false });
   fail(error);
   const { data, error: e2 } = await db()
     .from("reports")
-    .insert({
-      code: input.code,
-      kind: input.kind,
-      program_id: input.programId,
-      enrollment_id: input.enrollmentId,
-      checkpoint_type: input.type,
-      storage_path: path,
-      file_name: input.fileName,
-    })
+    .insert(reportInsert({ ...input, storagePath: path }))
     .select(COLUMNS)
     .single();
   if (e2) {
@@ -139,6 +139,15 @@ async function store(input: {
     throw new Error(e2.message);
   }
   return data as StoredReport;
+}
+
+/** Runs a renderer, turning a drawing failure into a plain reason for the manager. */
+async function drawn(render: () => Promise<Blob>): Promise<Blob> {
+  try {
+    return await render();
+  } catch (e) {
+    throw new Error(`The PDF could not be drawn${e instanceof Error && e.message ? ` (${e.message})` : ""}. Nothing was stored.`);
+  }
 }
 
 /** Builds, stores and records one startup's profile for a submitted checkpoint. */
@@ -150,7 +159,7 @@ export async function generateStartupReport(s: StartupResult, type: CheckpointTy
   const [{ renderStartupProfile }, logo] = await Promise.all([import("./pdf"), tenantLogo(s.tenantId)]);
   const now = new Date();
   const code = reportCode(now);
-  const blob = await renderStartupProfile(content, { code, generatedAt: now, logo });
+  const blob = await drawn(() => renderStartupProfile(content, { code, generatedAt: now, frameworkVersion: FRAMEWORK_VERSION, logo }));
   return store({
     blob,
     code,
@@ -170,7 +179,7 @@ export async function generateCohortReport(startups: StartupResult[], type: Chec
   const [{ renderCohortSummary }, logo] = await Promise.all([import("./pdf"), tenantLogo(first.tenantId)]);
   const now = new Date();
   const code = reportCode(now);
-  const blob = await renderCohortSummary(content, { code, generatedAt: now, logo });
+  const blob = await drawn(() => renderCohortSummary(content, { code, generatedAt: now, frameworkVersion: FRAMEWORK_VERSION, logo }));
   return store({
     blob,
     code,
@@ -184,20 +193,30 @@ export async function generateCohortReport(startups: StartupResult[], type: Chec
 
 // Listing and download ----------------------------------------------------------------------------
 
+/**
+ * Every stored report for a program or for some enrollments, newest first. Loaded in ranges of 500
+ * until the total count is reached, so no report is left out however many there are.
+ */
 export async function listReports(filter: { programId: string } | { enrollmentIds: string[] }): Promise<StoredReport[]> {
-  let q = db().from("reports").select(COLUMNS).order("generated_at", { ascending: false }).limit(500);
-  if ("programId" in filter) q = q.eq("program_id", filter.programId);
-  else {
-    if (filter.enrollmentIds.length === 0) return [];
-    q = q.in("enrollment_id", filter.enrollmentIds);
-  }
-  const { data, error } = await q;
-  fail(error);
-  return (data ?? []) as StoredReport[];
+  if ("enrollmentIds" in filter && filter.enrollmentIds.length === 0) return [];
+  return pageThrough(async (from, to) => {
+    let q = db()
+      .from("reports")
+      .select(COLUMNS, { count: "exact" })
+      .order("generated_at", { ascending: false })
+      .order("id", { ascending: false }) // a stable order, so ranges never skip or repeat a row
+      .range(from, to);
+    q = "programId" in filter ? q.eq("program_id", filter.programId) : q.in("enrollment_id", filter.enrollmentIds);
+    const { data, error, count } = await q;
+    fail(error);
+    return { rows: (data ?? []) as StoredReport[], total: count ?? null };
+  }, 500);
 }
 
 /** Downloads a stored report under its file name. */
 export async function downloadReport(r: StoredReport): Promise<void> {
+  // Recorded in the audit log first; nothing is downloaded if that fails.
+  await logExport("report_download", r.id);
   const { data, error } = await db().storage.from("reports").createSignedUrl(r.storage_path, 60, { download: r.file_name });
   fail(error);
   const a = document.createElement("a");
@@ -208,8 +227,29 @@ export async function downloadReport(r: StoredReport): Promise<void> {
   a.remove();
 }
 
+/** Deletes a stored profile, row then file. Only a Merstra admin may; anyone else gets a plain refusal. */
 export async function deleteReport(r: StoredReport): Promise<void> {
-  const { error } = await db().from("reports").delete().eq("id", r.id);
+  const { data, error } = await db().from("reports").delete().eq("id", r.id).select("id");
   fail(error);
-  await db().storage.from("reports").remove([r.storage_path]);
+  deletedOne(data, r.code);
+  const removed = await db().storage.from("reports").remove([r.storage_path]);
+  if (removed.error) throw new Error(`Report ${r.code} was deleted, but its file could not be removed (${removed.error.message}).`);
+}
+
+/**
+ * Deletes the given reports one at a time through deleteReport. A failure on one is recorded and
+ * the rest are still tried. Only the reports passed in are touched.
+ */
+export async function deleteReports(reports: StoredReport[]): Promise<{ deleted: string[]; failed: { code: string; reason: string }[] }> {
+  const deleted: string[] = [];
+  const failed: { code: string; reason: string }[] = [];
+  for (const r of reports) {
+    try {
+      await deleteReport(r);
+      deleted.push(r.code);
+    } catch (e) {
+      failed.push({ code: r.code, reason: e instanceof Error && e.message ? e.message : "Could not be deleted." });
+    }
+  }
+  return { deleted, failed };
 }

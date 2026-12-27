@@ -3,6 +3,8 @@ import interRegularUrl from "@/assets/pdf-fonts/Inter-Regular.ttf?url";
 import interSemiBoldUrl from "@/assets/pdf-fonts/Inter-SemiBold.ttf?url";
 import interTightUrl from "@/assets/pdf-fonts/InterTight-Medium.ttf?url";
 import type { CohortSummary, StartupProfile } from "./content";
+import { chartStages, polygon, ring, SPOKES } from "./hexagon";
+import { versionLabel } from "./retention";
 
 /**
  * Lays out the Venture Progression Profile and the cohort summary as PDFs, in the browser.
@@ -23,14 +25,26 @@ const C = {
 };
 const BAND_FILL: Record<string, string> = { Explore: "#d8d8d8", Validate: C.ink, Scale: C.accent };
 const CONF_COLOR: Record<string, string> = { High: C.ok, Medium: C.warn, Low: C.danger };
-const FOOTER = "Merstra 2026";
 
 export interface Meta {
   code: string;
   generatedAt: Date;
+  /** The framework version the profile was made under, printed in the footer: "VPAF 1.1". */
+  frameworkVersion: string;
   /** Tenant logo as a data URL, for co-branding the cover. */
   logo?: { dataUrl: string; format: "PNG" | "JPEG"; width: number; height: number } | null;
+  /** The public sample: every page's footer starts with SAMPLE_LABEL. Real profiles leave this unset. */
+  sample?: boolean;
 }
+
+/** Printed in the footer of every page of a sample profile. */
+export const SAMPLE_LABEL = "Sample data";
+
+/**
+ * Printed in the footer of every page of every PDF, real and sample: the PDFs are confidential, and
+ * Merstra Foundation is named only as the legal owner.
+ */
+export const CONFIDENTIAL_LINE = "Confidential · Venture Progression Assessment Framework · © 2026 Merstra Foundation";
 
 let fontData: Promise<Record<string, string>> | null = null;
 
@@ -156,6 +170,209 @@ class Layout {
   }
 }
 
+/**
+ * The startup's name on the cover: 32 pt when it fits on two lines, smaller for long names, and never
+ * more than three lines (the last one ends in an ellipsis), so a very long name cannot push the
+ * cover off the page.
+ */
+function fitCoverTitle(l: Layout, text: string, sizes = [32, 26, 20], maxLines = 3): void {
+  for (const size of sizes) {
+    l.font("InterTight", "normal", size);
+    let lines = l.lines(text, l.width);
+    const last = size === sizes[sizes.length - 1];
+    if (lines.length > (last ? maxLines : 2) && !last) continue;
+    if (lines.length > maxLines) {
+      let tail = `${lines.slice(maxLines - 1).join(" ")}`;
+      while (tail.length > 1 && l.doc.getTextWidth(`${tail}…`) > l.width) tail = tail.slice(0, -1).trimEnd();
+      lines = [...lines.slice(0, maxLines - 1), `${tail}…`];
+    }
+    for (const line of lines) {
+      l.doc.text(line, l.left, l.y + l.lineH(size) * 0.8);
+      l.y += l.lineH(size) * 0.92;
+    }
+    return;
+  }
+}
+
+/** Draws the tenant logo, or nothing if it cannot be drawn: a bad logo never stops a report. */
+function drawLogo(doc: JsPDF, logo: NonNullable<Meta["logo"]>, x: number, y: number, w: number, h: number): void {
+  try {
+    if (!(w > 0 && h > 0 && Number.isFinite(w) && Number.isFinite(h))) return;
+    doc.addImage(logo.dataUrl, logo.format, x, y, w, h);
+  } catch {
+    // Leave the logo off; the rest of the cover is unchanged.
+  }
+}
+
+// Hexagon chart (docs/hexagon-chart-spec.md) ----------------------------------------------------
+
+const HEX = {
+  explore: "#ececec",
+  validate: "#f6f7f4",
+  scale: "#f4fbe8",
+  grid: "#dedede",
+  edge: "#9a9a9a",
+  spoke: "#cfcfcf",
+};
+/** Gap after the bottleneck note above the chart. */
+const HEX_GAP = 4;
+/** Room above the top corner for the Customer label. */
+const HEX_TOP = 11;
+/** From the bottom corner to the legend baseline (clears the Moat label), then the footnote. */
+const HEX_LEGEND = 15;
+const HEX_FOOT = 7;
+/** The footnote may use this much of the margin above the footer rule (it stays 6 mm clear of it). */
+const HEX_SPILL = 3;
+const HEX_LABEL_GAP = 4;
+
+/**
+ * A shape on the chart. Phase 1 draws only the filled shape for the report's checkpoint. A later
+ * Benchmark-versus-Endline view adds { style: "dashed" } for the Benchmark: outline only, no fill,
+ * drawn under the filled Endline shape.
+ */
+interface HexShape {
+  stages: number[];
+  style: "filled";
+}
+
+type Pt = [number, number];
+
+/** A closed polygon through the points, as one jsPDF path. */
+function path(doc: JsPDF, pts: Pt[], style: "F" | "S" | "FD") {
+  const [x0, y0] = pts[0]!;
+  const deltas = pts.slice(1).map(([x, y], i) => [x - pts[i]![0], y - pts[i]![1]]);
+  doc.lines(deltas, x0, y0, [1, 1], style, true);
+}
+
+function drawShape(doc: JsPDF, opacity: (o: number) => void, shape: HexShape, cx: number, cy: number, unit: number) {
+  const pts = polygon(shape.stages, cx, cy, unit);
+  switch (shape.style) {
+    case "filled": {
+      doc.setFillColor(C.accent);
+      opacity(0.55);
+      path(doc, pts, "F");
+      opacity(1);
+      doc.setDrawColor(C.ink);
+      doc.setLineWidth(0.5);
+      doc.setLineJoin("round");
+      path(doc, pts, "S");
+      doc.setLineJoin("miter");
+      for (const [x, y] of pts) {
+        doc.setFillColor(C.white);
+        doc.circle(x, y, 1.7, "F");
+        doc.setFillColor(C.ink);
+        doc.circle(x, y, 1.2, "F");
+      }
+      break;
+    }
+  }
+}
+
+/** Largest radius at which the side labels still fit inside the page margins. */
+function hexMaxRadius(l: Layout, names: string[]): number {
+  l.font("Inter", "bold", 9.5);
+  const widest = Math.max(...names.map((n) => l.doc.getTextWidth(safe(n))));
+  return (l.width / 2 - HEX_LABEL_GAP - widest - 1) / (Math.sqrt(3) / 2);
+}
+
+/** Total height the chart block takes at radius r. */
+const hexHeight = (r: number) => HEX_TOP + 2 * r + HEX_LEGEND + HEX_FOOT;
+
+/**
+ * Draws the chart at l.y with outer radius r (one ninth of r per stage) and moves l.y below it.
+ * Labels are the dimension names with their final stage; shapes are drawn in the order given.
+ */
+function drawHexagon(l: Layout, r: number, labels: { name: string; stage: number }[], shapes: HexShape[], opacity: (o: number) => void) {
+  const doc = l.doc;
+  const unit = r / 9;
+  const cx = l.left + l.width / 2;
+  const top = l.y + HEX_TOP;
+  const cy = top + r;
+
+  // Band fills, outermost first, then gridlines and spokes.
+  ([[9, HEX.scale], [6, HEX.validate], [3, HEX.explore]] as const).forEach(([radius, fill]) => {
+    doc.setFillColor(fill);
+    path(doc, ring(radius, cx, cy, unit), "F");
+  });
+  for (let s = 1; s <= 9; s++) {
+    const edge = s % 3 === 0;
+    doc.setDrawColor(edge ? HEX.edge : HEX.grid);
+    doc.setLineWidth(edge ? 0.35 : 0.2);
+    path(doc, ring(s, cx, cy, unit), "S");
+  }
+  doc.setDrawColor(HEX.spoke);
+  doc.setLineWidth(0.25);
+  for (const [x, y] of ring(9, cx, cy, unit)) doc.line(cx, cy, x, y);
+
+  for (const shape of shapes) drawShape(doc, opacity, shape, cx, cy, unit);
+
+  // No stage numbers on the chart: they crowded the centre and collided with points. Each corner
+  // label carries its stage.
+
+  // Dimension names with "Stage n", just outside each corner.
+  ring(9, cx, cy, unit).forEach(([x, y], i) => {
+    const { name, stage } = labels[i]!;
+    const write = (nameY: number, stageY: number, lx: number, align: "left" | "center" | "right") => {
+      l.font("Inter", "bold", 9.5);
+      doc.text(safe(name), lx, nameY, { align });
+      l.font("Inter", "normal", 8.5, C.muted);
+      doc.text(`Stage ${stage}`, lx, stageY, { align });
+    };
+    if (i === 0) write(y - 9, y - 5, x, "center");
+    else if (i === 3) write(y + 6, y + 10, x, "center");
+    else if (x > cx) write(y - 0.6, y + 3.4, x + HEX_LABEL_GAP, "left");
+    else write(y - 0.6, y + 3.4, x - HEX_LABEL_GAP, "right");
+  });
+  l.y = cy + r + HEX_LEGEND;
+
+  // Legend and footnote, centred under the chart.
+  const items = [["Explore · Stages 1–3", HEX.explore], ["Validate · Stages 4–6", HEX.validate], ["Scale · Stages 7–9", HEX.scale]] as const;
+  l.font("Inter", "normal", 8, C.muted);
+  const widths = items.map(([t]) => 5 + doc.getTextWidth(t));
+  const gap = 8;
+  let x = cx - (widths.reduce((a, b) => a + b, 0) + gap * (items.length - 1)) / 2;
+  items.forEach(([text, fill], i) => {
+    doc.setFillColor(fill);
+    doc.setDrawColor(HEX.edge);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(x, l.y - 2.6, 3.2, 3.2, 0.6, 0.6, "FD");
+    doc.text(text, x + 5, l.y);
+    x += widths[i]! + gap;
+  });
+  l.y += 5;
+  doc.text("Shape shows balance; area is not a score.", cx, l.y, { align: "center" });
+  l.y += HEX_FOOT - 5;
+}
+
+/**
+ * Places the hexagon below the bars on page 2, or on its own page straight after when it does
+ * not fit. Skipped, with nothing drawn, when any final stage is missing or outside 1 to 9. A
+ * drawing failure never stops the report.
+ */
+function placeHexagon(l: Layout, p: StartupProfile, opacity: (o: number) => void) {
+  const stages = chartStages(p.dimensions);
+  if (!stages) return;
+  const names = SPOKES.map((code) => p.dimensions.find((d) => d.code === code)!.name);
+  const labels = names.map((name, i) => ({ name, stage: stages[i]! }));
+  const widest = hexMaxRadius(l, names);
+  const MIN = 30, PREFERRED = 46, OWN_PAGE = 56;
+  try {
+    l.y += HEX_GAP;
+    const room = (l.bottom + HEX_SPILL - l.y - hexHeight(0)) / 2;
+    let r = Math.min(PREFERRED, room, widest);
+    if (r < MIN) {
+      l.page();
+      r = Math.min(OWN_PAGE, (l.bottom + HEX_SPILL - l.y - hexHeight(0)) / 2, widest);
+    }
+    drawHexagon(l, r, labels, [{ stages, style: "filled" }], opacity);
+  } catch {
+    // Leave the chart off rather than fail the report.
+  } finally {
+    opacity(1);
+    l.doc.setLineJoin("miter");
+  }
+}
+
 function brand(l: Layout, x: number, y: number) {
   const d = l.doc;
   d.setFillColor(C.ink);
@@ -167,6 +384,24 @@ function brand(l: Layout, x: number, y: number) {
   d.text("PAVE", x + 10.5, y + 6);
 }
 
+/** The right-hand footer on page `page` of `pages`. Exported so tests can read it: the PDF bytes are compressed. */
+export function footerText(meta: Meta, page: number, pages: number): string {
+  const line = `${versionLabel(meta.frameworkVersion)} · Report ${meta.code} · Generated ${fmtDate(meta.generatedAt)} · Page ${page} of ${pages}`;
+  return meta.sample ? `${SAMPLE_LABEL} · ${line}` : line;
+}
+
+/** Footer baselines, measured up from the page's bottom edge: two lines below the rule at 13 mm. */
+const FOOTER_LINE_1 = 8.5;
+const FOOTER_LINE_2 = 5.2;
+/** Smallest gap between the confidential line and report text on the same line. */
+const FOOTER_GAP = 6;
+
+/**
+ * Every page's footer, below the rule (content never goes below it): the report line on the first
+ * line, right-aligned, and the confidential line on the second, on the left. If the report line is
+ * ever too long for the first line, the rest goes on the second line, right-aligned, beside the
+ * confidential line.
+ */
 function footers(doc: JsPDF, meta: Meta) {
   const n = doc.getNumberOfPages();
   const w = doc.internal.pageSize.getWidth();
@@ -179,8 +414,14 @@ function footers(doc: JsPDF, meta: Meta) {
     doc.setFont("Inter", "normal");
     doc.setFontSize(7.5);
     doc.setTextColor(C.muted);
-    doc.text(FOOTER, 18, h - 8.5);
-    doc.text(`Report ${meta.code} · Generated ${fmtDate(meta.generatedAt)} · Page ${i} of ${n}`, w - 18, h - 8.5, { align: "right" });
+    doc.text(CONFIDENTIAL_LINE, 18, h - FOOTER_LINE_2);
+    const [first = "", ...rest] = doc.splitTextToSize(footerText(meta, i, n), w - 36) as string[];
+    doc.text(first, w - 18, h - FOOTER_LINE_1, { align: "right" });
+    if (rest.length) {
+      const room = w - 36 - doc.getTextWidth(CONFIDENTIAL_LINE) - FOOTER_GAP;
+      const second = (doc.splitTextToSize(rest.join(" "), room) as string[])[0] ?? "";
+      doc.text(second, w - 18, h - FOOTER_LINE_2, { align: "right" });
+    }
   }
 }
 
@@ -196,8 +437,10 @@ function stageBar(l: Layout, x: number, y: number, width: number, stage: number,
 
 export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promise<Blob> {
   const doc = await newDoc("portrait");
+  const { GState } = await import("jspdf");
+  const opacity = (o: number) => doc.setGState(new GState({ opacity: o }));
   const l = new Layout(doc);
-  doc.setProperties({ title: `Venture Progression Profile: ${safe(p.startup)}`, subject: `${p.checkpoint} · ${safe(p.program)}`, author: "PAVE by Merstra", creator: "PAVE" });
+  doc.setProperties({ title: `Venture Progression Profile: ${safe(p.startup)}`, subject: `${p.checkpoint} · ${safe(p.program)}`, author: "PAVE", creator: "PAVE" });
 
   // Cover ----------------------------------------------------------------------------------
   brand(l, l.left, 20);
@@ -205,12 +448,12 @@ export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promi
     const maxW = 42, maxH = 16;
     const s = Math.min(maxW / meta.logo.width, maxH / meta.logo.height);
     const w = meta.logo.width * s, h = meta.logo.height * s;
-    doc.addImage(meta.logo.dataUrl, meta.logo.format, l.right - w, 20 + (8 - h) / 2 > 14 ? 14 : 20 + (8 - h) / 2, w, h);
+    drawLogo(doc, meta.logo, l.right - w, 20 + (8 - h) / 2 > 14 ? 14 : 20 + (8 - h) / 2, w, h);
   }
   l.y = 72;
   l.eyebrow("Venture Progression Profile");
   l.y += 2;
-  l.heading(p.startup, 32);
+  fitCoverTitle(l, p.startup);
   l.y += 6;
   l.para(`${p.checkpoint} checkpoint`, l.left, undefined, 13, C.muted);
   l.y += 14;
@@ -246,7 +489,7 @@ export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promi
   doc.setFillColor(C.accent);
   doc.roundedRect(l.left + l.width / 2, l.y + 26.5, 12, 1.2, 0.6, 0.6, "F");
   l.y += 46;
-  l.para("Six dimensions are each placed on a nine-stage scale. A stage is awarded only when its test is met and proof exists. Explore covers Stages 1 to 3, Validate 4 to 6, and Scale 7 to 9.", l.left, undefined, 9.5, C.muted);
+  l.para("Six dimensions are each placed on a nine-stage scale. Stages 2 and 3 are answered in writing. From Stage 4 an attached proof is required, and a stage is awarded only when its test is met. Explore covers Stages 1 to 3, Validate 4 to 6, and Scale 7 to 9.", l.left, undefined, 9.5, C.muted);
 
   // Profile chart ---------------------------------------------------------------------------
   l.page();
@@ -284,7 +527,8 @@ export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promi
   l.y += 12;
   l.rule();
   l.y += 8;
-  l.para(`The bottleneck is ${p.bottleneck}: the lowest dimension at this checkpoint. Confidence reflects the proof behind each stage: high when the proof was accepted on review, medium when it is attached but not yet reviewed or reviewed as weak, low when the stage rests on a written answer alone.`, l.left, undefined, 9.5, C.muted);
+  l.para(`The bottleneck is ${p.bottleneck}: the lowest dimension at this checkpoint. Confidence reflects what supports each stage: high when the proof was accepted on review, medium when it is attached but not yet reviewed or reviewed as weak, low when the stage rests on a written answer alone, or when stages below it have no proof of their own.`, l.left, undefined, 9.5, C.muted);
+  placeHexagon(l, p, opacity);
 
   // Dimensions --------------------------------------------------------------------------------
   l.page();
@@ -354,16 +598,16 @@ export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promi
 export async function renderCohortSummary(c: CohortSummary, meta: Meta): Promise<Blob> {
   const doc = await newDoc("landscape");
   const l = new Layout(doc, 16, 18);
-  doc.setProperties({ title: `Cohort summary: ${safe(c.program)}`, subject: c.checkpoint, author: "PAVE by Merstra", creator: "PAVE" });
+  doc.setProperties({ title: `Cohort summary: ${safe(c.program)}`, subject: c.checkpoint, author: "PAVE", creator: "PAVE" });
 
   brand(l, l.left, 16);
   if (meta.logo) {
     const s = Math.min(40 / meta.logo.width, 14 / meta.logo.height);
-    doc.addImage(meta.logo.dataUrl, meta.logo.format, l.right - meta.logo.width * s, 14, meta.logo.width * s, meta.logo.height * s);
+    drawLogo(doc, meta.logo, l.right - meta.logo.width * s, 14, meta.logo.width * s, meta.logo.height * s);
   }
   l.y = 34;
   l.eyebrow("Cohort summary");
-  l.heading(`${c.program}`, 22);
+  fitCoverTitle(l, c.program, [22, 18], 2);
   l.y += 3;
   l.para(`${c.checkpoint} · ${c.submitted} of ${c.total} startups submitted${c.tenant ? ` · ${c.tenant}` : ""}`, l.left, undefined, 10.5, C.muted);
   l.y += 6;
@@ -441,7 +685,9 @@ export async function renderCohortSummary(c: CohortSummary, meta: Meta): Promise
   }
   l.y += 12;
 
-  if (c.delta.length) {
+  if (!c.showsChange) {
+    // An Evaluation-only program has no Endline: say nothing about change.
+  } else if (c.delta.length) {
     l.ensure(30);
     l.eyebrow("Benchmark to Endline change");
     l.y += 2;

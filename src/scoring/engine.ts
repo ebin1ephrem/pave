@@ -74,6 +74,17 @@ export interface DimensionScore {
   held: null | "anchor" | "silence" | "low_confidence";
   contradictions: string[];
   nextStage: { stage: number; needs: string[] } | null;
+  /**
+   * Stages below the awarded one that are not proven (empty when unbroken). For Stages 2 and 3 a
+   * real written answer also counts as proven; from Stage 4 up only proof does. Only checked
+   * when the awarded stage passed its own proof test: a written-answer or floor result is already
+   * LOW and says so.
+   */
+  unprovenBelow: number[];
+  /** What each stage in unprovenBelow still needs, as readable labels. */
+  unprovenNeeds: { stage: number; needs: string[] }[];
+  /** Highest stage reached with no gap below it. Equals `stage` when nothing is listed. */
+  unbrokenStage: number;
 }
 
 const PLACEHOLDERS = new Set([
@@ -136,23 +147,56 @@ function describe(items: EvidenceInput[], labels: Map<string, string>): string {
   return names.join(", ");
 }
 
+/** "2", "2 and 3", "2, 3 and 4". */
+function listStages(stages: number[]): string {
+  return stages.length <= 1 ? stages.join("") : `${stages.slice(0, -1).join(", ")} and ${stages[stages.length - 1]}`;
+}
+
+/** "Stage 3 has no proof of its own." or "Stages 2, 3 and 4 have no proof of their own." Empty when none. */
+export function unprovenSentence(unprovenBelow: number[]): string {
+  if (unprovenBelow.length === 0) return "";
+  if (unprovenBelow.length === 1) return `Stage ${unprovenBelow[0]} has no proof of its own.`;
+  return `Stages ${listStages(unprovenBelow)} have no proof of their own.`;
+}
+
+/** For founders: "To strengthen Stage 5, attach proof for Stages 2, 3 and 4." Empty when nothing is unproven. */
+export function strengthenHint(stage: number, unprovenBelow: number[]): string {
+  if (unprovenBelow.length === 0) return "";
+  return `To strengthen Stage ${stage}, attach proof for ${unprovenBelow.length === 1 ? "Stage" : "Stages"} ${listStages(unprovenBelow)}.`;
+}
+
+/** The plain note added to the rationale when stages below the awarded one have no proof of their own. */
+export function unprovenNote(unprovenBelow: number[], unbrokenStage: number): string {
+  if (unprovenBelow.length <= 1) return unprovenSentence(unprovenBelow);
+  return `${unprovenSentence(unprovenBelow)} A manager may lower this to Stage ${unbrokenStage}.`;
+}
+
 const DECLINE_WORD: Record<DeclineReason, string> = {
   loss: "a reported loss",
   pivot: "a reported pivot",
   over_scored: "disclosed earlier over-scoring",
 };
 
-function scoreDimension(
-  vpaf: Vpaf,
+/** One answer that claims a stage, and whether its written note is real (rules 3 and 4). */
+export interface WrittenClaim {
+  question: string;
+  stage: number;
+  narrated: boolean;
+}
+
+/**
+ * The answers in one dimension that claim a stage, with contradicted answers set aside (rule 4),
+ * and whether each one's note is real text. The scoring uses this, and so does the founder form's
+ * "this answer will not count" hint, so the two can never disagree.
+ */
+export function dimensionClaims(
   questions: QuestionBank,
   rules: ContradictionRule[],
-  labels: Map<string, string>,
   dimension: DimensionCode,
-  submission: Submission,
-): DimensionScore {
+  answers: AnswerInput[],
+): { claims: WrittenClaim[]; contradicted: Set<string>; contradictions: string[]; answered: QuestionBank["questions"] } {
   const own = questions.questions.filter((q) => q.dimension === dimension);
-  const byId = new Map(submission.answers.map((a) => [a.questionId, a]));
-  const anchor = submission.anchors?.[dimension] ?? null;
+  const byId = new Map(answers.map((a) => [a.questionId, a]));
   const optionOf = (questionId: string) => {
     const a = byId.get(questionId);
     return a?.optionId ?? null;
@@ -186,7 +230,28 @@ function scoreDimension(
       stage: q.options.find((o) => o.id === optionOf(q.id))?.stage ?? null,
       narrated: !isPlaceholder(byId.get(q.id)?.narrative),
     }))
-    .filter((c): c is { question: string; stage: number; narrated: boolean } => c.stage !== null);
+    .filter((c): c is WrittenClaim => c.stage !== null);
+  return { claims, contradicted, contradictions, answered };
+}
+
+/**
+ * Rule 3: a real written answer (not blank, placeholder or template text, and not contradicted)
+ * that claims this stage or higher covers Stages 2 and 3. From Stage 4 up, only proof does.
+ */
+export function writtenCovers(stage: number, claims: WrittenClaim[]): boolean {
+  return stage >= 2 && stage <= 3 && claims.some((c) => c.stage >= stage && c.narrated);
+}
+
+function scoreDimension(
+  vpaf: Vpaf,
+  questions: QuestionBank,
+  rules: ContradictionRule[],
+  labels: Map<string, string>,
+  dimension: DimensionCode,
+  submission: Submission,
+): DimensionScore {
+  const anchor = submission.anchors?.[dimension] ?? null;
+  const { claims, contradictions, answered } = dimensionClaims(questions, rules, dimension, submission.answers);
 
   // Proof available: this checkpoint's, plus earlier proof that still stands (rule 7).
   const lostQuestions = new Set(submission.answers.filter((a) => a.carry === "lost").map((a) => a.questionId));
@@ -202,8 +267,35 @@ function scoreDimension(
     review: e.review,
     carried: e.carried === true,
   });
+  /** Rule 3 (writtenCovers above), used both to award a stage without proof and to cover a stage below a proven one (rule 12). */
+  const coveredInWriting = (stage: number) => writtenCovers(stage, claims);
   const nextStageOf = (stage: number) =>
     stage >= 9 ? null : { stage: stage + 1, needs: checkStage(vpaf, labels, dimension, stage + 1, pool).missing };
+  /**
+   * Unproven lower stages: every stage from 2 to `stage - 1` that is not proven. A stage is proven
+   * when its own test is met by the pool (accepted, pending or weak proof; rejected proof is already
+   * out of the pool) or, for Stages 2 and 3 only, by a real written answer. Coverage by a written
+   * answer never raises confidence: confidence comes from the proof for the awarded stage.
+   */
+  const gapsBelow = (stage: number) => {
+    const unprovenNeeds: { stage: number; needs: string[] }[] = [];
+    for (let s = 2; s < stage; s++) {
+      if (coveredInWriting(s)) continue;
+      const check = checkStage(vpaf, labels, dimension, s, pool);
+      if (!check.met) unprovenNeeds.push({ stage: s, needs: check.missing });
+    }
+    const unprovenBelow = unprovenNeeds.map((n) => n.stage);
+    const first = unprovenBelow[0];
+    return { unprovenBelow, unprovenNeeds, unbrokenStage: first === undefined ? stage : first - 1 };
+  };
+  const noGaps = (stage: number) => ({ unprovenBelow: [] as number[], unprovenNeeds: [] as { stage: number; needs: string[] }[], unbrokenStage: stage });
+  /** A held stage is checked for gaps only when it passes its own test with the proof in the pool. */
+  const gapsBelowHeld = (stage: number) => (stage >= 2 && checkStage(vpaf, labels, dimension, stage, pool).met ? gapsBelow(stage) : noGaps(stage));
+  const withNote = (rationale: string, g: ReturnType<typeof gapsBelow>) => {
+    const note = unprovenNote(g.unprovenBelow, g.unbrokenStage);
+    return note ? `${rationale} ${note}` : rationale;
+  };
+
   const missingBetween = (from: number, to: number) => {
     const out: string[] = [];
     for (let s = from; s <= Math.min(to, 9); s++) {
@@ -215,13 +307,15 @@ function scoreDimension(
   // Rule 9 (silence): a dimension not addressed holds at its anchor, or sits at Stage 1.
   if (answered.length === 0) {
     const stage = anchor?.stage ?? 1;
+    // Held at the anchor: gaps are checked below the held stage, with the carried proof in the pool.
+    const gaps = anchor ? gapsBelowHeld(stage) : noGaps(stage);
     return {
       dimension,
       stage,
       computedStage: 1,
       confidence: "LOW",
       rationale: anchor
-        ? `Not addressed at this checkpoint; held at Stage ${stage} from the previous checkpoint.`
+        ? withNote(`Not addressed at this checkpoint; held at Stage ${stage} from the previous checkpoint.`, gaps)
         : "Not addressed: no answers were given, so it is scored at Stage 1.",
       evidenceUsed: [],
       evidenceMissing: missingBetween(stage + 1, stage + 1),
@@ -229,6 +323,7 @@ function scoreDimension(
       held: anchor ? "silence" : null,
       contradictions,
       nextStage: nextStageOf(stage),
+      ...gaps,
     };
   }
 
@@ -246,7 +341,7 @@ function scoreDimension(
       break;
     }
     // A written answer alone can carry the Explore band (Stages 2-3), at low confidence.
-    if (s <= 3 && claims.some((c) => c.stage >= s && c.narrated)) {
+    if (coveredInWriting(s)) {
       passed = s;
       mode = "narrative";
       break;
@@ -256,10 +351,11 @@ function scoreDimension(
   // Rule 2: weak proof scores one stage lower.
   const computed = mode === "weak" ? Math.max(1, passed - 1) : passed;
 
-  // Rule 6: confidence.
-  let confidence: Confidence =
+  // Rule 6: confidence in the proof behind the awarded stage. Only this drives the checkpoint
+  // hold (rule 10). The confidence shown to people is worked out further down.
+  let proofConfidence: Confidence =
     mode === "strong" ? "HIGH" : mode === "pending" || mode === "weak" ? "MEDIUM" : "LOW";
-  if (contradictions.length > 0) confidence = "LOW";
+  if (contradictions.length > 0) proofConfidence = "LOW";
 
   const proof = describe(used, labels);
   let rationale: string;
@@ -280,7 +376,9 @@ function scoreDimension(
     const explicitDecline = decline && !isPlaceholder(decline.note) && decline.note.trim().length >= 10 ? decline : null;
     if (explicitDecline && computed < anchor.stage) {
       rationale = `Lowered from Stage ${anchor.stage} on ${DECLINE_WORD[explicitDecline.reason]}. ${rationale}`;
-    } else if (confidence === "LOW") {
+    } else if (proofConfidence === "LOW") {
+      // The hold reads proofConfidence only, never the displayed confidence: gaps below a proven
+      // stage must not freeze it at the previous checkpoint.
       stage = anchor.stage;
       held = "low_confidence";
       rationale = `Held at Stage ${anchor.stage} from the previous checkpoint: the new answers have low confidence. ${rationale}`;
@@ -290,6 +388,20 @@ function scoreDimension(
       rationale = `Held at Stage ${anchor.stage} from the previous checkpoint: there is no proof of loss, pivot or earlier over-scoring. ${rationale}`;
     }
   }
+
+  // Rule 12: unproven lower stages. Only a stage that passed its own proof test is checked; a
+  // written-answer or floor result is already LOW and says why. A stage held at the anchor is
+  // checked at the held stage, with the carried proof, if that stage passes its own test.
+  const gaps =
+    held === null
+      ? mode === "strong" || mode === "pending" || mode === "weak"
+        ? gapsBelow(stage)
+        : noGaps(stage)
+      : gapsBelowHeld(stage);
+  rationale = withNote(rationale, gaps);
+
+  // Gaps below the awarded stage lower the confidence shown to people. They never hold or cap the stage.
+  const confidence: Confidence = gaps.unprovenBelow.length > 0 && stage > gaps.unbrokenStage ? "LOW" : proofConfidence;
 
   return {
     dimension,
@@ -303,6 +415,7 @@ function scoreDimension(
     held,
     contradictions,
     nextStage: nextStageOf(stage),
+    ...gaps,
   };
 }
 

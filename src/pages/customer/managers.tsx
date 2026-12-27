@@ -66,7 +66,7 @@ export default function CustomerManagers() {
           {result ? <div className="mt-3"><Notice tone={result.tone}>{result.text}</Notice></div> : null}
         </Card>
 
-        <LoadState loading={loading} error={error}>
+        <LoadState loading={loading} error={error} onRetry={reload}>
           {data && data.members.length === 0 ? (
             <EmptyState icon={Users} title="No one here yet" body="Invite your first manager above." />
           ) : (

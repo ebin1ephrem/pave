@@ -31,10 +31,7 @@ export function FaqList({ items }: { items: FaqItem[] }) {
 }
 
 export default function Faq() {
-  usePageMeta(
-    "PAVE FAQ — questions from startup programs",
-    "Answers to common questions about PAVE: who fills in the assessment, what counts as evidence, how scores change and who can see the data.",
-  );
+  usePageMeta("/faq");
   return (
     <>
       <PageHero eyebrow="FAQ" title="Questions programs ask." />

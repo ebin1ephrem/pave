@@ -1,5 +1,8 @@
-import { supabase } from "@/lib/supabase";
+import { functionHeaders } from "@/lib/function-region";
+import { SUPABASE_URL, supabase } from "@/lib/supabase";
 import type { CheckpointSetup, CheckpointStatus, CheckpointType, Window } from "@/founder/api";
+import { profilesBlock } from "@/reports/retention";
+import { emailUsSentence } from "@/site/config";
 
 function db() {
   if (!supabase) throw new Error("PAVE is not connected to its database.");
@@ -15,17 +18,55 @@ export interface EmailResult {
   detail: string | null;
 }
 
+/** Calls the server function and returns its whole answer. Throws its error message on failure. */
+export async function paveCall<T>(action: string, body: Record<string, unknown>): Promise<T> {
+  const { data: session } = await db().auth.getSession();
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/pave`, {
+    method: "POST",
+    headers: functionHeaders({ "Content-Type": "application/json", Authorization: `Bearer ${session.session?.access_token ?? ""}` }),
+    body: JSON.stringify({ action, ...body }),
+  });
+  const json = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(json.error ?? "That did not work. Try again.");
+  return json;
+}
+
 /** Calls the server function for actions that create accounts or send email. */
 export async function pave(action: string, body: Record<string, unknown>): Promise<EmailResult[]> {
-  const { data: session } = await db().auth.getSession();
-  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL || "https://osgporxbqlmrufqyborv.supabase.co"}/functions/v1/pave`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.session?.access_token ?? ""}` },
-    body: JSON.stringify({ action, origin: window.location.origin, ...body }),
-  });
-  const json = (await res.json().catch(() => ({}))) as { error?: string; emails?: EmailResult[] };
-  if (!res.ok) throw new Error(json.error ?? "That did not work. Try again.");
-  return json.emails ?? [];
+  return (await paveCall<{ emails?: EmailResult[] }>(action, body)).emails ?? [];
+}
+
+/**
+ * The change itself was saved, but the server could not send its emails. Callers refresh what they
+ * show (the change is real) and show the message, which says both: "Opened, but the emails could not
+ * be sent: <reason>".
+ */
+export class EmailsNotSent extends Error {
+  readonly reason: string;
+  constructor(done: string, reason: string) {
+    super(`${done}, but the emails could not be sent: ${reason}`);
+    this.name = "EmailsNotSent";
+    this.reason = reason;
+  }
+}
+
+/**
+ * Why the email step failed, in words a manager can read. The server answers with sentences written
+ * for people; a request that never reached it (fetch throws a TypeError) gets a sentence of our own.
+ */
+export function plainEmailReason(e: unknown): string {
+  if (e instanceof TypeError || !(e instanceof Error) || !e.message.trim()) return "the email service could not be reached. Check your connection and try again.";
+  return e.message.trim();
+}
+
+/** The email step of an action whose change is already saved: a failure becomes EmailsNotSent. */
+export async function emailAfterSave(done: string, action: string, body: Record<string, unknown>): Promise<EmailResult[]> {
+  try {
+    return await pave(action, body);
+  } catch (e) {
+    console.error(`PAVE: ${action} saved, but its emails failed`, e);
+    throw new EmailsNotSent(done, plainEmailReason(e));
+  }
 }
 
 /** One sentence describing what happened to the emails of an action. */
@@ -37,12 +78,12 @@ export function describeEmails(emails: EmailResult[]): string {
   const parts = [];
   if (sent) parts.push(`${sent} email${sent > 1 ? "s" : ""} sent`);
   const skippedRow = emails.find((e) => e.status === "skipped");
-  if (skippedRow) {
-    const why = /reserved/i.test(skippedRow.detail ?? "") ? "the address is a reserved test address" : "no email provider is set up";
-    parts.push(`${skipped} not sent because ${why}`);
-  }
+  const noProvider = !!skippedRow && !/reserved/i.test(skippedRow.detail ?? "");
+  if (skippedRow) parts.push(`${skipped} not sent because ${noProvider ? "no email provider is set up" : "the address is a reserved test address"}`);
   if (failed.length) parts.push(`${failed.length} failed (${failed[0]!.detail ?? "unknown reason"})`);
-  return parts.join("; ") + ".";
+  // Nobody hears about it by email, so say how they get in anyway and who can fix the email.
+  const next = noProvider ? ` They were not emailed. They can sign in at /sign-in with this address. ${emailUsSentence()}`.trimEnd() : "";
+  return parts.join("; ") + "." + next;
 }
 
 export interface Person {
@@ -132,19 +173,72 @@ export async function listPrograms(tenantId: string): Promise<ProgramRow[]> {
   }));
 }
 
+/**
+ * Creates a program and returns its id with the dates as the database stored them, so the caller
+ * can confirm they are the ones entered. Only the super admin may (see the programs_insert policy).
+ */
 export async function createProgram(
   tenantId: string,
   input: { name: string; start_date: string; end_date: string; sector_tags: string[] },
-): Promise<void> {
-  const { error } = await db().from("programs").insert({
-    tenant_id: tenantId,
-    name: input.name.trim(),
-    start_date: input.start_date || null,
-    end_date: input.end_date || null,
-    sector_tags: input.sector_tags,
-    status: "active",
-  });
+): Promise<{ id: string; start_date: string | null; end_date: string | null }> {
+  const { data, error } = await db()
+    .from("programs")
+    .insert({
+      tenant_id: tenantId,
+      name: input.name.trim(),
+      start_date: input.start_date || null,
+      end_date: input.end_date || null,
+      sector_tags: input.sector_tags,
+      status: "active",
+    })
+    .select("id, start_date, end_date")
+    .single();
   fail(error);
+  return data as { id: string; start_date: string | null; end_date: string | null };
+}
+
+// Changing a program --------------------------------------------------------------
+
+export type ProgramStatus = "draft" | "active" | "completed" | "archived";
+/** The values of the program_status type, in the order they are offered. */
+export const PROGRAM_STATUSES: ProgramStatus[] = ["draft", "active", "completed", "archived"];
+export const statusLabel = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+
+/**
+ * Merstra admin only: changes a program's status or organisation through admin_update_program,
+ * which checks the caller itself. The server's own message is shown when it refuses (for example
+ * moving a program that has startups enrolled).
+ */
+export async function adminUpdateProgram(programId: string, changes: { status?: ProgramStatus; tenant_id?: string }): Promise<void> {
+  const { error } = await db().rpc("admin_update_program", { _program: programId, _changes: changes });
+  fail(error);
+}
+
+/**
+ * Merstra admin only (programs_delete policy): deletes a program and, through the database, its
+ * enrollments, answers, evidence and scores. Refused by the server while stored profiles exist.
+ */
+export async function deleteProgram(programId: string): Promise<void> {
+  const { data, error } = await db().from("programs").delete().eq("id", programId).select("id");
+  fail(error);
+  if (!data?.length) throw new Error("The program was not deleted. Only a Merstra admin can delete a program.");
+}
+
+/**
+ * The customer admin's (and the program's managers') edit: name, dates and sector tags only, the
+ * columns they may update (programs_update policy and the column grant).
+ */
+export async function updateProgramDetails(
+  programId: string,
+  input: { name: string; start_date: string; end_date: string; sector_tags: string[] },
+): Promise<void> {
+  const { data, error } = await db()
+    .from("programs")
+    .update({ name: input.name.trim(), start_date: input.start_date, end_date: input.end_date, sector_tags: input.sector_tags })
+    .eq("id", programId)
+    .select("id");
+  fail(error);
+  if (!data?.length) throw new Error("Not saved. You cannot change this program.");
 }
 
 export async function assignManager(programId: string, userId: string): Promise<void> {
@@ -204,10 +298,107 @@ export async function addStartup(programId: string, name: string, sector: string
 export const inviteFounder = (startupId: string, email: string, fullName: string) =>
   pave("invite_founder", { startup_id: startupId, email, full_name: fullName });
 
+// Bulk upload (see src/ops/startup-import.ts and src/ops/founder-invites.ts) ----------
+
+export interface ImportStartupInput {
+  line: number;
+  name: string;
+  sector: string | null;
+  website: string | null;
+  founded_year: number | null;
+}
+
+/** Creates the startups of an upload and enrolls them in the program in one transaction: all or none. */
+export async function importStartups(programId: string, rows: ImportStartupInput[]): Promise<{ line: number; startupId: string }[]> {
+  const { data, error } = await db().rpc("import_startups", { _program: programId, _rows: rows });
+  fail(error);
+  return ((data ?? []) as { row_line: number; new_startup_id: string }[]).map((r) => ({ line: r.row_line, startupId: r.new_startup_id }));
+}
+
+export interface LinkResult {
+  line: number;
+  startup_id: string;
+  email: string | null;
+  status: "held" | "queued" | "sent" | "skipped" | "failed";
+  detail: string | null;
+}
+
+/** Links founders to their new startups (at most 50 per call) and holds or sends their invitations. */
+export async function linkFounders(
+  programId: string,
+  hold: boolean,
+  founders: { line: number; startup_id: string; email: string; full_name: string }[],
+): Promise<LinkResult[]> {
+  return (await paveCall<{ founders?: LinkResult[] }>("link_founders", { program_id: programId, hold, founders })).founders ?? [];
+}
+
+/** Sends up to 50 held invitations of the program; `remaining` is how many are still held. */
+export async function releaseInvites(programId: string): Promise<{ emails: EmailResult[]; remaining: number }> {
+  const r = await paveCall<{ emails?: EmailResult[]; remaining?: number }>("release_invites", { program_id: programId });
+  return { emails: r.emails ?? [], remaining: r.remaining ?? 0 };
+}
+
+export interface FounderInvite {
+  startupId: string;
+  userId: string;
+  email: string | null;
+  /** Null when the founder was never invited. */
+  status: "queued" | "held" | "sent" | "skipped" | "failed" | null;
+  detail: string | null;
+}
+
+/** The latest invitation of each founder in the program. */
+export async function listProgramInvites(programId: string): Promise<FounderInvite[]> {
+  const { data, error } = await db().rpc("program_invites", { _program: programId });
+  fail(error);
+  return ((data ?? []) as { startup_id: string; user_id: string; email: string | null; status: FounderInvite["status"]; detail: string | null }[]).map((r) => ({
+    startupId: r.startup_id,
+    userId: r.user_id,
+    email: r.email,
+    status: r.status,
+    detail: r.detail,
+  }));
+}
+
+/** Shown instead of reopening when founders could not act on it. */
+export const WINDOW_CLOSED = "This checkpoint's window is closed. Open the window on the Checkpoints page first, then reopen.";
+
+/** Thrown before anything changes: the checkpoint's window is closed, so a reopen would help nobody. */
+export class WindowClosed extends Error {
+  constructor() {
+    super(WINDOW_CLOSED);
+    this.name = "WindowClosed";
+  }
+}
+
+/**
+ * Whether the window for this checkpoint's program and type is open. Founders can change a
+ * checkpoint only while it is, so reopening one with the window closed would email them about
+ * something they cannot do. A type with no window row has never been opened.
+ */
+export async function checkpointWindowOpen(checkpointId: string): Promise<boolean> {
+  const cp = await db().from("checkpoints").select("type, enrollments(program_id)").eq("id", checkpointId).maybeSingle();
+  fail(cp.error);
+  const row = cp.data as unknown as { type: CheckpointType; enrollments: { program_id: string } | { program_id: string }[] | null } | null;
+  const enrollment = Array.isArray(row?.enrollments) ? row.enrollments[0] : row?.enrollments;
+  if (!row || !enrollment) throw new Error("That checkpoint could not be found.");
+  const w = await db().from("checkpoint_windows").select("is_open").eq("program_id", enrollment.program_id).eq("type", row.type).maybeSingle();
+  fail(w.error);
+  return (w.data as { is_open?: boolean } | null)?.is_open === true;
+}
+
+/** Throws WindowClosed when the checkpoint's window is closed; nothing has changed at that point. */
+export async function assertWindowOpen(checkpointId: string): Promise<void> {
+  if (!(await checkpointWindowOpen(checkpointId))) throw new WindowClosed();
+}
+
+/** Reopens a submitted checkpoint and emails its founders. Refused (WindowClosed) while its window is closed. */
 export async function reopenCheckpoint(checkpointId: string, note: string): Promise<EmailResult[]> {
+  await assertWindowOpen(checkpointId);
   const { error } = await db().rpc("reopen_checkpoint", { _checkpoint: checkpointId });
   fail(error);
-  return pave("notify_checkpoint_reopened", { checkpoint_id: checkpointId, note });
+  // Reopened from here on: an email failure must not read as if nothing happened.
+  return emailAfterSave("Reopened", "notify_checkpoint_reopened", { checkpoint_id: checkpointId, note });
 }
 
 export async function exportStartup(startupId: string, name: string): Promise<void> {
@@ -221,8 +412,32 @@ export async function exportStartup(startupId: string, name: string): Promise<vo
   URL.revokeObjectURL(a.href);
 }
 
-/** Removes a startup's stored files, then every record of it. Cannot be undone. */
+/**
+ * Removes one founder from one startup (public.remove_founder) and returns how many founders are
+ * left. Their account, and everything the startup holds, stays. The database refuses the last
+ * founder and anyone who is not a manager of the startup's program or its customer admin.
+ */
+export async function removeFounder(startupId: string, founderId: string): Promise<number> {
+  const { data, error } = await db().rpc("remove_founder", { _startup: startupId, _founder: founderId });
+  fail(error);
+  return Number(data);
+}
+
+/**
+ * Removes a startup's stored files, then every record of it. Cannot be undone. A startup with stored
+ * profiles cannot be deleted (the database refuses); that is checked first, so no evidence file is
+ * removed from a startup whose records must stay.
+ */
 export async function deleteStartup(startupId: string): Promise<void> {
+  const enrollments = await db().from("enrollments").select("id").eq("startup_id", startupId);
+  fail(enrollments.error);
+  const ids = (enrollments.data ?? []).map((e) => e.id as string);
+  if (ids.length) {
+    const reports = await db().from("reports").select("id", { count: "exact", head: true }).in("enrollment_id", ids);
+    fail(reports.error);
+    const block = profilesBlock(reports.count ?? 0);
+    if (block) throw new Error(block);
+  }
   const paths = await db().rpc("startup_file_paths", { _startup: startupId });
   fail(paths.error);
   const list = (paths.data ?? []) as string[];
@@ -248,80 +463,33 @@ export async function setCheckpointSetup(programId: string, setup: CheckpointSet
   fail(error);
 }
 
-/** Saves a window. Opening one emails every founder in the program. */
+/**
+ * Saves a window. Opening one emails every founder in the program. If the window was saved but the
+ * emails failed, this throws EmailsNotSent: the window is open all the same.
+ */
 export async function saveWindow(programId: string, type: CheckpointType, next: Window, wasOpen: boolean): Promise<EmailResult[] | null> {
   const { error } = await db()
     .from("checkpoint_windows")
     .upsert({ program_id: programId, type, is_open: next.is_open, due_date: next.due_date || null });
   fail(error);
-  if (next.is_open && !wasOpen) return pave("notify_checkpoint_opened", { program_id: programId, type });
+  if (next.is_open && !wasOpen) return emailAfterSave("Opened", "notify_checkpoint_opened", { program_id: programId, type });
   return null;
 }
 
-// CSV ---------------------------------------------------------------------------
+// Download records (see public.log_export) -------------------------------------
 
-/** Minimal CSV reader: commas, quoted fields, doubled quotes, CRLF. */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let quoted = false;
-  const src = text.replace(/^﻿/, "");
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i]!;
-    if (quoted) {
-      if (c === '"' && src[i + 1] === '"') {
-        field += '"';
-        i++;
-      } else if (c === '"') quoted = false;
-      else field += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ",") {
-      row.push(field);
-      field = "";
-    } else if (c === "\n" || c === "\r") {
-      if (c === "\r" && src[i + 1] === "\n") i++;
-      row.push(field);
-      field = "";
-      if (row.some((f) => f.trim())) rows.push(row);
-      row = [];
-    } else field += c;
-  }
-  row.push(field);
-  if (row.some((f) => f.trim())) rows.push(row);
-  return rows;
+export type ExportKind = "cohort_csv" | "delta_csv" | "gaps_csv" | "report_download";
+
+export const EXPORT_NOT_RECORDED = "This download could not be recorded, so it did not start. Try again.";
+
+/** Records a download in the audit log. The download should start only if this succeeds. */
+export async function logExport(kind: ExportKind, id: string): Promise<void> {
+  const { error } = await db().rpc("log_export", { _kind: kind, _id: id });
+  if (error) throw new Error(EXPORT_NOT_RECORDED);
 }
 
-export interface CsvStartup {
-  line: number;
-  name: string;
-  sector: string;
-  founderEmail: string;
-  founderName: string;
-  problem: string | null;
-}
-
-export const CSV_TEMPLATE = "startup_name,sector,founder_email,founder_name\nExample Labs,agritech,founder@example.org,Asha Example\n";
-
-export function readStartupCsv(text: string): { rows: CsvStartup[]; error: string | null } {
-  const table = parseCsv(text);
-  if (table.length < 2) return { rows: [], error: "The file has no rows under the header." };
-  const header = table[0]!.map((h) => h.trim().toLowerCase());
-  const col = (name: string) => header.indexOf(name);
-  if (col("startup_name") === -1 || col("founder_email") === -1) {
-    return { rows: [], error: "The first row must name the columns: startup_name, sector, founder_email, founder_name." };
-  }
-  if (table.length > 201) return { rows: [], error: "Upload at most 200 startups at a time." };
-  const get = (r: string[], name: string) => (col(name) === -1 ? "" : (r[col(name)] ?? "").trim());
-  const rows = table.slice(1).map((r, i) => {
-    const name = get(r, "startup_name");
-    const founderEmail = get(r, "founder_email").toLowerCase();
-    const problem = !name
-      ? "Startup name is missing"
-      : founderEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(founderEmail)
-        ? "Founder email is not valid"
-        : null;
-    return { line: i + 2, name, sector: get(r, "sector"), founderEmail, founderName: get(r, "founder_name"), problem };
-  });
-  return { rows, error: null };
+/** Records the download, then starts it. Rejects with EXPORT_NOT_RECORDED and starts nothing if recording fails. */
+export async function recordedDownload(kind: ExportKind, id: string, download: () => void): Promise<void> {
+  await logExport(kind, id);
+  download();
 }

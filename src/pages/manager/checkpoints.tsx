@@ -1,7 +1,7 @@
 import { CalendarClock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSession } from "@/auth/session";
-import { EmptyState } from "@/components/patterns/empty-state";
+import { NoProgram } from "@/components/patterns/no-program";
 import { LoadState, Notice } from "@/components/patterns/notice";
 import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +11,7 @@ import { Hint, Input, Label } from "@/components/ui/input";
 import { CHECKPOINT_SETUPS, type CheckpointSetup, type CheckpointType, type Window } from "@/founder/api";
 import { useCheckpoints } from "@/lib/checkpoints";
 import { useLoad } from "@/lib/use-load";
-import { describeEmails, listWindows, saveWindow, setCheckpointSetup } from "@/ops/api";
+import { describeEmails, EmailsNotSent, listWindows, saveWindow, setCheckpointSetup } from "@/ops/api";
 
 export default function ManagerCheckpoints() {
   const { user, programId } = useSession();
@@ -28,9 +28,9 @@ export default function ManagerCheckpoints() {
       />
       <PageBody>
         {!key ? (
-          <EmptyState icon={CalendarClock} title="No program selected" body="You are not assigned to a program yet." />
+          <NoProgram icon={CalendarClock} />
         ) : (
-          <LoadState loading={loading} error={error}>
+          <LoadState loading={loading} error={error} onRetry={reload}>
             <SetupCard programId={key} onSaved={reload} />
             <div className={`mt-6 grid gap-4 ${types.length === 3 ? "lg:grid-cols-3" : types.length === 2 ? "lg:grid-cols-2" : "lg:max-w-[440px]"}`}>
               {types.map((type) => (
@@ -125,7 +125,14 @@ function WindowCard({ programId, type, current, onSaved }: { programId: string; 
       });
       onSaved();
     } catch (err) {
-      setResult({ tone: "error", text: err instanceof Error ? err.message : "That did not work." });
+      if (err instanceof EmailsNotSent) {
+        // The window is open; only the emails failed. Show it as open so it is not opened twice.
+        // There is no deduplicated resend for this email, so the message is all we offer.
+        setResult({ tone: "error", text: err.message });
+        onSaved();
+      } else {
+        setResult({ tone: "error", text: err instanceof Error ? err.message : "That did not work." });
+      }
     } finally {
       setBusy(false);
     }
@@ -140,7 +147,7 @@ function WindowCard({ programId, type, current, onSaved }: { programId: string; 
       <div className="mt-4">
         <Label htmlFor={`due-${type}`}>Due date</Label>
         <Input id={`due-${type}`} type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-        <Hint className="mt-1.5">Founders who have not submitted get one reminder in the three days before this date.</Hint>
+        <Hint className="mt-1.5">Founders who have not submitted get reminders 7 and 3 days before this date, and once when it is overdue.</Hint>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         {current.is_open ? (

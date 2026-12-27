@@ -75,9 +75,9 @@ export function CommentThread({
       {canPost ? (
         <form onSubmit={onSubmit} className="grid gap-2">
           <Label htmlFor={id} className="sr-only">Add a comment on {dimensionName}</Label>
-          <Textarea id={id} className="min-h-[64px]" placeholder={`Comment on ${dimensionName}`} value={body} onChange={(e) => setBody(e.target.value)} maxLength={4000} />
+          <Textarea id={id} className="min-h-[64px] max-sm:resize-none" placeholder={`Comment on ${dimensionName}`} value={body} onChange={(e) => setBody(e.target.value)} maxLength={4000} />
           {error ? <Notice tone="error">{error}</Notice> : null}
-          <div><Button size="sm" variant="secondary" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : "Post comment"}</Button></div>
+          <div><Button size="sm" variant="secondary" type="submit" className="max-sm:min-h-11" disabled={busy || !body.trim()}>{busy ? "Posting…" : "Post comment"}</Button></div>
         </form>
       ) : null}
     </div>

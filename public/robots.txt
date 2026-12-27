@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /founder
+Disallow: /manager
+Disallow: /admin
+
+Sitemap: https://getpave.si/sitemap.xml

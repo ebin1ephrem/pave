@@ -35,6 +35,15 @@ export const NAV: Record<Role, NavSection[]> = {
       title: "Your venture",
       items: [
         {
+          label: "Startup",
+          href: "/founder/profile",
+          icon: Building2,
+          empty: {
+            title: "No startup yet",
+            body: "Your startup's details, founders and checkpoints appear here once you are added to a startup.",
+          },
+        },
+        {
           label: "Overview",
           href: "/founder",
           icon: LayoutDashboard,
@@ -57,7 +66,7 @@ export const NAV: Record<Role, NavSection[]> = {
           href: "/founder/evidence",
           icon: FolderOpen,
           empty: {
-            title: "No evidence uploaded",
+            title: "No evidence attached yet",
             body: "Files and links you attach to your answers are listed here, with your manager's review of each.",
           },
         },
@@ -140,7 +149,7 @@ export const NAV: Record<Role, NavSection[]> = {
           icon: Layers,
           empty: {
             title: "No programs yet",
-            body: "Create a program with its dates and sector tags, then assign the managers who will run it.",
+            body: "Merstra sets up your programs. Assign the managers who will run each one.",
           },
         },
         {
@@ -158,6 +167,18 @@ export const NAV: Record<Role, NavSection[]> = {
       title: "Selected program",
       items: [
         {
+          label: "Cohort",
+          href: "/manager",
+          icon: Grid3x3,
+          empty: { title: "No submissions yet", body: "The startup-by-dimension grid fills in as founders submit the open checkpoint." },
+        },
+        {
+          label: "Evidence gaps",
+          href: "/manager/evidence-gaps",
+          icon: FileSearch,
+          empty: { title: "No gaps to show", body: "Claims with missing or weak evidence are listed here once founders have submitted." },
+        },
+        {
           label: "Startups",
           href: "/manager/startups",
           icon: Users,
@@ -168,6 +189,12 @@ export const NAV: Record<Role, NavSection[]> = {
           href: "/manager/checkpoints",
           icon: CalendarClock,
           empty: { title: "No checkpoint opened", body: "Open the Benchmark with a due date to let founders start." },
+        },
+        {
+          label: "Profiles",
+          href: "/manager/profiles",
+          icon: FileText,
+          empty: { title: "No profiles generated", body: "Venture Progression Profiles you generate for a checkpoint are stored and listed here." },
         },
       ],
     },
@@ -183,6 +210,12 @@ export const NAV: Record<Role, NavSection[]> = {
           empty: { title: "No tenants yet", body: "Each customer organisation is an isolated tenant. Create the first one to begin." },
         },
         {
+          label: "Programs",
+          href: "/admin/programs",
+          icon: Layers,
+          empty: { title: "No programs yet", body: "Create a program for an organisation and invite the managers who will run it." },
+        },
+        {
           label: "Cohort",
           href: "/manager",
           icon: Grid3x3,
@@ -193,6 +226,12 @@ export const NAV: Record<Role, NavSection[]> = {
           href: "/manager/evidence-gaps",
           icon: FileSearch,
           empty: { title: "No gaps to show", body: "Choose a program in the bar above." },
+        },
+        {
+          label: "Profiles",
+          href: "/manager/profiles",
+          icon: FileText,
+          empty: { title: "No profiles generated", body: "Choose a program in the bar above." },
         },
         {
           label: "Aggregate",
@@ -208,15 +247,6 @@ export const NAV: Record<Role, NavSection[]> = {
     {
       title: "Governance",
       items: [
-        {
-          label: "Framework",
-          href: "/admin/framework",
-          icon: Grid3x3,
-          empty: {
-            title: "Framework viewer not built yet",
-            body: "The six dimensions and nine stages of the current framework version will be shown here.",
-          },
-        },
         {
           label: "Audit log",
           href: "/admin/audit",

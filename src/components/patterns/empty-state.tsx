@@ -9,7 +9,7 @@ export function EmptyState({
 }: {
   icon?: LucideIcon;
   title: string;
-  body: string;
+  body: ReactNode;
   action?: ReactNode;
 }) {
   return (

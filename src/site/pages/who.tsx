@@ -30,15 +30,12 @@ const SEGMENTS = [
     icon: Landmark,
     title: "Government and donor-funded programs",
     problem: "Many implementing partners, each reporting in its own format.",
-    pave: "The same six dimensions and nine stages across every partner, with evidence behind each figure.",
+    pave: "The same six dimensions and nine stages across every partner, measured by the same rules.",
   },
 ];
 
 export default function WhoItsFor() {
-  usePageMeta(
-    "PAVE for incubators, accelerators, universities and government programs",
-    "How startup support programs use PAVE to baseline their ventures, direct support and report results to funders.",
-  );
+  usePageMeta("/who-its-for");
 
   return (
     <>
@@ -77,8 +74,7 @@ export default function WhoItsFor() {
             <Lightbulb className="size-6" strokeWidth={1.7} aria-hidden="true" />
           </span>
           <div>
-            <p className="eyebrow">For founders</p>
-            <h2 className="display-md mt-2.5">Founders</h2>
+            <h2 className="display-md">Founders</h2>
             <p className="lede mt-4 max-w-[64ch]">
               You get a clear picture of where your venture stands, what proof is missing, and what to do in the next 90 days.
               Your program invites you; there is nothing to buy.

@@ -5,18 +5,21 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { SITE, contactFor } from "@/site/config";
 import { PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
-import { submitDemoRequest, validateDemoRequest, type DemoErrors, type DemoRequest } from "@/site/demo-request";
-
-export const ORG_TYPES = [
-  "Incubator",
-  "Accelerator",
-  "University",
-  "Government or donor program",
-  "Investor",
-  "Other",
-] as const;
-
-export const VOLUMES = ["Up to 25", "26–100", "101–500", "More than 500"] as const;
+import { TurnstileWidget } from "@/site/components/turnstile-widget";
+import { turnstileSiteKey } from "@/site/turnstile";
+import {
+  failureMessage,
+  HONEYPOT_FIELD,
+  leadHost,
+  ORG_TYPES,
+  PHONE_HINT,
+  submitDemoRequest,
+  utmFrom,
+  validateDemoRequest,
+  VOLUMES,
+  type DemoErrors,
+  type DemoRequest,
+} from "@/site/demo-request";
 
 const INTEREST_NOTE: Record<string, string> = {
   "emerging-markets": "I'd like to check eligibility for the Emerging Markets Edition.",
@@ -43,10 +46,6 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 export default function Demo() {
-  usePageMeta(
-    "Book a PAVE demo",
-    `See PAVE with your own program in mind. Book a ${SITE.demoMinutes}-minute demo with the Merstra team.`,
-  );
   const [params] = useSearchParams();
   const [form, setForm] = useState<DemoRequest>({
     fullName: "",
@@ -55,12 +54,28 @@ export default function Demo() {
     role: "",
     orgType: "",
     country: "",
+    phone: "",
     volume: "",
     message: INTEREST_NOTE[params.get("interest") ?? ""] ?? "",
     consent: false,
   });
   const [errors, setErrors] = useState<DemoErrors>({});
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  // The confirmation state is kept out of search results.
+  usePageMeta("/demo", { noindex: status === "sent" });
+  const [honeypot, setHoneypot] = useState("");
+  const siteKey = turnstileSiteKey();
+  const [token, setToken] = useState<string | null>(null);
+  // Each check's token works once: a new attempt number remounts the widget for a fresh check.
+  const [attempt, setAttempt] = useState(0);
+  const [checkPending, setCheckPending] = useState(false);
+  const failure = failureMessage();
+
+  const focusFirst = (found: DemoErrors) => {
+    const first = Object.keys(found)[0];
+    if (first) document.getElementById(`demo-${first}`)?.focus();
+    return Boolean(first);
+  };
 
   const set = <K extends keyof DemoRequest>(key: K, value: DemoRequest[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -71,19 +86,36 @@ export default function Demo() {
     e.preventDefault();
     const found = validateDemoRequest(form);
     setErrors(found);
-    const first = Object.keys(found)[0];
-    if (first) {
-      document.getElementById(`demo-${first}`)?.focus();
+    if (focusFirst(found)) return;
+    if (siteKey && !token) return setCheckPending(true);
+    setCheckPending(false);
+    setStatus("sending");
+    const result = await submitDemoRequest(form, {
+      honeypot,
+      language: navigator.language || null,
+      utm: utmFrom(window.location.search),
+      turnstileToken: token ?? "",
+    });
+    if (result.ok) return setStatus("sent");
+    setToken(null);
+    setAttempt((n) => n + 1);
+    // The server checks again (for example, email typos); show its field errors like the browser's own.
+    if (result.errors) {
+      setErrors(result.errors);
+      setStatus("idle");
+      focusFirst(result.errors);
       return;
     }
-    setStatus("sending");
-    setStatus((await submitDemoRequest(form)) ? "sent" : "failed");
+    setStatus("failed");
   };
 
-  const err = (key: keyof DemoRequest) => ({
-    "aria-invalid": errors[key] ? true : undefined,
-    "aria-describedby": errors[key] ? `demo-${key}-error` : undefined,
-  });
+  const err = (key: keyof DemoRequest, hint?: string) => {
+    const describedBy = [hint, errors[key] ? `demo-${key}-error` : undefined].filter(Boolean).join(" ");
+    return {
+      "aria-invalid": errors[key] ? true : undefined,
+      "aria-describedby": describedBy || undefined,
+    };
+  };
 
   return (
     <>
@@ -92,13 +124,19 @@ export default function Demo() {
         title="See PAVE with your program in mind."
         lede={
           <Pending note="Demo length">
-            A {SITE.demoMinutes}-minute call. We walk through the founder assessment, the dashboard and a sample profile, and
-            answer your questions.
+            {SITE.demoMinutesConfirmed ? `A ${SITE.demoMinutes}-minute call. ` : ""}We walk through the founder assessment, the
+            dashboard and a sample profile, and answer your questions.
           </Pending>
         }
       />
 
       <Section>
+        {import.meta.env.DEV ? (
+          <p role="note" className="mb-8 rounded-[10px] border border-dashed border-warn/60 bg-subtle px-4 py-3 text-[13.5px] leading-relaxed">
+            Development build: this form sends to the test project at {leadHost()}. Nothing is sent to the real team.
+            {siteKey ? null : " VITE_TURNSTILE_SITE_KEY is not set, so the spam check is skipped here and the server will refuse the form."}
+          </p>
+        ) : null}
         <div className="grid gap-12 lg:grid-cols-[1.6fr_1fr] lg:gap-16">
           {status === "sent" ? (
             <div role="status" className="rounded-[16px] border border-line p-8 md:p-10">
@@ -106,7 +144,9 @@ export default function Demo() {
               <h2 className="mt-5 text-[26px] leading-[1.12] tracking-[-0.032em]">Thank you.</h2>
               <p className="mt-3 max-w-[52ch] text-[15.5px] leading-relaxed text-muted">
                 <Pending note="Response time">
-                  We have your request and will reply within {SITE.responseTime} with available times.
+                  {SITE.responseTimeConfirmed
+                    ? `We have your request and will reply within ${SITE.responseTime} with available times.`
+                    : "We have your request and will reply by email with available times."}
                 </Pending>
               </p>
               <Button asChild variant="secondary" className="mt-8">
@@ -126,7 +166,7 @@ export default function Demo() {
                 <FieldError id="demo-workEmail-error" message={errors.workEmail} />
               </div>
               <div>
-                <Label htmlFor="demo-organisation">Organisation *</Label>
+                <Label htmlFor="demo-organisation">Incubator or organisation name *</Label>
                 <Input id="demo-organisation" autoComplete="organization" value={form.organisation} onChange={(e) => set("organisation", e.target.value)} {...err("organisation")} />
                 <FieldError id="demo-organisation-error" message={errors.organisation} />
               </div>
@@ -151,17 +191,48 @@ export default function Demo() {
                 <FieldError id="demo-country-error" message={errors.country} />
               </div>
               <div className="sm:col-span-2">
+                <Label htmlFor="demo-phone">Phone or WhatsApp number (optional)</Label>
+                <Input
+                  id="demo-phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={form.phone}
+                  onChange={(e) => set("phone", e.target.value)}
+                  {...err("phone", "demo-phone-hint")}
+                />
+                <p id="demo-phone-hint" className="mt-1.5 text-[12.5px] text-muted">
+                  {PHONE_HINT}
+                </p>
+                <FieldError id="demo-phone-error" message={errors.phone} />
+              </div>
+              <div className="sm:col-span-2">
                 <Label htmlFor="demo-volume">Startups supported per year</Label>
-                <Select id="demo-volume" value={form.volume} onChange={(e) => set("volume", e.target.value)}>
+                <Select id="demo-volume" value={form.volume} onChange={(e) => set("volume", e.target.value)} {...err("volume")}>
                   <option value="">Choose one (optional)</option>
                   {VOLUMES.map((o) => (
                     <option key={o}>{o}</option>
                   ))}
                 </Select>
+                <FieldError id="demo-volume-error" message={errors.volume} />
               </div>
               <div className="sm:col-span-2">
                 <Label htmlFor="demo-message">What would you like to see? (optional)</Label>
-                <Textarea id="demo-message" value={form.message} onChange={(e) => set("message", e.target.value)} />
+                <Textarea id="demo-message" value={form.message} onChange={(e) => set("message", e.target.value)} {...err("message")} />
+                <FieldError id="demo-message-error" message={errors.message} />
+              </div>
+              {/* Honeypot: hidden from people and screen readers; bots that fill every field reveal themselves. */}
+              <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+                <label htmlFor={`demo-${HONEYPOT_FIELD}`}>Leave this field empty</label>
+                <input
+                  id={`demo-${HONEYPOT_FIELD}`}
+                  name={HONEYPOT_FIELD}
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
               </div>
               <div className="sm:col-span-2">
                 <label className="flex items-start gap-3 text-[14px] leading-relaxed">
@@ -184,13 +255,41 @@ export default function Demo() {
                 <FieldError id="demo-consent-error" message={errors.consent} />
               </div>
 
+              {siteKey ? (
+                <div className="sm:col-span-2">
+                  <TurnstileWidget
+                    key={attempt}
+                    siteKey={siteKey}
+                    action="demo"
+                    onToken={(t) => {
+                      setToken(t);
+                      if (t) setCheckPending(false);
+                    }}
+                  />
+                  {checkPending ? (
+                    <p role="alert" className="mt-2 text-[13.5px] text-danger">
+                      Please wait for the spam check above to finish, then send the form again.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
               <div className="sm:col-span-2">
                 <Button type="submit" size="lg" disabled={status === "sending"}>
                   {status === "sending" ? "Sending…" : "Request a demo"}
                 </Button>
                 {status === "failed" ? (
                   <p role="alert" className="mt-4 text-[14px] text-danger">
-                    Something went wrong and your request was not sent. Please try again, or email us at <Email kind="general" />.
+                    {failure.text}
+                    {failure.email ? (
+                      <>
+                        {" "}
+                        <a href={`mailto:${failure.email}`} className="underline underline-offset-2">
+                          {failure.email}
+                        </a>
+                        .
+                      </>
+                    ) : null}
                   </p>
                 ) : null}
               </div>
@@ -204,22 +303,24 @@ export default function Demo() {
                 <Email kind="general" />
               </p>
             </div>
-            <div>
-              <p className="font-medium">Partnerships and research</p>
-              <p className="mt-1 text-muted">
-                <Email kind="partnerships" />
-              </p>
-            </div>
+            {SITE.partnershipsEmail ? (
+              <div>
+                <p className="font-medium">Partnerships and research</p>
+                <p className="mt-1 text-muted">
+                  <Email kind="partnerships" />
+                </p>
+              </div>
+            ) : null}
             <div>
               <p className="font-medium">Founders</p>
               <p className="mt-1 text-muted">PAVE is provided through your program. Ask your program manager for an invitation.</p>
             </div>
-            <div>
-              <p className="font-medium">Offices</p>
-              <p className="mt-1 text-muted">
-                <Pending note="Office addresses">{SITE.offices}</Pending>
-              </p>
-            </div>
+            {SITE.officesConfirmed ? (
+              <div>
+                <p className="font-medium">Offices</p>
+                <p className="mt-1 text-muted">{SITE.offices}</p>
+              </div>
+            ) : null}
           </aside>
         </div>
       </Section>

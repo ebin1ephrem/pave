@@ -63,7 +63,7 @@ export function polygon(stages: number[], cx: number, cy: number, unit: number):
 | Spokes | `#cfcfcf`, 1px |
 | Result shape | Fill accent `#b9ff5a` at 55% opacity; outline ink `#151515`, 2px (0.5 mm), round joins |
 | Points | Ink `#151515` dots, radius 5px (1.2 mm), 2px white ring |
-| Stage numbers 1 to 9 | Along the Customer spoke, offset to the left so they don't collide with points; 11px (7.5pt), `#707070` |
+| Stage numbers 1 to 9 | Not drawn. They crowded the centre of the chart and collided with the points; the label at each corner already carries the stage ("Stage n"). |
 | Dimension labels | Just outside each corner: the name in Inter SemiBold, with "Stage n" below it in muted grey |
 | Legend | Explore · Stages 1–3, Validate · Stages 4–6, Scale · Stages 7–9 |
 | Footnote | "Shape shows balance; area is not a score." |

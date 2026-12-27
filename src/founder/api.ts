@@ -9,6 +9,7 @@ import {
   type Submission,
 } from "@/scoring/engine";
 import { FRAMEWORK_VERSION, QUESTIONS, VPAF } from "@/scoring/framework";
+import { SaveRefusedError } from "./autosave";
 
 export type CheckpointType = "benchmark" | "midline" | "endline";
 export type CheckpointStatus = "not_started" | "in_progress" | "submitted" | "reviewed";
@@ -37,6 +38,18 @@ export function enabledCheckpoints(setup: CheckpointSetup = "full"): CheckpointT
 
 export function checkpointLabel(type: CheckpointType, setup: CheckpointSetup = "full"): string {
   return type === "benchmark" && setup === "evaluation" ? "Evaluation" : CHECKPOINT_LABEL[type];
+}
+
+/** True when the program runs an Endline, so Benchmark to Endline change can be reported. */
+export function reportsChange(setup: CheckpointSetup = "full"): boolean {
+  return enabledCheckpoints(setup).includes("endline");
+}
+
+/** The switched-on checkpoint after `type`, or null when `type` is the program's last. */
+export function nextCheckpoint(type: CheckpointType, setup: CheckpointSetup = "full"): CheckpointType | null {
+  const on = enabledCheckpoints(setup);
+  const i = on.indexOf(type);
+  return i < 0 ? null : (on[i + 1] ?? null);
 }
 
 export interface Checkpoint {
@@ -172,12 +185,30 @@ export async function loadCheckpointData(checkpointId: string): Promise<Checkpoi
   return { responses: (responses.data ?? []) as ResponseRow[], evidence: (evidence.data ?? []) as EvidenceRow[] };
 }
 
-/** Saves one answer. A question with nothing chosen, written or carried is stored as no row at all. */
+/** Postgres "insufficient privilege": row-level security refused the write. */
+const REFUSED = "42501";
+
+function failSave(error: { message: string; code?: string } | null): void {
+  if (error?.code === REFUSED) throw new SaveRefusedError(error.message);
+  fail(error);
+}
+
+/**
+ * Saves one answer. A question with nothing chosen, written or carried is stored as no row at all.
+ * Throws SaveRefusedError when the database refuses the change (checkpoint closed or submitted).
+ */
 export async function saveResponse(checkpointId: string, row: ResponseRow, asManager = false): Promise<void> {
   const empty = !row.option_id && !row.narrative?.trim() && !row.carry_status;
   if (empty) {
-    const { error } = await db().from("responses").delete().eq("checkpoint_id", checkpointId).eq("question_id", row.question_id);
-    fail(error);
+    // A refused delete is not an error in Postgres: it just removes no rows. So ask for the deleted
+    // rows back, and when there are none, look for the row. Still there means the clear was refused;
+    // gone means there was nothing to clear (an answer that was never saved).
+    const deleted = await db().from("responses").delete().eq("checkpoint_id", checkpointId).eq("question_id", row.question_id).select("question_id");
+    failSave(deleted.error);
+    if ((deleted.data ?? []).length > 0) return;
+    const left = await db().from("responses").select("question_id").eq("checkpoint_id", checkpointId).eq("question_id", row.question_id).maybeSingle();
+    fail(left.error);
+    if (left.data) throw new SaveRefusedError("This answer could not be cleared.");
     return;
   }
   const { error } = await db()
@@ -193,7 +224,7 @@ export async function saveResponse(checkpointId: string, row: ResponseRow, asMan
       },
       { onConflict: "checkpoint_id,question_id" },
     );
-  fail(error);
+  failSave(error);
 }
 
 interface NewEvidence {
