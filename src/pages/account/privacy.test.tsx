@@ -168,9 +168,9 @@ describe("the Privacy page", () => {
     else expect(html).toMatch(/use the <a [^>]*href="\/privacy-request"[^>]*>privacy request form<\/a>\./);
   });
 
-  it("outlines the wording as pending in development only", () => {
+  it("shows the final wording with no pending marker, in development or production", () => {
     vi.stubEnv("DEV", true);
-    expect(view(RECORD)).toContain('data-pending="Consent wording: final text from the lawyer"');
+    expect(view(RECORD)).not.toContain("data-pending");
     vi.stubEnv("DEV", false);
     expect(view(RECORD)).not.toContain("data-pending");
   });

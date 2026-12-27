@@ -3,7 +3,6 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
-import { Pending } from "@/site/components/primitives";
 import { TurnstileWidget } from "@/site/components/turnstile-widget";
 import {
   failureMessage,
@@ -210,15 +209,13 @@ function QuestionPanel({ id, onClose }: { id: string; onClose: () => void }) {
                 onChange={(e) => set("consent", e.target.checked)}
                 {...err("consent")}
               />
-              <Pending note="Footer form consent wording with legal">
-                <span>
-                  I agree to Merstra replying to my question by email. See our{" "}
-                  <Link to="/privacy" className="underline underline-offset-2">
-                    Privacy Policy
-                  </Link>
-                  . *
-                </span>
-              </Pending>
+              <span>
+                I agree to Merstra replying to my question by email. See our{" "}
+                <Link to="/privacy" className="underline underline-offset-2">
+                  Privacy Policy
+                </Link>
+                . *
+              </span>
             </label>
             <FieldError id={`${fieldId("consent")}-error`} message={errors.consent} />
           </div>

@@ -4,7 +4,6 @@ import { NOTHING_NEEDED, type ConsentNeeds } from "@/auth/consent";
 import { ROLE_HOME, useSession } from "@/auth/session";
 import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
-import { LegalPending } from "@/components/patterns/legal-pending";
 import { CONSENT, SHOW_MARKETING_CHOICE } from "@/content/consent";
 import { usePageTitle } from "@/lib/page-title";
 
@@ -79,52 +78,50 @@ export function ConsentView({
       <div className="mx-auto max-w-[620px]">
         <Brand className="mb-8" />
         <div className="rounded-[12px] border border-line bg-canvas p-6 sm:p-8">
-          <LegalPending>
-            <h1 className="display-md">{CONSENT.title}</h1>
-            <p className="mt-3 text-[15px] text-muted">{CONSENT.intro}</p>
-            <dl className="mt-6 grid gap-5">
-              {CONSENT.sections.map((s) => (
-                <div key={s.heading}>
-                  <dt className="eyebrow">{s.heading}</dt>
-                  <dd className="mt-1.5 text-[14.5px] leading-relaxed">{s.body}</dd>
-                </div>
-              ))}
-            </dl>
-            <section aria-labelledby="consent-essential" className="mt-6 rounded-[8px] bg-subtle p-4">
-              <h2 id="consent-essential" className="text-[14.5px] font-medium">
-                {essential.label} <span className="font-normal text-muted">· Required</span>
-              </h2>
-              <p className="mt-1 text-[13px] leading-relaxed text-muted">{essential.body}</p>
-            </section>
-            <section aria-labelledby="consent-program-research" className="mt-3 rounded-[8px] bg-subtle p-4">
-              <h2 id="consent-program-research" className="text-[14.5px] font-medium">{CONSENT.programResearch.label}</h2>
-              <p className="mt-1 text-[13px] leading-relaxed text-muted">{CONSENT.programResearch.body}</p>
-            </section>
-            {needs.notice ? (
-              <label htmlFor="consent-age" className="mt-4 flex cursor-pointer items-start gap-3 rounded-[8px] border border-line p-4">
-                <input
-                  id="consent-age"
-                  type="checkbox"
-                  required
-                  aria-required="true"
-                  className="mt-[3px] size-4 shrink-0 accent-[#151515]"
-                  checked={adult}
-                  onChange={(e) => setAdult(e.target.checked)}
-                />
-                <span className="min-w-0 text-[14.5px] font-medium">
-                  {CONSENT.ageConfirmation} <span className="font-normal text-muted">· Required</span>
-                </span>
-              </label>
-            ) : null}
-            {askMarketing ? (
-              <fieldset className="mt-6 grid gap-3">
-                <legend className="eyebrow mb-3">{CONSENT.optionalHeading}</legend>
-                <Choice id="consent-marketing" checked={marketing} onChange={setMarketing} label={CONSENT.purposes.marketing.label} body={CONSENT.purposes.marketing.body} />
-                {/* Analytics: CONSENT.purposes.analytics.shown is false. Add its choice here, with its own
-                    version and column, only once the product uses analytics. */}
-              </fieldset>
-            ) : null}
-          </LegalPending>
+          <h1 className="display-md">{CONSENT.title}</h1>
+          <p className="mt-3 text-[15px] text-muted">{CONSENT.intro}</p>
+          <dl className="mt-6 grid gap-5">
+            {CONSENT.sections.map((s) => (
+              <div key={s.heading}>
+                <dt className="eyebrow">{s.heading}</dt>
+                <dd className="mt-1.5 text-[14.5px] leading-relaxed">{s.body}</dd>
+              </div>
+            ))}
+          </dl>
+          <section aria-labelledby="consent-essential" className="mt-6 rounded-[8px] bg-subtle p-4">
+            <h2 id="consent-essential" className="text-[14.5px] font-medium">
+              {essential.label} <span className="font-normal text-muted">· Required</span>
+            </h2>
+            <p className="mt-1 text-[13px] leading-relaxed text-muted">{essential.body}</p>
+          </section>
+          <section aria-labelledby="consent-program-research" className="mt-3 rounded-[8px] bg-subtle p-4">
+            <h2 id="consent-program-research" className="text-[14.5px] font-medium">{CONSENT.programResearch.label}</h2>
+            <p className="mt-1 text-[13px] leading-relaxed text-muted">{CONSENT.programResearch.body}</p>
+          </section>
+          {needs.notice ? (
+            <label htmlFor="consent-age" className="mt-4 flex cursor-pointer items-start gap-3 rounded-[8px] border border-line p-4">
+              <input
+                id="consent-age"
+                type="checkbox"
+                required
+                aria-required="true"
+                className="mt-[3px] size-4 shrink-0 accent-[#151515]"
+                checked={adult}
+                onChange={(e) => setAdult(e.target.checked)}
+              />
+              <span className="min-w-0 text-[14.5px] font-medium">
+                {CONSENT.ageConfirmation} <span className="font-normal text-muted">· Required</span>
+              </span>
+            </label>
+          ) : null}
+          {askMarketing ? (
+            <fieldset className="mt-6 grid gap-3">
+              <legend className="eyebrow mb-3">{CONSENT.optionalHeading}</legend>
+              <Choice id="consent-marketing" checked={marketing} onChange={setMarketing} label={CONSENT.purposes.marketing.label} body={CONSENT.purposes.marketing.body} />
+              {/* Analytics: CONSENT.purposes.analytics.shown is false. Add its choice here, with its own
+                  version and column, only once the product uses analytics. */}
+            </fieldset>
+          ) : null}
           {error ? <p role="alert" className="mt-4 text-[13px] text-danger">{error}</p> : null}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <button type="button" className="cursor-pointer text-[13px] text-muted underline-offset-2 hover:text-ink hover:underline" onClick={onSignOut}>

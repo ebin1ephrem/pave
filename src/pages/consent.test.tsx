@@ -13,7 +13,8 @@ const render = (needs: ConsentNeeds = NOTICE) =>
 const renderWithMarketing = (needs: ConsentNeeds = ALL) =>
   renderToStaticMarkup(<ConsentView needs={needs} busy={false} error={null} onAccept={() => undefined} onSignOut={() => undefined} showMarketing />);
 const checkboxes = (html: string) => html.match(/<input[^>]*type="checkbox"[^>]*>/g) ?? [];
-const RESEARCH_NOTICE = "Your program has agreed that anonymised results are used for Merstra&#x27;s research.";
+const RESEARCH_NOTICE =
+  "Your program has agreed that anonymised results are used for Merstra&#x27;s research. Before research use we remove names and details that identify a startup or a person, and we publish only combined figures for groups of at least 5 startups.";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -30,7 +31,9 @@ describe("the consent screen", () => {
 
   it("states that the program has agreed to research use, as a notice with no control", () => {
     const html = render();
-    expect(CONSENT.programResearch.body).toBe("Your program has agreed that anonymised results are used for Merstra's research.");
+    expect(CONSENT.programResearch.body).toBe(
+      "Your program has agreed that anonymised results are used for Merstra's research. Before research use we remove names and details that identify a startup or a person, and we publish only combined figures for groups of at least 5 startups.",
+    );
     expect(html).toContain(RESEARCH_NOTICE);
     expect(html).not.toContain('id="consent-research"');
     expect(html).not.toContain(CONSENT.purposes.research.label);
@@ -84,21 +87,15 @@ describe("the consent screen", () => {
     expect(CONSENT.decline).toBe("Not now, sign out");
   });
 
-  it("outlines the wording as pending in development, the age line included", () => {
-    vi.stubEnv("DEV", true);
-    const html = render();
-    expect(html).toContain('data-pending="Consent wording: final text from the lawyer"');
-    // The age line sits inside the pending outline.
-    const pending = html.slice(html.indexOf("data-pending="));
-    expect(pending).toContain(CONSENT.ageConfirmation);
-  });
-
-  it("never shows the pending marker in production", () => {
-    vi.stubEnv("DEV", false);
-    const html = render();
-    expect(html).not.toContain("data-pending");
-    expect(html).not.toContain("Consent wording");
-    expect(html).toContain(CONSENT.title);
+  it("shows the final wording plainly, with no pending marker in development or production", () => {
+    for (const dev of [true, false]) {
+      vi.stubEnv("DEV", dev);
+      const html = render();
+      expect(html).not.toContain("data-pending");
+      expect(html).not.toContain("Consent wording");
+      expect(html).toContain(CONSENT.title);
+      expect(html).toContain(CONSENT.ageConfirmation);
+    }
   });
 
   describe("age confirmation", () => {
