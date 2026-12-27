@@ -11,7 +11,8 @@ import { REDUCED_MOTION_QUERY } from "./use-motion";
  * drawing that is not ready in time (its font or its chunk), and the failsafe.
  *
  * It plays each time the document loads at the home page, a refresh included. Coming to the home page
- * by a link inside the site loads no document, so nothing plays then. Nothing is stored or sent.
+ * by a link inside the site loads no document, so nothing plays then; nor when Back or Forward is what
+ * loads it. Nothing is stored or sent.
  */
 
 /** The drawing has to start by now, or the page is shown without the intro. */
@@ -36,6 +37,8 @@ type Play = (stage: IntroStage) => () => void;
 export function bootIntro(load: () => Promise<{ playIntro: Play }> = () => import("./intro-play")): void {
   if (!SHOW_INTRO) return;
   if (window.location.pathname !== "/" || window.matchMedia(REDUCED_MOTION_QUERY).matches) return;
+  const [visit] = performance.getEntriesByType?.("navigation") ?? [];
+  if ((visit as PerformanceNavigationTiming | undefined)?.type === "back_forward") return;
 
   const html = document.documentElement;
   const page = document.getElementById("root")!;

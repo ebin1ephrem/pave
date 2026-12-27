@@ -2,9 +2,10 @@ import { Plus } from "lucide-react";
 import { type FaqItem, visibleFaq } from "@/site/content";
 import { PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
 
-export function FaqList({ items }: { items: FaqItem[] }) {
+/** `arrive`: the questions rise in one after another (src/site/reveal.ts). */
+export function FaqList({ items, arrive = false }: { items: FaqItem[]; arrive?: boolean }) {
   return (
-    <div className="divide-y divide-line border-y border-line">
+    <div className="divide-y divide-line border-y border-line" data-reveal={arrive ? "list" : undefined}>
       {items.map((item) => {
         const answer = <p className="max-w-[64ch] pb-6 text-[15px] leading-relaxed text-muted">{item.a}</p>;
         return (

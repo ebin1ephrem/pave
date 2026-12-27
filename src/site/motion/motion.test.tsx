@@ -245,7 +245,7 @@ describe("ScrollRefresh", () => {
   it("starts again from the top on a new page: the layout scrolls to 0 before the page is measured", () => {
     const layout = read(join(SRC, "site", "components", "site-layout.tsx"));
     // ScrollManager scrolls in a layout effect; this measures in a plain effect, which runs after it.
-    expect(layout).toMatch(/useLayoutEffect\(\(\) => \{[\s\S]*?window\.scrollTo\(0, 0\);\s*\}, \[pathname, hash\]\);/);
+    expect(layout).toMatch(/useLayoutEffect\(\(\) => \{[\s\S]*?window\.scrollTo\(0, 0\);\s*(\/\/ eslint[^\n]*\n\s*)?\}, \[pathname, hash\]\);/);
     expect(src).toMatch(/\buseEffect\(\(\) => \{\s*if \(!enabled\) return;/);
     expect(src).not.toContain("useLayoutEffect");
   });
@@ -467,7 +467,7 @@ describe("GSAP stays on the public site and out of the app", () => {
   });
 
   it("starts loading GSAP only from inside an effect that runs with motion on", () => {
-    for (const name of ["scroll-refresh.tsx", "line-reveal.tsx", "climb-motion.tsx", "roadmap-motion.tsx", "problem-motion.tsx"]) {
+    for (const name of ["scroll-refresh.tsx", "line-reveal.tsx", "climb-motion.tsx", "roadmap-motion.tsx", "problem-motion.tsx", "grid-motion.tsx", "sector-motion.tsx", "closing-motion.tsx"]) {
       const src = read(join(MOTION_DIR, name));
       expect(src, name).toMatch(/useEffect\(\(\) => \{\s*if \(!enabled\) return;[\s\S]*?loadGsap\(\)/);
       expect(src.match(/loadGsap\(\)/g), name).toHaveLength(1);
@@ -730,7 +730,7 @@ describe("The hero (home page)", () => {
   const top = page.slice(0, page.indexOf("</header>"));
   const flowSrc = read(join(MOTION_DIR, "hero-flow.ts"));
   const css = read(join(SRC, "index.css")).replace(/\r\n/g, "\n");
-  const heroCss = css.slice(css.indexOf("/* Hero field (src/site/components/hero-field.tsx"), css.indexOf("/* The climb (src/site/components/climb.tsx)")).replace(/\/\*[\s\S]*?\*\//g, "");
+  const heroCss = css.slice(css.indexOf("/* Hero field (src/site/components/hero-field.tsx"), css.indexOf("/* The cohort grid (src/site/components/cohort-grid.tsx)")).replace(/\/\*[\s\S]*?\*\//g, "");
   const count = (text: string, part: string) => text.split(part).length - 1;
 
   it("has each of its words once, in order, at the heading's own size, and no product screen", () => {
@@ -1386,15 +1386,15 @@ describe("The roadmap (home page)", () => {
       .slice(start, page.indexOf("</section>", start))
       .replace(figure, "")
       .replace(/<span aria-hidden="true" class="roadmap-counter">\d\d \/ \d\d<\/span>/g, "");
-    // Each dimension's name and question once in the roadmap; the Framework table, unchanged, has them too.
+    // Each dimension's name and question once in the roadmap, and its question nowhere else on the page.
     for (const d of PROFILE_DIMENSIONS) {
       expect(count(prose(section), d.question), d.question).toBe(1);
       expect(count(prose(section), d.name), d.name).toBe(1);
-      expect(count(pageText, d.question), d.question).toBe(2);
+      expect(count(pageText, d.question), d.question).toBe(1);
     }
     const steps = OLD.stepItems.map(([t, b], i) => `${stepNumber(i)}${t}${b}`).join("");
     const dimensions = PROFILE_DIMENSIONS.map((d) => `${d.name}${d.question}`).join("");
-    expect(prose(section)).toBe(`${OLD.steps}See how it works${steps}${OLD.does}${OLD.doesItems.flat().join("")}Sample data${dimensions}${OLD.report}${OLD.lede}${OLD.action}`);
+    expect(prose(section)).toBe(`${OLD.steps}See how it works${steps}${OLD.does}${OLD.doesItems.flat().join("")}Sample data${dimensions}${OLD.report}${OLD.lede}${OLD.action}Explore the framework`);
     // The profile's link, as it was.
     expect(section).toMatch(/<a [^>]*href="\/product#profile"[^>]*>See what&#x27;s in the profile<\/a>/);
     // The roadmap's own files hold no words and no stage wording; the model's only text is aria-hidden.
@@ -1441,7 +1441,7 @@ describe("The roadmap (home page)", () => {
     for (const r of rules.filter((r) => /roadmap-(block|text|steps|closing|caption|items|title|copy|chip|item|dimension|report|action|chart)/.test(r.selector) && !r.selector.startsWith(".roadmap-chart-names")))
       expect(r.body, r.selector).not.toMatch(/display: none|visibility/);
     expect(home.indexOf("<Roadmap")).toBeGreaterThan(home.indexOf("{/* Problem */}"));
-    expect(home.indexOf("<Roadmap")).toBeLessThan(home.indexOf("{/* Framework */}"));
+    expect(home.indexOf("<Roadmap")).toBeLessThan(home.indexOf("{/* Proof from the field"));
   });
 
   it("replaces the separate profile section: its words, link and chart live on in the roadmap, the old window and its code are gone", () => {
@@ -1450,13 +1450,15 @@ describe("The roadmap (home page)", () => {
     expect(home.match(/<Roadmap\b/g)).toHaveLength(1);
     expect(home).toMatch(/report=\{\{\s*title: REPORT_TITLE,\s*body: REPORT_BODY,/);
     expect(home).toMatch(/<Link to="\/product#profile">\s*See what's in the profile\s*<\/Link>/);
-    expect(home).toContain("chart: <SampleProfileChart />");
+    // Beside it, the framework's own link, as its section (now gone) had it.
+    expect(home).toMatch(/<Button asChild>\s*<Link to="\/framework">\s*Explore the framework\s*<\/Link>\s*<\/Button>\s*<\/div>\s*\),\s*chart: <SampleProfileChart \/>/);
+    expect(home).not.toMatch(/Six dimensions and nine stages make up one profile|The question it answers/);
     // The chart is the profile's own component, with the same sample.
     const visuals = read(join(SRC, "site", "components", "visuals.tsx"));
     expect(visuals).toMatch(/export function SampleProfileChart\(\) \{\s*return <ProfileChart benchmark=\{SAMPLE_BENCH\} endline=\{SAMPLE_END\} \/>;/);
     expect(visuals).toMatch(/export function ProfilePreview\(\)[\s\S]*<SampleProfileChart \/>/);
     // The other sections keep their order.
-    const sections = ["{/* Problem */}", "<Roadmap", "{/* Framework */}"].map((s) => home.indexOf(s));
+    const sections = ["{/* Problem */}", "<Roadmap", "{/* Proof from the field", "{/* Who it's for"].map((s) => home.indexOf(s));
     expect(sections.every((at, i) => at > -1 && (i === 0 || at > sections[i - 1]!))).toBe(true);
   });
 

@@ -306,12 +306,14 @@ describe("the problem section (home page)", () => {
 
   it("fetches the drawing on its own, only when the section is about a window away", () => {
     expect(NEAR_MARGIN).toBe("100% 0px");
-    expect([...HOST.matchAll(/import\("([^"]+)"\)/g)].map((m) => m[1])).toEqual(["@/site/motion/problem-dots-loop"]);
-    expect(HOST).toMatch(/whenNear\(el, \(\) => \{\s*import\(/);
+    expect([...HOST.matchAll(/import\("([^"]+)"\)/g)].map((m) => m[1])).toEqual(["@/site/motion/closing-dots", "@/site/motion/problem-dots-loop"]);
+    // Near the section, or, where the layer also serves the page's ending, near that; once.
+    expect(HOST).toMatch(/if \(started\) return;\s*started = true;/);
+    expect(HOST).toContain('const near = [el, ...(pinned ? document.querySelectorAll("[data-questions], [data-closing-mode]") : [])].map((part) => whenNear(part, start));');
     expect([...LOOP.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/dot-bridge-geometry", "@/site/components/dot-passage", "@/site/components/problem-dots-geometry"]);
     const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? files(join(dir, n)) : /\.tsx?$/.test(n) && !/\.test\./.test(n) ? [join(dir, n)] : []));
     const users = files(SRC).filter((f) => existsSync(f) && /problem-dots|problem-motion/.test(readFileSync(f, "utf8"))).map((f) => relative(SRC, f).replaceAll("\\", "/"));
-    expect(users.sort()).toEqual(["site/components/dot-passage.ts", "site/components/problem-dots-geometry.ts", "site/components/problem-dots.tsx", "site/motion/problem-dots-loop.ts", "site/motion/problem-motion.tsx", "site/pages/home.tsx"]);
+    expect(users.sort()).toEqual(["site/components/closing-geometry.ts", "site/components/dot-passage.ts", "site/components/problem-dots-geometry.ts", "site/components/problem-dots.tsx", "site/motion/closing-dots.ts", "site/motion/problem-dots-loop.ts", "site/motion/problem-motion.tsx", "site/pages/home.tsx"]);
   });
 
   it("is one canvas over the window, behind everything, that takes no clicks", () => {
@@ -395,6 +397,32 @@ describe("the problem section (home page)", () => {
     b.run(9900);
     stop();
     expect([b.waiting(), b.listeners.size, b.scene.style.opacity, b.state.onActive]).toEqual([0, 0, "", null]);
+  });
+
+  it("serves a second stretch of the page with the same canvas and frames, and past it leaves one last picture and stops", () => {
+    const b = browser();
+    const later = { state: { active: false, full: false, onActive: null as (() => void) | null }, measured: 0, drawn: 0, measure: () => void later.measured++, draw: () => void later.drawn++ };
+    const stop = startDotLayer(b.canvas, b.root, { ...b.state, a: 1, beat: 3, b: 1, c: 1 }, later)!;
+    b.run(0);
+    expect([b.canvas.hidden, b.waiting(), later.drawn]).toEqual([true, 0, 0]);
+    later.state.active = true;
+    later.state.onActive!();
+    for (let i = 0; i < 5; i++) b.run(1000 + i * 17);
+    expect([b.canvas.hidden, b.waiting(), later.measured, later.drawn, b.calls.dots]).toEqual([false, 1, 1, 5, 0]);
+    b.doc.hidden = true;
+    b.listeners.get("visibilitychange")!();
+    expect(b.waiting()).toBe(0);
+    b.doc.hidden = false;
+    Object.assign(later.state, { active: false, full: true });
+    later.state.onActive!();
+    b.run(2000);
+    expect([b.canvas.hidden, b.waiting(), later.drawn]).toEqual([false, 0, 6]);
+    later.state.full = false;
+    later.state.onActive!();
+    b.run(3000);
+    expect([b.canvas.hidden, b.waiting(), later.drawn]).toEqual([true, 0, 6]);
+    stop();
+    expect(later.state.onActive).toBeNull();
   });
 
   it("leaves the climb as it is when there is nothing to hand over to", () => {

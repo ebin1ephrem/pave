@@ -153,6 +153,14 @@ export interface DotState extends Passage {
   onActive: (() => void) | null;
 }
 
+/** A second stretch of the page, further down, that the same canvas and the same frames serve: the home page's
+ *  ending (closing-dots.ts). `full`: past that stretch, one last picture stays. */
+export interface LaterStretch {
+  state: { active: boolean; full: boolean; onActive: (() => void) | null };
+  measure(width: number, height: number): void;
+  draw(canvas: HTMLCanvasElement, clock: number): void;
+}
+
 /** The figures and texts the layer works between, found by the sections' own attributes. */
 function findParts(root: HTMLElement) {
   const one = (selector: string, from: ParentNode = document) => from.querySelector<HTMLElement>(selector);
@@ -187,7 +195,7 @@ function lineBoxes(el: Element, from: DOMRect): Box[] {
 
 /** The layer. It draws itself whenever `state.active`, and stops and goes away otherwise. Returns the
  *  clean-up, or null when the climb or the roadmap is not on the page as expected. */
-export function startDotLayer(canvas: HTMLCanvasElement, root: HTMLElement, state: DotState): (() => void) | null {
+export function startDotLayer(canvas: HTMLCanvasElement, root: HTMLElement, state: DotState, later: LaterStretch | null = null): (() => void) | null {
   const parts = findParts(root);
   if (!parts) return null;
   const painter = makePainter(canvas, true);
@@ -208,6 +216,7 @@ export function startDotLayer(canvas: HTMLCanvasElement, root: HTMLElement, stat
   function measure() {
     [width, height] = [doc.clientWidth, window.innerHeight];
     painter.resize(width, height);
+    later?.measure(width, height);
     const wanted = dotCount(width);
     if (cloud?.count !== wanted) {
       cloud = makeCloud(wanted);
@@ -347,12 +356,13 @@ export function startDotLayer(canvas: HTMLCanvasElement, root: HTMLElement, stat
   let frame = 0;
   let last = 0;
   const tick = (now: number) => {
-    if (!state.active) {
+    if (!state.active && !later?.state.active) {
       // The last frame: by now the timelines have set the values this end of the stretch leaves behind.
       frame = 0;
       giveWay();
       painter.clear();
-      canvas.hidden = true;
+      canvas.hidden = !later?.state.full;
+      if (later?.state.full) later.draw(canvas, clock);
       return;
     }
     frame = requestAnimationFrame(tick);
@@ -361,12 +371,13 @@ export function startDotLayer(canvas: HTMLCanvasElement, root: HTMLElement, stat
     if (last) clock += Math.min(0.05, (now - last) / 1000);
     last = now;
     giveWay();
-    if (inRange(state)) draw();
+    if (later?.state.active) later.draw(canvas, clock);
+    else if (inRange(state)) draw();
     else painter.clear();
   };
   const update = () => {
     const run = !document.hidden;
-    if (state.active) {
+    if (state.active || later?.state.active || later?.state.full) {
       measure();
       canvas.hidden = false;
     }
@@ -379,14 +390,16 @@ export function startDotLayer(canvas: HTMLCanvasElement, root: HTMLElement, stat
     }
   };
 
-  const resize = new ResizeObserver(() => state.active && measure());
+  const resize = new ResizeObserver(() => (later?.state.active || later?.state.full ? update() : state.active && measure()));
   for (const el of [doc, root, parts.scene, parts.object]) resize.observe(el);
   state.onActive = update;
+  if (later) later.state.onActive = update;
   document.addEventListener("visibilitychange", update);
   update();
 
   return () => {
     state.onActive = null;
+    if (later) later.state.onActive = null;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     resize.disconnect();

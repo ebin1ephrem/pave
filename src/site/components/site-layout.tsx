@@ -1,6 +1,6 @@
 import { ArrowRight, Menu, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { ROLE_HOME, useSession } from "@/auth/session";
 import { Brand } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,9 @@ import { PageTransition } from "@/lib/page-transition";
 import { cn } from "@/lib/utils";
 import { SITE, contactFor } from "@/site/config";
 import { useReveal } from "@/site/reveal";
+import { placeOf, rememberPlace, restorePlace, takeOverRestoration } from "@/site/scroll-restore";
 import { goToAnchor } from "@/site/smooth-scroll";
+import { Closing } from "./closing";
 import { CookieNotice, openCookieSettings } from "./cookie-notice";
 import { FooterQuestionForm } from "./footer-question";
 import { Offices } from "./primitives";
@@ -73,13 +75,31 @@ export const FOOTER: { title: string; links: { to: string; label: string }[] }[]
  * reveals (useReveal, which runs after it) measure the page where it will be shown. A #hash on the
  * page already open glides there (smooth-scroll.ts; instant with reduced motion); a new page jumps.
  * Either way focus moves to the target, so keyboard users continue from there.
+ *
+ * Back and Forward return to where that page was left (scroll-restore.ts): its position is noted as it is
+ * left, before the page changes.
  */
 function ScrollManager() {
-  const { pathname, hash } = useLocation();
-  const shownPath = useRef<string | null>(null);
+  const { pathname, hash, key } = useLocation();
+  const back = useNavigationType() === "POP";
+  const shown = useRef<{ path: string; hash: string } | null>(null);
+  useLayoutEffect(() => takeOverRestoration(window.history), []);
   useLayoutEffect(() => {
-    const samePage = shownPath.current === pathname;
-    shownPath.current = pathname;
+    const place = back ? placeOf(key) : undefined;
+    const stop = place === undefined ? null : restorePlace(place);
+    return () => {
+      // Left again before it was back in place: the place noted before still holds.
+      if (!stop?.()) rememberPlace(key, window.scrollY);
+    };
+    // One history entry, once: `back` only ever changes together with the entry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  useLayoutEffect(() => {
+    const samePage = shown.current?.path === pathname;
+    // The same address again is not a move.
+    if (samePage && shown.current?.hash === hash) return;
+    shown.current = { path: pathname, hash };
+    if (back && placeOf(key) !== undefined) return;
     if (hash) {
       const el = document.getElementById(decodeURIComponent(hash.slice(1)));
       if (el) {
@@ -88,6 +108,7 @@ function ScrollManager() {
       }
     }
     window.scrollTo(0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, hash]);
   return null;
 }
@@ -229,10 +250,16 @@ function SiteHeader({ floating }: { floating: boolean }) {
   );
 }
 
-function SiteFooter() {
+/** The footer. On the home page the same details stand under "Ask a question", which has the middle to itself. */
+export function SiteFooter({ home = false }: { home?: boolean }) {
   const email = contactFor("general");
   return (
-    <footer className="on-dark bg-ink text-on-dark">
+    <footer className={cn("on-dark bg-ink text-on-dark", home && "home-footer")} data-home-footer={home ? "" : undefined}>
+      {home ? (
+        <div className="footer-ask page-shell">
+          <FooterQuestionForm />
+        </div>
+      ) : null}
       <div className="page-shell py-16 md:py-20">
         <div className="grid gap-12 lg:grid-cols-[1.2fr_2fr]">
           <div>
@@ -249,7 +276,7 @@ function SiteFooter() {
                 </a>
               </p>
             ) : null}
-            <FooterQuestionForm />
+            {home ? null : <FooterQuestionForm />}
           </div>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
             {FOOTER.map((col) => (
@@ -293,6 +320,30 @@ const NO_CTA_BAND = ["/demo", "/unsubscribe"];
 /** True when the closing band should show on this path (a trailing slash makes no difference). */
 export const showsCtaBand = (pathname: string) => !NO_CTA_BAND.includes(pathname.replace(/\/+$/, "") || "/");
 
+/** What the closing band says. On the home page its closing card (closing.tsx) says the same. */
+function CtaWords({ framework = true }: { framework?: boolean }) {
+  return (
+    <div className="relative max-w-[640px]">
+      <h2 className="display-md">Run your next cohort on evidence.</h2>
+      <p className="mt-4 max-w-[52ch] text-[16px] leading-relaxed text-on-dark-muted">
+        Start with one cohort. See where every startup stands at Benchmark, and prove what changed by Endline.
+      </p>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <Button asChild variant="accent" size="lg">
+          <Link to="/demo">
+            Book a demo <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        </Button>
+        {framework ? (
+          <Button asChild size="lg" className="border-white/15 bg-transparent hover:bg-white/5">
+            <Link to="/framework">See the framework</Link>
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /** Repeating call-to-action band at the bottom of the public pages. On the framework page the
  * second button, which would link to the page itself, is left out. */
 export function CtaBand({ pathname = "/" }: { pathname?: string }) {
@@ -306,24 +357,7 @@ export function CtaBand({ pathname = "/" }: { pathname?: string }) {
           data-reveal={home ? "" : undefined}
           className={cn("on-dark relative overflow-hidden rounded-[22px] bg-ink px-6 py-14 text-on-dark md:px-14 md:py-20", home && "[--reveal-duration:320ms]")}
         >
-          <div className="relative max-w-[640px]">
-            <h2 className="display-md">Run your next cohort on evidence.</h2>
-            <p className="mt-4 max-w-[52ch] text-[16px] leading-relaxed text-on-dark-muted">
-              Start with one cohort. See where every startup stands at Benchmark, and prove what changed by Endline.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild variant="accent" size="lg">
-                <Link to="/demo">
-                  Book a demo <ArrowRight className="size-4" aria-hidden="true" />
-                </Link>
-              </Button>
-              {onFramework ? null : (
-                <Button asChild size="lg" className="border-white/15 bg-transparent hover:bg-white/5">
-                  <Link to="/framework">See the framework</Link>
-                </Button>
-              )}
-            </div>
-          </div>
+          <CtaWords framework={!onFramework} />
         </div>
       </div>
     </section>
@@ -349,10 +383,10 @@ export function SiteLayout() {
       <main id="main" className="flex-1">
         <PageTransition routeKey={pathname}>
           <Outlet />
-          {showsCtaBand(pathname) ? <CtaBand pathname={pathname} /> : null}
+          {pathname === "/" ? <Closing band={<CtaBand pathname="/" />} words={<CtaWords />} /> : showsCtaBand(pathname) ? <CtaBand pathname={pathname} /> : null}
         </PageTransition>
       </main>
-      <SiteFooter />
+      <SiteFooter home={pathname === "/"} />
       <BackToTop shown={pastScreen} focusId={HOME_LINK_ID} />
       <CookieNotice />
       <SiteAnalytics />

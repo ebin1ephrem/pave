@@ -1,0 +1,40 @@
+import type { ReactNode } from "react";
+import { useClosingMotion } from "@/site/motion/closing-motion";
+
+/**
+ * The home page's closing card (its words are the closing band's own, passed in by site-layout.tsx).
+ *
+ * - Pinned (wide screens with motion): the dots behind the questions become a hexagon, the hexagon opens into
+ *   the card, and the card breaks into dots on the way to the footer (src/site/motion/closing-motion.tsx).
+ *   Three boxes round the card each have one job, so their transforms never fight: the turn in depth
+ *   (scrolling), the hover's scale, and the float.
+ * - Otherwise: the closing band as on every other page.
+ *
+ * Approved exceptions, both CSS animations in index.css: the held card floats a few px, and stops under the
+ * mouse (pending Ebin); the footer's "Ask a question" bobs a few px, and stops under the mouse and with
+ * keyboard focus (pending Ebin).
+ */
+export function Closing({ band, words }: { band: ReactNode; words: ReactNode }) {
+  const { section, stage, mode } = useClosingMotion();
+  if (mode !== "pin") return <div data-closing-mode="still">{band}</div>;
+  return (
+    <section ref={section} className="closing" data-closing-mode="pin">
+      <div ref={stage} className="closing-stage">
+        <div className="closing-turn" data-closing-turn="">
+          <span aria-hidden="true" className="closing-layer bg-accent" data-closing-layer="" />
+          <span aria-hidden="true" className="closing-layer bg-line-strong" data-closing-layer="" />
+          <span aria-hidden="true" className="closing-layer bg-ink-soft" data-closing-layer="" />
+          <div className="closing-hover">
+            <div className="closing-float">
+              <div className="closing-card on-dark bg-ink text-on-dark" data-closing-card="">
+                <div data-closing-words="">{words}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      {/* The extra scroll the pin plays over, in place before GSAP loads so nothing below moves. */}
+      <div aria-hidden="true" data-closing-reserve="" className="h-[380vh]" />
+    </section>
+  );
+}

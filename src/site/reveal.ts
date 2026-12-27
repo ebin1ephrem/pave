@@ -12,12 +12,15 @@ export const REVEAL_CLASS = "reveal";
 export const REVEALED_CLASS = "is-revealed";
 /**
  * What may reveal is chosen in the markup, never guessed: `data-reveal` on a large visual reveals
- * it as one piece; `data-reveal="row"` on a group of cards reveals only its first row of cards.
+ * it as one piece; `data-reveal="row"` on a group of cards reveals only its first row of cards;
+ * `data-reveal="list"` on a list reveals its items one after another.
  * Headings, running text, the hero, the closing band and the footer are never marked.
  */
 export const REVEAL_ATTR = "data-reveal";
 /** Delay between cards in the same row. */
 export const STAGGER_MS = 70;
+/** Delay between items of a list. */
+export const LIST_STEP_MS = 160;
 /** At most this many steps of delay, so a long row never waits long. */
 export const MAX_STAGGER_STEPS = 5;
 /** Items whose tops are this close (px) count as one row. */
@@ -156,6 +159,12 @@ export function collectTargets(main: Element | null, win: Window): RevealTarget[
   const out: RevealTarget[] = [];
   for (const el of Array.from(main.querySelectorAll<HTMLElement>(`[${REVEAL_ATTR}]`))) {
     if (hero?.contains(el) || skip(el, win)) continue;
+    if (el.getAttribute(REVEAL_ATTR) === "list") {
+      Array.from(el.children).forEach((c, i) => {
+        if (c instanceof HTMLElement && !skip(c, win)) out.push({ el: c, delayMs: Math.min(i, MAX_STAGGER_STEPS) * LIST_STEP_MS });
+      });
+      continue;
+    }
     if (el.getAttribute(REVEAL_ATTR) !== "row") {
       out.push({ el, delayMs: 0 });
       continue;

@@ -36,9 +36,17 @@ describe("no pointer, mouse or scroll tracking", () => {
   /** Approved exception, problem section only (pending Ebin's confirmation): its cloud of dots drifts by a
    * pixel while on screen. A frame loop and nothing else: it never reads the pointer or the scrolling. */
   const DOTS = "src/site/motion/problem-dots-loop.ts";
+  /** Approved exception, the sector drawings only (pending Ebin): a still, very soft lime glow behind each. */
+  const GLOW = "src/site/components/sector-drawings.tsx";
+  /** Approved exceptions, the home page's ending only (pending Ebin): the closing card's float and the footer
+   * button's bob (CSS animations), and the drift of the dots behind the questions and of the card's dots. */
+  const ENDING = "src/site/components/closing.tsx";
+  const ENDING_DOTS = "src/site/motion/closing-dots.ts";
   /** The landing intro: its drawing has a finite frame loop. It never reads the pointer or the
    * scrolling, and stores nothing (src/site/motion/intro.test.ts). */
   const INTRO_PLAY = "src/site/motion/intro-play.ts";
+  /** Back and Forward: a short run of frames until the page stands where it was left. */
+  const RESTORE = "src/site/scroll-restore.ts";
 
   it("has no pointer, mouse or touch movement listeners anywhere in the app, apart from the drawn cursor and the hero's slabs", () => {
     expect(hits(/(mouse|pointer|touch)(move|over|out|rawupdate)\b|on(Mouse|Pointer|Touch)(Move|Over|Out)\b/i)).toEqual([CURSOR, FLOW]);
@@ -57,7 +65,7 @@ describe("no pointer, mouse or scroll tracking", () => {
 
   it("keeps the hero's exception to one marked file: a pointer over the hero, kept in one local variable for drawing", () => {
     const flow = files.find((f) => f.path === FLOW)!.text;
-    expect(hits(/Approved exception/)).toEqual([FLOW, DOTS]);
+    expect(hits(/Approved exception/)).toEqual([ENDING, GLOW, ENDING_DOTS, FLOW, DOTS]);
     expect(flow).toContain("Approved exception: hero only (pending Ebin's confirmation)");
     expect(flow.match(/\bclient[XY]\b/g)).toEqual(["clientX", "clientY"]);
     expect(flow).toContain("pointer = { x: e.clientX, y: e.clientY };");
@@ -81,8 +89,26 @@ describe("no pointer, mouse or scroll tracking", () => {
     expect([...motion.matchAll(/\bon[A-Z]\w+(?=: tell)/g)].map((m) => m[0])).toEqual(["onToggle", "onRefresh"]);
   });
 
-  it("runs frame loops only where they were before, in the hero's and the problem section's marked files, and in the intro's drawing (finite)", () => {
-    expect(hits(/requestAnimationFrame/).sort()).toEqual(["src/site/components/scroll-chrome.tsx", "src/site/components/site-cursor.tsx", FLOW, DOTS, INTRO_PLAY].sort());
+  it("keeps the ending's dots to drawing: no listener, no loop of its own, nothing read but sizes, nothing stored or sent", () => {
+    const dots = files.find((f) => f.path === ENDING_DOTS)!.text;
+    expect(dots).toContain("Approved exception: idle drift of the dots behind the questions and of the closing card's dots (pending Ebin)");
+    expect(dots).not.toMatch(/addEventListener|requestAnimationFrame|pointer|mouse|touch|wheel|scroll(X|Y|Top|Left)|(client|page|screen)[XY]/i);
+    expect(dots).not.toMatch(/fetch|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie|console\.|analytics|gtag|dataLayer|postMessage|dispatchEvent|dataset|import\(/i);
+    expect([...dots.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/closing-passage", "@/site/components/closing-geometry", "@/site/components/problem-dots-geometry"]);
+    const ending = files.find((f) => f.path === ENDING)!.text;
+    expect(ending).not.toMatch(/addEventListener|on(Mouse|Pointer|Touch)|useState/);
+  });
+
+  it("runs frame loops only where they were before, in the hero's and the problem section's marked files, in the intro's drawing (finite) and in Back's return to a page's place (two seconds at most)", () => {
+    expect(hits(/requestAnimationFrame/).sort()).toEqual(["src/site/components/scroll-chrome.tsx", "src/site/components/site-cursor.tsx", FLOW, DOTS, INTRO_PLAY, RESTORE].sort());
+  });
+
+  it("keeps the places Back returns to in memory only, each read once as a page is left", () => {
+    const restore = files.find((f) => f.path === RESTORE)!.text;
+    expect(restore).toContain("const places = new Map<string, number>();");
+    expect(restore).not.toMatch(/addEventListener|fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|cookie|console\.|gtag|dataLayer|import /);
+    expect(hits(/rememberPlace\(/)).toEqual(["src/site/components/site-layout.tsx"]);
+    expect(files.find((f) => f.path === "src/site/components/site-layout.tsx")!.text.match(/scrollY/g)).toHaveLength(1);
   });
 
   it("has exactly one scroll listener: the site's scroll chrome, which keeps two true/false values and a bar width", () => {
@@ -101,6 +127,9 @@ describe("no pointer, mouse or scroll tracking", () => {
     const motion = files.filter((f) => f.path.startsWith("src/site/motion/"));
     expect(motion.map((f) => f.path).sort()).toEqual([
       "src/site/motion/climb-motion.tsx",
+      ENDING_DOTS,
+      "src/site/motion/closing-motion.tsx",
+      "src/site/motion/grid-motion.tsx",
       "src/site/motion/gsap-bundle.ts",
       "src/site/motion/gsap-loader.ts",
       FLOW,
@@ -113,6 +142,7 @@ describe("no pointer, mouse or scroll tracking", () => {
       "src/site/motion/problem-motion.tsx",
       "src/site/motion/roadmap-motion.tsx",
       "src/site/motion/scroll-refresh.tsx",
+      "src/site/motion/sector-motion.tsx",
       "src/site/motion/use-motion.ts",
     ]);
     for (const { path, text } of motion.filter((f) => f.path !== FLOW)) {

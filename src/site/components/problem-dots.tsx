@@ -51,22 +51,28 @@ export function ProblemDots({ items }: { items: readonly ProblemItem[] }) {
     if (!el) return;
     let cancelled = false;
     let stops: (() => void)[] = [];
-    const cancelNear = whenNear(el, () => {
-      import("@/site/motion/problem-dots-loop")
-        .then(({ startDotLayer, drawProblemStill }) => {
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      // The same layer also serves the page's ending (src/site/motion/closing-dots.ts), when there is one.
+      const ending = pinned && document.querySelector('[data-closing-mode="pin"]') ? import("@/site/motion/closing-dots") : null;
+      Promise.all([import("@/site/motion/problem-dots-loop"), ending])
+        .then(([{ startDotLayer, drawProblemStill }, later]) => {
           if (cancelled) return;
           if (pinned) {
-            const stop = layer.current && startDotLayer(layer.current, el, passage.current);
+            const stop = layer.current && startDotLayer(layer.current, el, passage.current, later?.closingLayer() ?? null);
             if (stop) stops = [stop];
           } else {
             stops = Array.from(el.querySelectorAll<HTMLCanvasElement>("[data-problem-still]")).map((canvas, i) => drawProblemStill(canvas, i));
           }
         })
         .catch(() => undefined);
-    });
+    };
+    const near = [el, ...(pinned ? document.querySelectorAll("[data-questions], [data-closing-mode]") : [])].map((part) => whenNear(part, start));
     return () => {
       cancelled = true;
-      cancelNear();
+      for (const cancelNear of near) cancelNear();
       for (const stop of stops) stop();
     };
   }, [pinned, passage]);

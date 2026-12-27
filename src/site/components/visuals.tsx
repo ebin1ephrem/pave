@@ -31,7 +31,7 @@ export function SampleTag({ dark = false }: { dark?: boolean }) {
 }
 
 /** Window chrome used to frame product previews. */
-export function ProductFrame({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
+export function ProductFrame({ title, children, className, sample = true }: { title: string; children: React.ReactNode; className?: string; /** Whether what it shows is sample data. */ sample?: boolean }) {
   return (
     <figure className={cn("overflow-hidden rounded-[16px] border border-line bg-canvas shadow-[var(--shadow-showcase)]", className)}>
       <figcaption className="flex items-center justify-between gap-3 border-b border-line bg-subtle px-4 py-2.5">
@@ -41,7 +41,7 @@ export function ProductFrame({ title, children, className }: { title: string; ch
           <span className="size-2.5 rounded-full bg-line-strong" />
         </span>
         <span className="truncate text-[12px] text-muted">{title}</span>
-        <SampleTag />
+        {sample ? <SampleTag /> : null}
       </figcaption>
       {children}
     </figure>
@@ -87,6 +87,53 @@ export function CohortGridPreview({ compact = false }: { compact?: boolean }) {
         <span className="inline-flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-ok" />High confidence</span>
         <span className="inline-flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-warn" />Medium</span>
         <span className="inline-flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-danger" />Low</span>
+      </div>
+    </ProductFrame>
+  );
+}
+
+/**
+ * The same grid from Benchmark to Endline: in each cell the stage at Benchmark, an arrow, and the stage at
+ * Endline. Under a mouse only the ovals of that one cell light up (index.css, .cohort-cell).
+ */
+export function CohortChangeGrid({ rows, sample }: { rows: readonly { name: string; benchmark: readonly number[]; endline: readonly number[] }[]; sample: boolean }) {
+  return (
+    <ProductFrame title="Cohort grid · Benchmark to Endline" sample={sample} className="cohort-frame">
+      {/* Scrolls sideways on narrow screens, so it must be reachable by keyboard (WCAG 2.1.1). */}
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Cohort grid, scrolls sideways">
+        <table className="cohort-table">
+          <caption className="sr-only">Cohort grid showing stage by dimension from Benchmark to Endline</caption>
+          <thead>
+            <tr>
+              <th scope="col">Startup</th>
+              {DIMENSIONS.map((d) => (
+                <th key={d.code} scope="col">
+                  <span data-grid-head="">{d.name}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.name}>
+                <th scope="row">{row.name}</th>
+                {DIMENSIONS.map((d, i) => (
+                  <td key={d.code} className="cohort-cell">
+                    <span className="cohort-move">
+                      <span className="pill cohort-from">
+                        <span className="sr-only">Stage </span>
+                        {row.benchmark[i]}
+                      </span>
+                      <span aria-hidden="true" className="cohort-arrow">→</span>
+                      <span className="sr-only"> to </span>
+                      <StageBadge stage={row.endline[i]!} />
+                    </span>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </ProductFrame>
   );

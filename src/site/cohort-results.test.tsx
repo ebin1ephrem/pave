@@ -73,14 +73,14 @@ describe("with the cohort results off (if the flag is ever set back)", () => {
   it("every section is white, with or without the method panel", async () => {
     for (const stage of [false, true]) {
       const { tones } = await renderHome({ cohort: false, stage });
-      // Climb, problem, roadmap, framework, (the method), audiences with the questions.
+      // Climb, problem, roadmap, (the method), audiences, questions.
       expect(tones).toEqual(Array(stage ? 6 : 5).fill("white"));
     }
   });
 });
 
 describe("the home page's sections", () => {
-  it("are, in order: hero, climb, problem, roadmap, framework, audiences with the questions", async () => {
+  it("are, in order: hero, climb, problem, roadmap, audiences, questions", async () => {
     const { html } = await renderHome({ cohort: false });
     const headings = [...html.matchAll(/<h([12])\b[^>]*>(.*?)<\/h\1>/g)].map((m) => m[2]!.replace(/<[^>]+>/g, ""));
     expect(headings).toEqual([
@@ -88,18 +88,18 @@ describe("the home page's sections", () => {
       "Nine stages. Six dimensions.",
       "Programs collect plenty of data. Very little of it shows progress.",
       "From invitation to report in five steps.",
-      "Six dimensions and nine stages make up one profile.",
       "For the people who run and fund startup support.",
     ]);
     // The stat strip and the program managers' block are gone.
     for (const text of ["dimensions assessed", "stages per dimension", "For program managers", "See what is proven", "Evidence gaps"]) expect(html, text).not.toContain(text);
   });
 
-  it("the questions are one real list, once, in the audiences' section under their own heading", async () => {
+  it("the audiences are four cards that link to their own places, and the questions one real list, once, under their own heading", async () => {
     const { html } = await renderHome({ cohort: false });
     const last = html.slice(html.lastIndexOf("<section"));
-    expect(last).toContain("For the people who run and fund startup support.");
-    expect(last.match(/href="\/who-its-for#/g)).toHaveLength(4);
+    const audiences = html.slice(html.lastIndexOf("<section", html.indexOf("For the people who run and fund startup support.")), html.lastIndexOf("<section"));
+    expect([...audiences.matchAll(/href="\/who-its-for#(\w+)"/g)].map((m) => m[1])).toEqual(["incubators", "accelerators", "universities", "government"]);
+    expect(last).not.toContain("/who-its-for");
     expect(last).toMatch(/<h3[^>]*>What programs ask first\.<\/h3>/);
     expect(last).toContain('href="/faq"');
     expect(html.match(/<details/g)).toHaveLength(3);
@@ -153,14 +153,13 @@ describe("with the cohort results on (now)", () => {
   it("has no pending-permission marker any more, and every section is white, in the same order", async () => {
     for (const dev of [true, false]) expect((await renderHome({ cohort: true, dev })).html).not.toContain("data-pending=");
     const { tones } = await renderHome({ cohort: true });
-    // Today's order: climb, problem, roadmap (ending on the profile), framework, in practice, audiences with
-    // the questions.
+    // Today's order: climb, problem, roadmap (ending on the profile), in practice, audiences, questions.
     expect(tones).toEqual(Array(6).fill("white"));
     const { html, tones: withMethod } = await renderHome({ cohort: true, stage: true });
     expect(withMethod).toEqual(Array(7).fill("white"));
     // No background of any kind on a section: the layer of dots lies behind them.
     for (const [tag] of html.matchAll(/<section\b[^>]*>/g)) expect(tag).not.toMatch(/\bbg-/);
-    const at = ["Nine stages. Six dimensions.", "Programs collect plenty of data.", "From invitation to report in five steps.", "Six dimensions and nine stages make up one profile.", cohort.COHORT_TITLE, "For the people who run and fund startup support."].map((h) => html.indexOf(h));
+    const at = ["Nine stages. Six dimensions.", "Programs collect plenty of data.", "From invitation to report in five steps.", cohort.COHORT_TITLE, "For the people who run and fund startup support."].map((h) => html.indexOf(h));
     expect(at.every((n, i) => n > (at[i - 1] ?? -1)), at.join(" ")).toBe(true);
   });
 });

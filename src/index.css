@@ -4,6 +4,19 @@
 @import "./styles/interaction.css" layer(components);
 @import "./site/custom-cursor.css" layer(components);
 
+/* The closing card's float: how far its wave is up, and how much of the wave is let through (0 to 1). */
+@property --closing-wave {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --closing-float {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
 /* ---------------------------------------------------------------------------
    PAVE design tokens. Values are taken from the FundRadar source
    (src/app/globals.css) so both products read as one family.
@@ -427,6 +440,21 @@
     line-height: var(--text-lead--line-height);
   }
 
+  /* Back or Forward (src/site/scroll-restore.ts): the page is not shown until it stands where it was left. */
+  .site > main {
+    transition: opacity 120ms linear;
+  }
+
+  html[data-restoring] .site > main {
+    opacity: 0;
+    transition: none;
+  }
+
+  html[data-restoring] .site [data-reveal],
+  html[data-restoring] .site [data-reveal] > * {
+    --reveal-duration: 0ms !important;
+  }
+
   /* Landing intro (src/site/motion/intro-boot.ts and intro-play.ts): a white overlay over the page, the
      thread and the wordmark drawn on it, and the Skip button. The page cannot scroll meanwhile; the scrollbar's space
      is kept, so nothing moves when it comes back. The drawn cursor stays on top. */
@@ -816,6 +844,554 @@
       flex-direction: column;
       justify-content: center;
       padding-block: 40px;
+    }
+  }
+
+  /* The cohort grid (src/site/components/cohort-grid.tsx): the words, and beside them on wide screens the grid
+     over its four figures. "pin": the stage is the window less the header. */
+  .cohort {
+    scroll-margin-top: 80px;
+    padding-block: 64px;
+  }
+
+  .cohort-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+
+  .cohort-panel {
+    min-width: 0;
+  }
+
+  .cohort-table {
+    width: 100%;
+    min-width: 680px;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    text-align: left;
+  }
+
+  .cohort-table tr {
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .cohort-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .cohort-table th,
+  .cohort-table td {
+    padding: 8px 4px;
+  }
+
+  .cohort-table tr > :first-child {
+    padding-left: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .cohort-table thead th,
+  .cohort-name {
+    color: var(--color-muted);
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  /* Positioned, so the words only for screen readers stay inside the part that scrolls sideways. */
+  .cohort-move {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .cohort-from {
+    padding-inline: 7px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cohort-arrow {
+    color: var(--color-muted);
+    font-size: 11px;
+  }
+
+  .cohort-cell .pill {
+    transition:
+      background-color var(--motion-fast) var(--ease-site),
+      border-color var(--motion-fast) var(--ease-site),
+      color var(--motion-fast) var(--ease-site),
+      translate var(--motion-fast) var(--ease-site);
+  }
+
+  /* Only the ovals inside the one cell under the mouse: lime, and a small lift. */
+  @media (hover: hover) and (pointer: fine) {
+    .cohort-cell:hover .pill {
+      translate: 0 -2px;
+      border-color: var(--color-accent);
+      background: var(--color-accent);
+      color: var(--color-ink);
+    }
+  }
+
+  .cohort-figures {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin-top: 20px;
+  }
+
+  .cohort-figures > div {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    padding-left: 12px;
+    border-left: 2px solid var(--color-accent);
+  }
+
+  .cohort-figures dt {
+    margin-top: 6px;
+    color: var(--color-muted);
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+
+  .cohort-figures dd {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+
+  @media (min-width: 768px) {
+    .cohort {
+      padding-block: 96px;
+    }
+
+    .cohort-figures {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .cohort-stage {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2.35fr);
+      gap: 28px;
+      align-items: center;
+    }
+
+    .cohort-words .display-md {
+      font-size: clamp(28px, 2.9vw, 40px);
+    }
+
+    .cohort-table {
+      min-width: 0;
+    }
+
+    .cohort-cell .pill {
+      height: 22px;
+      padding-inline: 5px;
+      font-size: 10.5px;
+    }
+  }
+
+  @media (min-width: 1024px) and (max-width: 1199.98px) {
+    .cohort-move {
+      gap: 0;
+    }
+
+    .cohort-table {
+      font-size: 11.5px;
+    }
+
+    .cohort-table tr > :first-child {
+      padding-left: 12px;
+    }
+  }
+
+  @media (min-width: 1200px) {
+    .cohort-stage {
+      gap: 40px;
+    }
+
+    .cohort-cell .pill {
+      height: 24px;
+      padding-inline: 8px;
+      font-size: 11.5px;
+    }
+  }
+
+  /* Pinned clear of the floating site header (--grid-top, GRID_TOP in cohort-flight.ts). */
+  [data-grid-mode="pin"] {
+    --grid-top: 88px;
+    padding-bottom: 0;
+  }
+
+  [data-grid-mode="pin"] .cohort-stage {
+    height: calc(100svh - var(--grid-top));
+    padding-bottom: 24px;
+  }
+
+  [data-grid-mode="pin"] .cohort-table tbody tr {
+    height: clamp(36px, calc((100svh - 310px) / 9), 52px);
+  }
+
+  [data-grid-mode="pin"] .cohort-table tbody :is(th, td) {
+    padding-block: 0;
+  }
+
+  /* The grid until the scroll timeline sets it: it comes after the names have landed. */
+  [data-grid-mode="pin"] .cohort-panel {
+    opacity: 0;
+  }
+
+  /* The names of the roadmap's chart on their way to the grid: fixed to the window, over the page and under
+     the site header. */
+  .cohort-flight {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 30;
+    pointer-events: none;
+  }
+
+  .cohort-ball,
+  .cohort-name {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  .cohort-name {
+    opacity: 0;
+  }
+
+  .cohort-ball > span {
+    display: block;
+  }
+
+  .cohort-ball i {
+    display: block;
+    width: 16px;
+    height: 16px;
+    margin: -8px 0 0 -8px;
+    border: 1.5px solid var(--color-ink);
+    border-radius: 50%;
+    background: var(--color-accent);
+    opacity: 0;
+  }
+
+  .cohort-frame figcaption > :last-child {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  /* The sector cards (src/site/components/sector-cards.tsx): one under the other. "pin": each is held below
+     the header while the next scrolls up over it; the space between them is how long it is held alone. */
+  .sectors {
+    display: grid;
+    gap: 16px;
+    padding: 40px 20px 0;
+  }
+
+  .sector-card {
+    display: grid;
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    border-radius: 28px;
+    background: var(--color-subtle);
+  }
+
+  .sector-words {
+    display: block;
+    padding: 28px 28px 0;
+  }
+
+  .sector-title {
+    color: var(--color-ink);
+    font-size: clamp(28px, 3.5vw, 60px);
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+  }
+
+  .sector-copy {
+    max-width: 26ch;
+    margin-top: 16px;
+    color: var(--color-muted-strong);
+    font-size: clamp(17px, 1.5vw, 24px);
+    line-height: 1.45;
+  }
+
+  .sector-art {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    padding: 16px;
+  }
+
+  .sector-svg {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-height: 360px;
+    overflow: visible;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  /* Approved exception: a very soft lime glow behind the drawing only (pending Ebin). */
+  .sector-glow {
+    position: absolute;
+    inset: 4%;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--color-accent) 26%, transparent), transparent);
+  }
+
+  .sector-svg :is(.sector-top, .sector-left, .sector-front, .sector-right, .sector-lime) {
+    stroke: var(--color-ink);
+    stroke-width: 1.5px;
+  }
+
+  .sector-top {
+    fill: var(--color-canvas);
+  }
+
+  .sector-left {
+    fill: var(--color-subtle);
+  }
+
+  .sector-front {
+    fill: var(--color-line);
+  }
+
+  .sector-right {
+    fill: var(--color-line-strong);
+  }
+
+  .sector-lime {
+    fill: var(--color-accent);
+  }
+
+  .sector-line,
+  .sector-wire,
+  .sector-lit,
+  .sector-edge {
+    fill: none;
+    stroke: var(--color-ink);
+  }
+
+  .sector-line {
+    stroke-width: 1.5px;
+  }
+
+  .sector-fine {
+    stroke-width: 1px;
+  }
+
+  /* The filament: an ink wire, lit in lime inside its own outline. */
+  .sector-wire {
+    stroke-width: 8px;
+  }
+
+  .sector-lit {
+    stroke: var(--color-accent);
+    stroke-width: 5px;
+  }
+
+  .sector-edge {
+    stroke: var(--color-accent);
+    stroke-width: 3px;
+  }
+
+  @media (min-width: 768px) {
+    .sectors {
+      padding-inline: 24px;
+    }
+
+    .sector-card {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: center;
+      min-height: 380px;
+    }
+
+    .sector-words {
+      padding: 40px clamp(32px, 5vw, 88px);
+    }
+
+    /* The drawing on the right, then on the left, by turns. */
+    .sector-slot:nth-child(even) .sector-words {
+      order: 1;
+    }
+  }
+
+  /* Every card has the same space below it, so all four let go together, once the last has been held for the
+     length of ::after; the margin takes the last one's space back. */
+  [data-sectors-mode="pin"] {
+    display: block;
+    margin-bottom: -40svh;
+    padding: 56px 0 0;
+  }
+
+  [data-sectors-mode="pin"]::after {
+    display: block;
+    height: 30svh;
+    content: "";
+  }
+
+  [data-sectors-mode="pin"] .sector-slot {
+    display: contents;
+  }
+
+  [data-sectors-mode="pin"] .sector-card {
+    position: sticky;
+    top: calc(19svh + 20px);
+    width: min(80vw, 1540px);
+    height: 62svh;
+    min-height: 0;
+    margin: 0 auto 40svh;
+  }
+
+  [data-sectors-mode="pin"] .sector-art {
+    height: 100%;
+    padding: 5% 6%;
+  }
+
+  [data-sectors-mode="pin"] .sector-svg {
+    max-height: none;
+  }
+
+  /* The home page's ending (src/site/components/closing.tsx), only when pinned: the stage is the whole window,
+     see-through, over the layer of dots. */
+  .closing-stage {
+    display: grid;
+    height: 100svh;
+    place-items: center;
+    overflow: hidden;
+    perspective: 1300px;
+    pointer-events: none;
+  }
+
+  .closing-turn {
+    position: relative;
+    width: min(100% - 72px, var(--container-page) - 72px);
+    transform-style: preserve-3d;
+  }
+
+  .closing-layer {
+    position: absolute;
+    inset: 0;
+    border-radius: 22px;
+    opacity: 0;
+  }
+
+  .closing-card {
+    padding: 80px 56px;
+    border-radius: 22px;
+    opacity: 0;
+  }
+
+  /* The keyboard reaches its links wherever the page is: then the card is simply shown. */
+  .closing-card:has(:focus-visible),
+  .closing-card:has(:focus-visible) [data-closing-words] {
+    clip-path: none !important;
+    opacity: 1 !important;
+  }
+
+  /* The hover is felt on the outer box, which never moves itself; the box inside it grows. */
+  .closing-float {
+    transition:
+      scale 260ms var(--ease-site),
+      --closing-float 420ms var(--ease-site);
+    translate: 0 calc(var(--closing-float) * var(--closing-wave));
+  }
+
+  /* Approved exception: the held closing card floats a few px, about 6s a wave (pending Ebin). Only while it is
+     held (data-closing-held, closing-motion.tsx); the browser stops it in a hidden tab. */
+  @media (prefers-reduced-motion: no-preference) {
+    .closing-float {
+      animation: closing-wave 6s ease-in-out infinite paused;
+    }
+
+    [data-closing-held] .closing-float {
+      --closing-float: 1;
+      animation-play-state: running;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    [data-closing-held] .closing-hover:hover > .closing-float {
+      scale: 1.03;
+      animation-play-state: paused;
+    }
+  }
+
+  /* The home page's footer: "Ask a question" in the middle, every detail beneath it. */
+  .footer-ask {
+    display: grid;
+    padding-top: 96px;
+    padding-bottom: 32px;
+    place-items: center;
+  }
+
+  .footer-ask > div {
+    width: min(100%, 560px);
+    margin: 0;
+    text-align: center;
+  }
+
+  .footer-ask [aria-expanded="true"] ~ div {
+    text-align: left;
+  }
+
+  @media (min-width: 1024px) and (min-height: 700px) {
+    .home-footer {
+      display: flex;
+      min-height: 100svh;
+      flex-direction: column;
+    }
+
+    .footer-ask {
+      flex: 1;
+    }
+
+    .home-footer > :last-child {
+      padding-block: 0 40px;
+    }
+
+    /* Clear of the back-to-top button in the window's corner. */
+    .home-footer > :last-child > :last-child {
+      padding-right: 48px;
+    }
+  }
+
+  /* Approved exception: the footer's "Ask a question" bobs a few px, about 3.5s a wave (pending Ebin). Only
+     while the footer is on screen (data-on-screen, closing-motion.tsx), and not under the mouse, with keyboard
+     focus or with its form open. */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-on-screen] .footer-ask > div > [data-slot="button"] {
+      animation: footer-bob 3.5s ease-in-out infinite;
+    }
+
+    [data-on-screen] .footer-ask > div > [data-slot="button"]:is(:hover, :focus-visible, [aria-expanded="true"]) {
+      animation-play-state: paused;
+    }
+  }
+
+  @keyframes closing-wave {
+    50% {
+      --closing-wave: -7px;
+    }
+  }
+
+  @keyframes footer-bob {
+    50% {
+      transform: translateY(-6px);
     }
   }
 

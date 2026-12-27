@@ -266,11 +266,8 @@ describe("no reveal state in the markup", () => {
     const marks = ["pages/home.tsx", "pages/product.tsx", "pages/framework.tsx", "pages/who.tsx", "pages/about.tsx", "pages/faq.tsx", "pages/pricing.tsx", "pages/demo.tsx"]
       .flatMap((f) => [...read(f).matchAll(/<(\w+) data-reveal(?:="(\w+)")?/g)].map((m) => `${f}: ${m[1]}${m[2] ? ` ${m[2]}` : ""}`));
     expect(marks).toEqual([
-      "pages/home.tsx: div row", // the framework: its words, then the table
-      "pages/home.tsx: div row", // in practice: its words, then the figures
       "pages/home.tsx: div", // the audiences' title
-      "pages/home.tsx: div row", // audience cards
-      "pages/home.tsx: div row", // the questions
+      "pages/home.tsx: div", // the questions' title
       "pages/product.tsx: div", // each walkthrough block's visual
       "pages/framework.tsx: div", // the nine-stage chart
       "pages/who.tsx: div row", // the program cards

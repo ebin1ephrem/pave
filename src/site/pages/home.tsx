@@ -1,4 +1,4 @@
-import { ArrowRight, Building2, FileStack, GraduationCap, Landmark, Rocket } from "lucide-react";
+import { ArrowRight, FileStack } from "lucide-react";
 import { Link } from "react-router-dom";
 import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
 import { cn } from "@/lib/utils";
@@ -13,12 +13,15 @@ import {
   COHORT_TITLE,
 } from "@/site/cohort-results-content";
 import { DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
+import { COHORT_GRID, COHORT_GRID_IS_SAMPLE } from "@/site/data/cohort-grid-data";
 import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content";
 import { Eyebrow, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 import { Climb } from "@/site/components/climb";
+import { CohortGrid } from "@/site/components/cohort-grid";
 import { HeroField } from "@/site/components/hero-field";
 import { ProblemDots } from "@/site/components/problem-dots";
 import { Roadmap } from "@/site/components/roadmap";
+import { SectorCards, type SectorCard } from "@/site/components/sector-cards";
 import { SampleProfileChart, SampleTag } from "@/site/components/visuals";
 import { LineReveal } from "@/site/motion/line-reveal";
 import { ScrollRefresh } from "@/site/motion/scroll-refresh";
@@ -63,11 +66,11 @@ export const REPORT_TITLE = "The Venture Progression Profile.";
 export const REPORT_BODY =
   "A PDF for each startup at each checkpoint: its stage in all six dimensions, the reasoning, the evidence relied on, the evidence missing, and suggested next actions. A cohort summary shows the change from Benchmark to Endline.";
 
-const AUDIENCES = [
-  { icon: Building2, title: "Incubators", body: "A Benchmark for every incubatee and a record of what your support changed.", anchor: "incubators" },
-  { icon: Rocket, title: "Accelerators", body: "Measurable movement within a fixed program window.", anchor: "accelerators" },
-  { icon: GraduationCap, title: "Universities", body: "One consistent way to assess spin-outs and student ventures.", anchor: "universities" },
-  { icon: Landmark, title: "Government and donor programs", body: "The same measure across many implementing partners.", anchor: "government" },
+const AUDIENCES: SectorCard[] = [
+  { title: "Incubators", body: "A Benchmark for every incubatee and a record of what your support changed.", anchor: "incubators" },
+  { title: "Accelerators", body: "Measurable movement within a fixed program window.", anchor: "accelerators" },
+  { title: "Universities", body: "One consistent way to assess spin-outs and student ventures.", anchor: "universities" },
+  { title: "Government and donor programs", body: "The same measure across many implementing partners.", anchor: "government" },
 ];
 
 // Every section is white and set apart by space alone. The dots between the climb and the roadmap lie
@@ -152,53 +155,23 @@ export default function Home() {
           title: REPORT_TITLE,
           body: REPORT_BODY,
           action: (
-            <Button asChild variant="secondary">
-              <Link to="/product#profile">
-                See what's in the profile
-              </Link>
-            </Button>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild variant="secondary">
+                <Link to="/product#profile">
+                  See what's in the profile
+                </Link>
+              </Button>
+              <Button asChild>
+                <Link to="/framework">
+                  Explore the framework
+                </Link>
+              </Button>
+            </div>
           ),
           chart: <SampleProfileChart />,
           note: <SampleTag />,
         }}
       />
-
-      {/* Framework */}
-      <Section>
-        <div data-reveal="row" className={cn(SEAM, "grid gap-12 lg:grid-cols-[1fr_1.25fr] lg:gap-16")}>
-          <div>
-            <SectionTitle
-              eyebrow="The framework"
-              title="Six dimensions and nine stages make up one profile."
-              lede="Most ventures do not stall on technology alone. The Venture Progression Assessment Framework looks at six things together, so a strong product cannot hide a missing customer."
-            />
-            <Button asChild className="mt-8">
-              <Link to="/framework">
-                Explore the framework
-              </Link>
-            </Button>
-          </div>
-          <div className="overflow-hidden rounded-[12px] border border-line bg-canvas">
-            <table className="w-full border-collapse text-left">
-              <caption className="sr-only">The six dimensions and the question each answers</caption>
-              <thead>
-                <tr className="border-b border-line text-[11px] tracking-[0.07em] text-faint uppercase">
-                  <th scope="col" className="px-5 py-3 font-semibold">Dimension</th>
-                  <th scope="col" className="px-5 py-3 font-semibold">The question it answers</th>
-                </tr>
-              </thead>
-              <tbody>
-                {DIMENSIONS.map((d) => (
-                  <tr key={d.code} className="border-b border-line last:border-0">
-                    <th scope="row" className="px-5 py-4 align-top text-[14.5px] font-medium whitespace-nowrap">{d.name}</th>
-                    <td className="px-5 py-4 text-[14.5px] leading-relaxed text-muted">{DIMENSION_QUESTIONS[d.code]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </Section>
 
       {/* Method: the three checkpoint rules, held back until the independent review. */}
       {SHOW_STAGE_DETAIL ? (
@@ -226,50 +199,32 @@ export default function Home() {
 
       {/* Proof from the field: shown with the program's written permission (SHOW_COHORT_RESULTS). */}
       {SHOW_COHORT_RESULTS ? (
-        <Section>
-          <div data-reveal="row" className={cn(SEAM, "grid gap-12 lg:grid-cols-[1fr_1.2fr] lg:gap-16")}>
-            <div>
+        <CohortGrid
+          words={
+            <>
               <SectionTitle eyebrow={COHORT_EYEBROW} title={COHORT_TITLE} />
               <p className="lede mt-5">{SITE.iptifNamed ? COHORT_LEDE_NAMED : COHORT_LEDE_UNNAMED}</p>
               <p className="mt-5 text-[13px] leading-relaxed text-muted">{COHORT_SOURCE}</p>
-            </div>
-            <dl className="grid gap-3 sm:grid-cols-2">
-              {COHORT_RESULTS.map((r, i) => (
-                <div key={r.label} className="flex flex-col-reverse justify-end rounded-[12px] border border-line bg-canvas p-6">
-                  <dt className="mt-2 text-[13.5px] leading-snug text-muted">{r.label}</dt>
-                  <dd className="font-display text-[34px] leading-none font-medium tracking-[-0.035em] tabular-nums">
-                    {r.value}
-                    {i === 0 ? <span className="mt-3 block h-[3px] w-9 rounded-full bg-accent" /> : null}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </Section>
+            </>
+          }
+          rows={COHORT_GRID}
+          sample={COHORT_GRID_IS_SAMPLE}
+          figures={COHORT_RESULTS}
+        />
       ) : null}
 
-      {/* Who it's for, with the questions programs ask first */}
-      <Section>
-        <div data-reveal className={SEAM}>
+      {/* Who it's for: a large card each (src/site/components/sector-cards.tsx) */}
+      <section className="scroll-mt-20 pt-16 md:pt-24 xl:pt-32">
+        <div data-reveal className={cn(SEAM, "page-shell")}>
           <SectionTitle title="For the people who run and fund startup support." />
         </div>
-        <div data-reveal="row" className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {AUDIENCES.map(({ icon: Icon, title, body, anchor }) => (
-            <Link
-              key={title}
-              to={`/who-its-for#${anchor}`}
-              className="card-interactive flex flex-col rounded-[12px] border border-line p-6"
-            >
-              <span className="grid size-10 place-items-center rounded-[8px] bg-subtle">
-                <Icon className="size-[18px]" strokeWidth={1.7} aria-hidden="true" />
-              </span>
-              <h3 className="mt-5 text-[17px] leading-[1.25] tracking-[-0.02em]">{title}</h3>
-              <p className="mt-2 text-[14px] leading-relaxed text-muted">{body}</p>
-            </Link>
-          ))}
-        </div>
-        <div data-reveal="row" className={cn(SEAM, "mt-16 grid gap-10 md:mt-20 lg:grid-cols-[1fr_1.6fr] lg:gap-16")}>
-          <div>
+        <SectorCards cards={AUDIENCES} />
+      </section>
+
+      {/* The questions programs ask first. The closing card after them is the layout's (components/closing.tsx). */}
+      <Section>
+        <div data-questions="" className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
+          <div data-reveal className={SEAM}>
             <h3 className="font-display text-[26px] leading-tight font-medium tracking-[-0.03em]">What programs ask first.</h3>
             <Button asChild variant="secondary" className="mt-8">
               <Link to="/faq">
@@ -277,7 +232,7 @@ export default function Home() {
               </Link>
             </Button>
           </div>
-          <FaqList items={visibleFaq().filter((f) => ["What if a founder has no evidence?", "Can a score go down?", "Is PAVE an investment rating?"].includes(f.q))} />
+          <FaqList arrive items={visibleFaq().filter((f) => ["What if a founder has no evidence?", "Can a score go down?", "Is PAVE an investment rating?"].includes(f.q))} />
         </div>
       </Section>
     </>
