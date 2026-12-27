@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
-import { BAND_STEPS, CLIMB_VIEWS, SCENE, bandOf, topCentre, turnAngle, viewBefore, viewForBand, type BandIndex, type ClimbView } from "@/site/components/climb-geometry";
+import { BALL_RADIUS, BAND_STEPS, CLIMB_VIEWS, SCENE, bandOf, topCentre, turnAngle, viewBefore, viewForBand, type BandIndex, type ClimbView } from "@/site/components/climb-geometry";
 import { loadGsap } from "./gsap-loader";
 import { useMotion } from "./use-motion";
 
@@ -61,6 +61,8 @@ export const TURN_EASE = "sine.inOut";
 export const HOP_HEIGHT = 24;
 /** The ball's squash on landing. */
 export const SQUASH = { scaleX: 1.12, scaleY: 0.78 } as const;
+/** How far the ball's centre drops in the squash (units), so its lowest point stays on the step. */
+export const SQUASH_DROP = BALL_RADIUS * (1 - SQUASH.scaleY);
 /** The contact shadow at the top of a hop. */
 export const SHADOW_AT_APEX = { scale: 0.55, opacity: 0.35 } as const;
 /** Built columns outside the current group. */
@@ -229,8 +231,8 @@ export function useClimbMotion(stage: RefObject<HTMLElement>, reserve: RefObject
               .to(contact, { x: px(apex.x), ...SHADOW_AT_APEX, duration: CLIMB_TIMING.up, ease: "power1.out" }, up)
               .to(ball, { x: px(to.x), y: px(to.y), duration: CLIMB_TIMING.down, ease: "power1.in" }, up + CLIMB_TIMING.up)
               .to(contact, { x: px(to.x), y: px(to.y - 0.6), scale: 1, opacity: 1, duration: CLIMB_TIMING.down, ease: "power1.in" }, up + CLIMB_TIMING.up)
-              .to(ball, { ...SQUASH, duration: CLIMB_TIMING.squash }, land)
-              .to(ball, { scaleX: 1, scaleY: 1, duration: CLIMB_TIMING.squash }, land + CLIMB_TIMING.squash);
+              .to(ball, { ...SQUASH, y: px(to.y + SQUASH_DROP), duration: CLIMB_TIMING.squash }, land)
+              .to(ball, { scaleX: 1, scaleY: 1, y: px(to.y), duration: CLIMB_TIMING.squash }, land + CLIMB_TIMING.squash);
             if (beat.step === 4 && accents.length) timeline.to(accents, { opacity: 1, duration: CLIMB_TIMING.accent }, land - 0.1);
           }
           // Other triggers on the page (the thread line, heading reveals) measure again with the pin in place.

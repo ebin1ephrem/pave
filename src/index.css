@@ -785,7 +785,8 @@
     transform: translate3d(0, calc(153 * var(--u)), 0) rotateX(90deg);
   }
 
-  /* The ball (pin mode only): turned to face the viewer by GSAP, resting on its lowest point. */
+  /* The ball (pin mode only): turned to face the viewer by GSAP, about its own centre, so the centre
+     stays one radius above the step in every view (a pivot at its lowest point would sink it). */
   .climb-ball {
     position: absolute;
     top: calc(-14 * var(--u));
@@ -795,7 +796,7 @@
     border-radius: 50%;
     background: var(--color-ink);
     opacity: 0;
-    transform-origin: 50% 100%;
+    transform-origin: 50% 50%;
   }
 
   .climb-contact {

@@ -8,7 +8,7 @@ import { LINE_REVEAL, LINE_REVEAL_ATTR, LineReveal, LineRevealMarkup, PENDING, i
 import { ACCENT_STEP, CLIMB_BANDS, CLIMB_FACES, CLIMB_HEADING, CLIMB_SENTENCE, CLIMB_SHADED, Climb, ClimbStaircase, FACES, bandRange } from "@/site/components/climb";
 import { BALL_RADIUS, CLIMB_VIEWS, HEIGHT, ISO_ELEVATION, LABEL_DEPTH, LABEL_RISE, LABEL_STEPS, SCENE, UNITS, labelFoot, topCentre, turnAngle, viewBefore, viewForBand } from "@/site/components/climb-geometry";
 import { BANDS } from "@/site/content";
-import { CLIMB_RISE, CLIMB_SCATTER, CLIMB_START_OPACITY, CLIMB_TIMING, CLIMB_WIDE_QUERY, DIMMED, HOP_HEIGHT, PIN_SCREENS, SHADOW_AT_APEX, SQUASH, TURN_EASE, climbMode, climbSchedule, glideUnits } from "./climb-motion";
+import { CLIMB_RISE, CLIMB_SCATTER, CLIMB_START_OPACITY, CLIMB_TIMING, CLIMB_WIDE_QUERY, DIMMED, HOP_HEIGHT, PIN_SCREENS, SHADOW_AT_APEX, SQUASH, SQUASH_DROP, TURN_EASE, climbMode, climbSchedule, glideUnits } from "./climb-motion";
 import { PAGE_TRANSITION_SELECTOR, ThreadLine, afterPageTransition } from "./thread-line";
 import { FRONT_SIDES, ROADMAP_SHADED, ROADMAP_TOKENS, Roadmap, RoadmapObject, stepNumber } from "@/site/components/roadmap";
 import { SampleProfileChart, SampleTag } from "@/site/components/visuals";
@@ -547,9 +547,14 @@ describe("The climb (home page)", () => {
     expect(climbCss).toContain("perspective: 1600px;");
     expect(UNITS).toEqual({ run: 64, rise: 34, depth: 112 });
     expect(BALL_RADIUS).toBe(7);
-    expect(climbCss).toMatch(/\.climb-ball \{[^}]*width: calc\(14 \* var\(--u\)\);[^}]*transform-origin: 50% 100%;/);
+    // The ball's box ends at the top's centre and turns about its own centre, one radius above it.
+    expect(climbCss).toMatch(/\.climb-ball \{[^}]*top: calc\(-14 \* var\(--u\)\);[^}]*width: calc\(14 \* var\(--u\)\);\s*height: calc\(14 \* var\(--u\)\);[^}]*transform-origin: 50% 50%;/);
     expect(motion).toContain("timeline.set(ball, { x: px(top1.x), y: px(top1.y), z: 0,");
     expect(motion).toContain(".to(ball, { x: px(to.x), y: px(to.y), duration: CLIMB_TIMING.down");
+    // In the squash the centre drops by what the radius loses, so the lowest point stays on the top.
+    expect(SQUASH_DROP + BALL_RADIUS * SQUASH.scaleY).toBeCloseTo(BALL_RADIUS, 6);
+    expect(motion).toContain(".to(ball, { ...SQUASH, y: px(to.y + SQUASH_DROP), duration: CLIMB_TIMING.squash }, land)");
+    expect(motion).toContain(".to(ball, { scaleX: 1, scaleY: 1, y: px(to.y), duration: CLIMB_TIMING.squash }, land + CLIMB_TIMING.squash)");
   });
 
   it("views: the default, a true side profile, the opposite corner, then the default again; turns of 45, 45 and 90 degrees", () => {
