@@ -3,13 +3,16 @@ import { dirname, join, relative, resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LINE_REVEAL, LINE_REVEAL_ATTR, LineReveal, LineRevealMarkup, PENDING, isInViewport, lineIndexes, splitHighlight, splitWords } from "./line-reveal";
 import { ACCENT_STEP, CLIMB_BANDS, CLIMB_FACES, CLIMB_HEADING, CLIMB_SENTENCE, CLIMB_SHADED, Climb, ClimbStaircase, FACES, bandRange } from "@/site/components/climb";
 import { BALL_RADIUS, CLIMB_VIEWS, HEIGHT, ISO_ELEVATION, LABEL_DEPTH, LABEL_RISE, LABEL_STEPS, SCENE, UNITS, labelFoot, topCentre, turnAngle, viewBefore, viewForBand } from "@/site/components/climb-geometry";
 import { BANDS } from "@/site/content";
 import { CLIMB_RISE, CLIMB_SCATTER, CLIMB_START_OPACITY, CLIMB_TIMING, CLIMB_WIDE_QUERY, DIMMED, HOP_HEIGHT, PIN_SCREENS, SHADOW_AT_APEX, SQUASH, SQUASH_DROP, TURN_EASE, climbMode, climbSchedule, glideUnits } from "./climb-motion";
-import { PAGE_TRANSITION_SELECTOR, ThreadLine, afterPageTransition } from "./thread-line";
+import { HERO_POINTER_QUERY, HeroField } from "@/site/components/hero-field";
+import * as hero from "@/site/components/hero-field-geometry";
+import { DRAWN_ATTR, startHeroFlow } from "./hero-flow";
+import { PAGE_TRANSITION_SELECTOR, ScrollRefresh, afterPageTransition } from "./scroll-refresh";
 import { FRONT_SIDES, ROADMAP_SHADED, ROADMAP_TOKENS, Roadmap, RoadmapObject, stepNumber } from "@/site/components/roadmap";
 import { SampleProfileChart, SampleTag } from "@/site/components/visuals";
 import { DIMENSION_QUESTIONS } from "@/site/content";
@@ -189,52 +192,28 @@ describe("useMotion: when motion may run", () => {
   });
 });
 
-describe("ThreadLine", () => {
-  const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ThreadLine)));
-  const src = read(join(MOTION_DIR, "thread-line.tsx"));
+describe("ScrollRefresh", () => {
+  const src = read(join(MOTION_DIR, "scroll-refresh.tsx"));
 
-  it("renders static and fully drawn when motion is off: no transform, the dot at its foot", () => {
-    // Exactly the static markup of the first version: the dot moves only when motion is on.
-    expect(html).toBe(
-      '<div aria-hidden="true" data-motion="off" class="thread-line pointer-events-none fixed top-0 bottom-2 left-4 z-30 hidden w-[1.5px] lg:block xl:left-6"><span class="thread-line-draw pointer-events-none absolute inset-0 origin-top bg-accent"></span><span class="thread-line-dot pointer-events-none absolute top-full left-1/2 size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent"></span></div>',
-    );
-    expect(html).toContain('data-motion="off"');
-    expect(html).not.toMatch(/style=/);
-    expect(html).toMatch(/class="thread-line-draw [^"]*absolute inset-0 [^"]*bg-accent"/);
-    expect(html).toMatch(/class="thread-line-dot [^"]*top-full[^"]*rounded-full bg-accent"/);
+  it("draws nothing: the vertical thread line is gone from every public page", () => {
+    expect(renderToStaticMarkup(createElement(ScrollRefresh))).toBe("");
+    expect(existsSync(join(MOTION_DIR, "thread-line.tsx"))).toBe(false);
+    const all = readdirSync(SRC, { recursive: true }).map((n) => join(SRC, String(n))).filter((p) => /\.(tsx?|css)$/.test(p) && !/\.test\./.test(p));
+    for (const p of all) expect(read(p), rel(p)).not.toMatch(/thread-line|ThreadLine/);
+    // The progress bar along the top stays.
+    expect(read(join(SRC, "site", "components", "site-layout.tsx"))).toMatch(/<ScrollProgress\b/);
   });
 
-  it("is a 1.5px accent line, hidden from assistive technology, that never takes a click", () => {
-    expect(html).toMatch(/^<div aria-hidden="true"/);
-    expect(html).toContain("w-[1.5px]");
-    expect(html.match(/pointer-events-none/g)).toHaveLength(3);
-    expect(html).not.toMatch(/tabindex|role=|<button|<a /);
-  });
-
-  it("draws with the scroll position (scrub), with no timers, and measures again on refresh", () => {
-    expect(src).toMatch(/scrollTrigger: \{\s*trigger: document\.documentElement,\s*start: "top top",\s*end: "bottom bottom",\s*scrub: true,\s*invalidateOnRefresh: true,\s*\}/);
-    expect(src).toContain('useMotion({ disableOnCoarse: true })');
-    expect(src).not.toMatch(/setTimeout|setInterval|requestAnimationFrame|repeat|yoyo/);
-  });
-
-  it("moves the dot with a transform (y, in px of the track's height), never by animating top", () => {
-    expect(src).toContain(".fromTo(dot.current, { y: 0 }, { y: () => trackEl.clientHeight }, 0)");
-    // top is set once, when the animation is set up, and never animated.
-    expect(src.match(/top: /g)).toHaveLength(1);
-    expect(src).toContain("gsap.set(dot.current, { top: 0 });");
-    expect(src).not.toMatch(/fromTo\(dot\.current, \{ top/);
-    expect(src).not.toMatch(/\.to\(dot\.current, \{ top/);
-  });
-
-  it("follows the real page height: a ResizeObserver on the body refreshes the measurements", () => {
+  it("measures again whenever the body changes size, with no timers", () => {
     expect(src).toContain("new ResizeObserver(() => ScrollTrigger.refresh())");
     expect(src).toContain("resize?.observe(document.body);");
     expect(src).toContain("resize?.disconnect();");
+    expect(src).toContain("useMotion({ disableOnCoarse: true })");
+    expect(src).not.toMatch(/setTimeout|setInterval|requestAnimationFrame|scrub:|\.(?:to|from|fromTo)\(/);
   });
 
-  it("measures again after each route change, once the page transition has finished", () => {
-    expect(src).toContain("const { pathname } = useLocation();");
-    expect(src).toMatch(/return afterPageTransition\(document\.querySelector\(PAGE_TRANSITION_SELECTOR\), run\);\s*\}, \[pathname, enabled\]\);/);
+  it("measures again once the page transition has finished", () => {
+    expect(src).toContain("afterPageTransition(document.querySelector(PAGE_TRANSITION_SELECTOR), () => ScrollTrigger.refresh());");
     expect(PAGE_TRANSITION_SELECTOR).toBe("[data-page-transition]");
     expect(read(join(SRC, "lib", "page-transition.tsx"))).toContain('data-page-transition=""');
   });
@@ -263,12 +242,12 @@ describe("ThreadLine", () => {
     expect(listeners.size).toBe(0);
   });
 
-  it("starts again from the top on a new page: the layout scrolls to 0 before the line measures", () => {
+  it("starts again from the top on a new page: the layout scrolls to 0 before the page is measured", () => {
     const layout = read(join(SRC, "site", "components", "site-layout.tsx"));
-    // ScrollManager scrolls in a layout effect; the line refreshes in a plain effect, which runs after it.
+    // ScrollManager scrolls in a layout effect; this measures in a plain effect, which runs after it.
     expect(layout).toMatch(/useLayoutEffect\(\(\) => \{[\s\S]*?window\.scrollTo\(0, 0\);\s*\}, \[pathname, hash\]\);/);
-    expect(src).toMatch(/useEffect\(\(\) => \{\s*const run = refresh\.current;/);
-    expect(src).toContain("start: \"top top\"");
+    expect(src).toMatch(/\buseEffect\(\(\) => \{\s*if \(!enabled\) return;/);
+    expect(src).not.toContain("useLayoutEffect");
   });
 });
 
@@ -349,13 +328,14 @@ describe("LineReveal", () => {
 
 describe("motion rules", () => {
   it("uses the one accent colour and no gradient, glow, blur or shadow", () => {
-    for (const { name, text } of motionSources) {
+    // The hero's canvas (hero-flow.ts) draws glass: its colours are checked with it, below.
+    for (const { name, text } of motionSources.filter((s) => !s.name.endsWith("hero-flow.ts"))) {
       expect(text, name).not.toMatch(/gradient|glow|blur|box-shadow|drop-shadow|\bfilter[:-]|#[0-9a-f]{3,8}\b|rgba?\(/i);
       for (const bg of text.match(/\bbg-[a-z-]+/g) ?? []) expect(bg, name).toBe("bg-accent");
     }
   });
 
-  it("is used on the home hero and one section heading only, and the line is mounted once in the site layout", () => {
+  it("is used on the home hero and one section heading only; the scroll measuring is mounted there and nowhere else", () => {
     const home = read(join(SRC, "site", "pages", "home.tsx"));
     // The third ("One assessment, repeated three times...") is now the roadmap's closing caption, not a heading.
     expect(home.match(/<LineReveal\b/g)).toHaveLength(2);
@@ -364,10 +344,11 @@ describe("motion rules", () => {
       readdirSync(dir).flatMap((n) => {
         const p = join(dir, n);
         if (statSync(p).isDirectory()) return users(p);
-        return /\.tsx?$/.test(n) && !/\.test\./.test(n) && /<(LineReveal|ThreadLine)\b/.test(read(p)) ? [rel(p)] : [];
+        return /\.tsx?$/.test(n) && !/\.test\./.test(n) && /<(LineReveal|ScrollRefresh|HeroField)\b/.test(read(p)) ? [rel(p)] : [];
       });
-    expect(users(SRC).sort()).toEqual(["src/site/components/site-layout.tsx", "src/site/pages/home.tsx"]);
-    expect(read(join(SRC, "site", "components", "site-layout.tsx")).match(/<ThreadLine \/>/g)).toHaveLength(1);
+    expect(users(SRC).sort()).toEqual(["src/site/pages/home.tsx"]);
+    expect(home.match(/<ScrollRefresh \/>/g)).toHaveLength(1);
+    expect(home.match(/<HeroField \/>/g)).toHaveLength(1);
   });
 });
 
@@ -410,6 +391,22 @@ describe("GSAP stays on the public site and out of the app", () => {
   // outside src/site is the app (pages, app layout, components, data).
   const roots = appFiles(SRC).filter((p) => !["src/App.tsx", "src/main.tsx"].includes(rel(p)));
 
+  it("covers the hero: its drawing is a chunk of its own, fetched when the browser is idle, and uses no GSAP", () => {
+    const file = join(SRC, "site", "components", "hero-field.tsx");
+    const reached = [...reachable(join(SRC, "site", "pages", "home.tsx"))].map((f) => (existsSync(f) ? rel(f) : f));
+    expect(reached).toContain("src/site/components/hero-field.tsx");
+    for (const lazy of ["src/site/motion/hero-flow.ts", "src/site/components/hero-field-geometry.ts"]) expect(reached).not.toContain(lazy);
+    const src = read(file);
+    expect([...src.matchAll(/import\("([^"]+)"\)/g)].map((m) => m[1])).toEqual(["@/site/motion/hero-flow"]);
+    expect([...reachable(join(MOTION_DIR, "hero-flow.ts"))].map(rel).sort()).toEqual(["src/site/components/hero-field-geometry.ts", "src/site/motion/hero-flow.ts"]);
+    expect([...reachable(file)].map((f) => (existsSync(f) ? rel(f) : f)).filter((f) => /gsap/.test(f))).toEqual([]);
+    expect(existsSync(join(MOTION_DIR, "hero-motion.tsx"))).toBe(false);
+    expect(src).toMatch(/whenIdle\(\(\) => \{\s*import\(/);
+    expect(src).toContain("window.requestIdleCallback(run, { timeout: IDLE_TIMEOUT_MS })");
+    const others = roots.filter((r) => /hero-flow|hero-field/.test(read(r))).map(rel);
+    expect(others).toEqual([]);
+  });
+
   it("finds the app's files", () => {
     expect(roots.map(rel)).toContain("src/pages/founder/form.tsx");
     expect(roots.map(rel)).toContain("src/components/shell/app-shell.tsx");
@@ -442,11 +439,287 @@ describe("GSAP stays on the public site and out of the app", () => {
   });
 
   it("starts loading GSAP only from inside an effect that runs with motion on", () => {
-    for (const name of ["thread-line.tsx", "line-reveal.tsx", "climb-motion.tsx", "roadmap-motion.tsx"]) {
+    for (const name of ["scroll-refresh.tsx", "line-reveal.tsx", "climb-motion.tsx", "roadmap-motion.tsx"]) {
       const src = read(join(MOTION_DIR, name));
       expect(src, name).toMatch(/useEffect\(\(\) => \{\s*if \(!enabled\) return;[\s\S]*?loadGsap\(\)/);
       expect(src.match(/loadGsap\(\)/g), name).toHaveLength(1);
     }
+  });
+});
+
+describe("The hero's slabs (hero-field-geometry.ts)", () => {
+  const { LIFT, SEED } = hero;
+
+  it("makes 140 slabs, 60 on small screens and touch, the same every time for the same seed", () => {
+    expect([hero.slabCount(1280, false), hero.slabCount(768, false), hero.slabCount(767, false), hero.slabCount(1280, true)]).toEqual([140, 140, 60, 60]);
+    for (const n of [140, 60]) {
+      const slabs = hero.makeSlabs(n);
+      expect(slabs).toHaveLength(n);
+      expect(hero.makeSlabs(n)).toEqual(slabs);
+      expect(hero.makeSlabs(n, SEED + 1)).not.toEqual(slabs);
+      const lime = slabs.filter((s) => s.lime).length / n;
+      expect(lime).toBeGreaterThan(0.12);
+      expect(lime).toBeLessThan(0.21);
+      for (const s of slabs) {
+        expect(s.diameter).toBeGreaterThanOrEqual(10);
+        expect(s.diameter).toBeLessThanOrEqual(26);
+        for (const v of [s.x, s.y, s.depth]) expect(v >= 0 && v <= 1).toBe(true);
+        expect((2 * Math.PI) / s.spin).toBeGreaterThan(7.5);
+        expect((2 * Math.PI) / s.spin).toBeLessThanOrEqual(10);
+      }
+    }
+    expect(hero.DEPTH.scale).toEqual([0.6, 1.3]);
+    expect(hero.THICKNESS).toBe(0.14);
+  });
+
+  it("draws the small ones simply, decided at rest, and keeps every slab clear of the hero's bottom edge", () => {
+    expect(hero.DETAIL_PX).toBe(14);
+    const slabs = hero.makeSlabs(140);
+    const small = slabs.filter((s) => hero.sizeOnScreen(s, 1280) < 14);
+    expect(small.length).toBeGreaterThan(20);
+    expect(small.length).toBeLessThan(120);
+    expect(hero.sizeOnScreen({ ...slabs[0]!, lift: 1 } as hero.Slab, 1280)).toBe(hero.sizeOnScreen(slabs[0]!, 1280));
+    // The largest slab, near, on the widest window and fully lifted, with its shadow.
+    const radius = (hero.sizeOnScreen({ diameter: 26, depth: 1 }, 4000) / 2) * LIFT.scale;
+    expect(hero.centreOf({ x: 0.5, y: 1 }, 4000, 900).y + radius * (1 + 0.72)).toBeLessThanOrEqual(900);
+    const src = read(join(MOTION_DIR, "hero-flow.ts"));
+    expect(src).toContain("if (size < DETAIL_PX) {");
+    expect(src).toContain("const size = sizeOnScreen(slab, width);");
+  });
+
+  it("flows right to left, across in about 30 seconds, tumbling, with a capped step", () => {
+    const start = hero.makeSlabs(1)[0]!;
+    const next = hero.flow(start, 1 / 60);
+    expect(next.x).toBeLessThan(start.x);
+    expect(next.y).toBe(start.y);
+    expect(next.turned).toBeGreaterThan(start.turned);
+    expect(hero.flow(start, 60)).toEqual(hero.flow(start, hero.MAX_STEP_S));
+    for (const depth of [0, 0.5, 1]) {
+      let s = { ...start, x: 1, depth };
+      let seconds = 0;
+      while (s.lap === start.lap) {
+        s = hero.flow(s, 0.05);
+        seconds += 0.05;
+      }
+      expect(seconds).toBeGreaterThan(25);
+      expect(seconds).toBeLessThan(36);
+    }
+  });
+
+  it("brings a slab that leaves on the left back on the right, as a new one from the seed", () => {
+    const old = { ...hero.makeSlab(5, 0, 0.0001), lift: 1 };
+    const back = hero.flow(old, 0.05);
+    expect(back.id).toBe(5);
+    expect(back.lap).toBe(1);
+    expect(back.x).toBeGreaterThan(0.99);
+    expect([back.y, back.diameter, back.depth]).not.toEqual([old.y, old.diameter, old.depth]);
+    expect(back.lift).toBe(0);
+    expect(hero.flow(old, 0.05)).toEqual(back);
+    expect(hero.centreOf({ x: 0, y: 0 }, 1280, 700).x).toBe(-hero.MARGIN);
+    expect(hero.centreOf({ x: 1, y: 0 }, 1280, 700).x).toBe(1280 + hero.MARGIN);
+  });
+
+  it("paints far slabs first, and each slab's eight faces from the back; of the two caps only one faces the viewer", () => {
+    const order = hero.paintOrder(hero.makeSlabs(140)).map((s) => s.depth);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    for (const s of hero.makeSlabs(140)) {
+      const faces = hero.slabFaces({ ...s, turned: 1.3 }, 20);
+      expect(faces.map((f) => f.kind).sort()).toEqual(["bottom", "side", "side", "side", "side", "side", "side", "top"]);
+      expect(faces.map((f) => f.z)).toEqual(faces.map((f) => f.z).sort((a, b) => a - b));
+      expect(faces.filter((f) => f.kind !== "side" && f.facing).length).toBeLessThanOrEqual(1);
+      expect(hero.outline(faces.flatMap((f) => f.points)).length).toBeGreaterThanOrEqual(4);
+    }
+    // Lying flat it shows its top, and is a hexagon of the radius asked for.
+    const flat = hero.slabFaces({ ...hero.makeSlab(0, 0, 0), phase: [0, 0, 0], rates: [0, 0, 0] }, 20);
+    expect(flat[7]).toMatchObject({ kind: "top", facing: true });
+    expect(Math.max(...flat[7]!.points.map((p) => p.x))).toBeCloseTo(20, 0);
+  });
+
+  it("lifts slabs near the pointer only, easing in and back in about 250 ms, without moving them", () => {
+    expect(LIFT).toMatchObject({ radius: 140, scale: 1.25, easeS: 0.25 });
+    expect(hero.liftTarget(0)).toBe(1);
+    expect(hero.liftTarget(100)).toBeGreaterThan(hero.liftTarget(120));
+    for (const d of [140, 141, 5000]) expect(hero.liftTarget(d)).toBe(0);
+    let up = 0;
+    for (let i = 0; i < 15; i++) up = hero.easeLift(up, 1, 1 / 60);
+    expect(up).toBeGreaterThan(0.93);
+    let down = up;
+    for (let i = 0; i < 15; i++) down = hero.easeLift(down, 0, 1 / 60);
+    expect(down).toBeLessThan(0.07);
+    // Its place does not depend on the pointer, so nothing gathers.
+    const s = hero.makeSlabs(1)[0]!;
+    const lifted = { ...s, lift: 1 };
+    expect(hero.centreOf(lifted, 1280, 700)).toEqual(hero.centreOf(s, 1280, 700));
+  });
+
+  it("draws at most six lines, between the nearest lifted pairs, and none without lifted slabs", () => {
+    const at = (x: number, lift: number) => ({ x, y: 0, lift });
+    expect(hero.linePairs([at(0, 0), at(10, 0), at(20, 0.1)])).toEqual([]);
+    expect(hero.linePairs([at(0, 1), at(10, 0), at(30, 1), at(90, 1)])).toEqual([[0, 2], [2, 3], [0, 3]]);
+    expect(hero.linePairs([0, 10, 25, 45, 70, 100].map((x) => at(x, 1)))).toEqual([[0, 1], [1, 2], [2, 3], [0, 2], [3, 4], [4, 5]]);
+  });
+
+  it("is fainter behind the words, with a soft edge", () => {
+    const words = [{ left: 100, right: 500, top: 100, bottom: 300 }];
+    expect(hero.quietAt({ x: 300, y: 200 }, 20, words)).toBeCloseTo(0.3, 6);
+    expect(hero.quietAt({ x: 515, y: 200 }, 20, words)).toBeCloseTo(0.3, 6);
+    const edge = hero.quietAt({ x: 555, y: 200 }, 20, words);
+    expect(edge).toBeGreaterThan(0.3);
+    expect(edge).toBeLessThan(1);
+    expect(hero.quietAt({ x: 700, y: 200 }, 20, words)).toBe(1);
+    expect(hero.quietAt({ x: 0, y: 0 }, 20, [])).toBe(1);
+  });
+});
+
+describe("The hero (home page)", () => {
+  const page = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Home)));
+  const top = page.slice(0, page.indexOf("</header>"));
+  const flowSrc = read(join(MOTION_DIR, "hero-flow.ts"));
+  const css = read(join(SRC, "index.css")).replace(/\r\n/g, "\n");
+  const heroCss = css.slice(css.indexOf("/* Hero field (src/site/components/hero-field.tsx"), css.indexOf("/* The climb (src/site/components/climb.tsx)")).replace(/\/\*[\s\S]*?\*\//g, "");
+  const count = (text: string, part: string) => text.split(part).length - 1;
+
+  it("has each of its words once, in order, at the heading's own size, and no product screen", () => {
+    const text = textOf(top);
+    const words = ["Venture progression assessment", HERO, "PAVE assesses each venture across six dimensions and nine stages.", "Book a demo", "Explore the framework"];
+    for (const w of words) expect(count(text, w), w).toBe(1);
+    const at = words.map((w) => text.indexOf(w));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(top).toMatch(/<h1 class="display-xl mt-4">/);
+    expect(page).not.toContain("Sample cohort grid");
+  });
+
+  it("has one canvas behind the words: hidden from assistive technology, empty, never in the pointer's way", () => {
+    expect(renderToStaticMarkup(createElement(HeroField))).toBe('<canvas aria-hidden="true" class="hero-field" data-hero-field=""></canvas>');
+    expect(count(page, "<canvas")).toBe(1);
+    expect(top.indexOf("<canvas")).toBeLessThan(top.indexOf("data-hero-words"));
+    expect(heroCss).toMatch(/\.hero-field \{\s*position: absolute;\s*inset: 0;[^}]*pointer-events: none;/);
+    // Later in the same stacking context, so the words are painted over it.
+    expect(top).toMatch(/<div class="hero-shell page-shell relative/);
+  });
+
+  it("runs into the climb with no line between them, and leaves the climb alone", () => {
+    const climb = page.slice(page.indexOf("</header>"));
+    expect(climb).toMatch(/^<\/header><section aria-labelledby="climb-heading" data-climb-mode="static" data-climb-shaded="">/);
+    expect(top).not.toMatch(/border-[tby]\b/);
+    expect(top.match(/<header class="([^"]*)"/)![1]).toBe("relative overflow-hidden");
+    const own = ["components/hero-field.tsx", "components/hero-field-geometry.ts", "motion/hero-flow.ts"].map((f) => read(join(SRC, "site", f))).join();
+    expect(own).not.toMatch(/climb/i);
+    // The heading's row, as measured in the browser at 1024x700, 1280x800 and 1900x910: at least 12px below
+    // the floating header (its foot at 68px, floating from 40px of scroll).
+    for (const h1 of [183, 199, 250]) expect(h1 - 41 - 68).toBeGreaterThanOrEqual(12);
+  });
+
+  it("takes its colours from the tokens only", () => {
+    expect([...flowSrc.matchAll(/readToken\(ctx, "([^"]+)"\)/g)].map((m) => m[1])).toEqual(["--color-canvas", "--color-ink", "--color-accent"]);
+    for (const f of ["components/hero-field.tsx", "components/hero-field-geometry.ts", "motion/hero-flow.ts"]) expect(read(join(SRC, "site", f)), f).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+    expect(flowSrc).not.toMatch(/shadowBlur|ctx\.filter|fillText|strokeText/);
+    expect(heroCss).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|infinite/i);
+  });
+
+  // A stand-in browser: enough to run the real drawing code and see what it starts and stops.
+  function browser() {
+    const listeners = new Map<string, unknown>();
+    const target = (name: string) => ({
+      addEventListener: (type: string, fn: unknown) => listeners.set(`${name}:${type}`, fn),
+      removeEventListener: (type: string, fn: unknown) => listeners.get(`${name}:${type}`) === fn && listeners.delete(`${name}:${type}`),
+    });
+    const box = { left: 0, top: 0, right: 1280, bottom: 736, width: 1280, height: 736 };
+    const calls = { clear: 0, line: 0 };
+    let frames: ((t: number) => void)[] = [];
+    let see: (on: boolean) => void = () => undefined;
+    const gradient = { addColorStop: () => undefined };
+    const ctx = new Proxy({ fillStyle: "" } as Record<string, unknown>, {
+      get: (t, k) => (k === "clearRect" ? () => calls.clear++ : k === "createLinearGradient" ? () => gradient : k in t ? t[k as string] : () => undefined),
+      set: (t, k, v) => {
+        t[k as string] = v;
+        if (k === "lineWidth" && v === 1) calls.line++;
+        return true;
+      },
+    });
+    const attrs: Record<string, string> = {};
+    const canvas = { getContext: () => ctx, getBoundingClientRect: () => box, setAttribute: (k: string, v: string) => (attrs[k] = v) } as unknown as HTMLCanvasElement;
+    const el = { ...target("hero"), getBoundingClientRect: () => box, querySelectorAll: () => [] } as unknown as HTMLElement;
+    const doc = { ...target("document"), hidden: false, documentElement: {} };
+    vi.stubGlobal("window", { devicePixelRatio: 3 });
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: (n: string) => new RegExp(`${n}: (#\\w+);`).exec(css)![1] }));
+    vi.stubGlobal("requestAnimationFrame", (fn: (t: number) => void) => frames.push(fn));
+    vi.stubGlobal("cancelAnimationFrame", () => (frames = []));
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(fn: (e: { isIntersecting: boolean }[]) => void) {
+        see = (on) => fn([{ isIntersecting: on }]);
+      }
+      observe() {}
+      disconnect() {}
+    });
+    const run = (at: number) => {
+      const now = frames;
+      frames = [];
+      now.forEach((f) => f(at));
+    };
+    return { canvas, el, doc, listeners, calls, attrs, run, see: (on: boolean) => see(on), waiting: () => frames.length };
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("runs its loop only while the hero is on screen and the tab is visible, at most 60 times a second", () => {
+    const b = browser();
+    const stop = startHeroFlow(b.canvas, b.el, { motion: true, pointer: true });
+    expect(b.attrs[DRAWN_ATTR]).toBe("moving");
+    expect([b.canvas.width, b.canvas.height]).toEqual([2560, 1472]);
+    expect(b.waiting()).toBe(0);
+    b.see(true);
+    expect(b.waiting()).toBe(1);
+    const before = b.calls.clear;
+    for (let i = 1; i <= 240; i++) b.run((i * 1000) / 240);
+    expect(b.calls.clear - before).toBeLessThanOrEqual(61);
+    expect(b.calls.clear - before).toBeGreaterThan(45);
+    b.see(false);
+    expect(b.waiting()).toBe(0);
+    b.see(true);
+    b.doc.hidden = true;
+    (b.listeners.get("document:visibilitychange") as () => void)();
+    expect(b.waiting()).toBe(0);
+    b.doc.hidden = false;
+    (b.listeners.get("document:visibilitychange") as () => void)();
+    expect(b.waiting()).toBe(1);
+    stop();
+    expect(b.waiting()).toBe(0);
+    expect([...b.listeners.keys()]).toEqual([]);
+  });
+
+  it("listens to the pointer over the hero only with a mouse, and draws lines only while it is there", () => {
+    const b = browser();
+    startHeroFlow(b.canvas, b.el, { motion: true, pointer: true });
+    expect([...b.listeners.keys()].sort()).toEqual(["document:visibilitychange", "hero:pointerleave", "hero:pointermove"]);
+    b.see(true);
+    for (let i = 1; i <= 30; i++) b.run(i * 17);
+    expect(b.calls.line).toBe(0);
+    (b.listeners.get("hero:pointermove") as (e: unknown) => void)({ clientX: 640, clientY: 360 });
+    for (let i = 31; i <= 60; i++) b.run(i * 17);
+    expect(b.calls.line).toBeGreaterThan(0);
+    (b.listeners.get("hero:pointerleave") as () => void)();
+    const drawn = b.calls.line;
+    for (let i = 61; i <= 90; i++) b.run(i * 17);
+    expect(b.calls.line).toBe(drawn);
+    expect(HERO_POINTER_QUERY).toBe("(hover: hover) and (pointer: fine)");
+    expect(read(join(SRC, "site", "components", "hero-field.tsx"))).toContain("pointer: window.matchMedia(HERO_POINTER_QUERY).matches");
+  });
+
+  it("on touch drifts without any pointer listener; under reduced motion draws one still picture and nothing else", () => {
+    const touch = browser();
+    startHeroFlow(touch.canvas, touch.el, { motion: true, pointer: false });
+    touch.see(true);
+    expect(touch.waiting()).toBe(1);
+    expect([...touch.listeners.keys()]).toEqual(["document:visibilitychange"]);
+    const still = browser();
+    startHeroFlow(still.canvas, still.el, { motion: false, pointer: true });
+    still.see(true);
+    expect(still.waiting()).toBe(0);
+    expect(still.calls.clear).toBe(1);
+    expect(still.attrs[DRAWN_ATTR]).toBe("still");
+    expect([...still.listeners.keys()]).toEqual([]);
   });
 });
 

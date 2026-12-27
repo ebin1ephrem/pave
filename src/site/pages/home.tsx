@@ -15,9 +15,11 @@ import { DIMENSION_QUESTIONS, visibleFaq } from "@/site/content";
 import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content";
 import { Eyebrow, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 import { Climb } from "@/site/components/climb";
+import { HeroField } from "@/site/components/hero-field";
 import { Roadmap } from "@/site/components/roadmap";
-import { CohortGridPreview, SampleProfileChart, SampleTag } from "@/site/components/visuals";
+import { SampleProfileChart, SampleTag } from "@/site/components/visuals";
 import { LineReveal } from "@/site/motion/line-reveal";
+import { ScrollRefresh } from "@/site/motion/scroll-refresh";
 import { FaqList } from "./faq";
 
 /** The three checkpoints, in order: the roadmap's tiers. */
@@ -76,11 +78,13 @@ export default function Home() {
 
   return (
     <>
-      {/* Hero */}
+      <ScrollRefresh />
+      {/* Hero: the words, over a field of drifting slabs */}
       <header className="relative overflow-hidden">
         <div aria-hidden="true" className="dot-grid absolute inset-x-0 top-0 h-[520px] [mask-image:linear-gradient(to_bottom,black,transparent)] opacity-70" />
-        <div className="page-shell relative pt-14 pb-16 md:pt-24 md:pb-24">
-          <div className="max-w-[1040px]">
+        <HeroField />
+        <div className="hero-shell page-shell relative pt-14 pb-16 md:pt-24 md:pb-24">
+          <div className="max-w-[1040px]" data-hero-words="">
             <Eyebrow>Venture progression assessment</Eyebrow>
             <LineReveal
               as="h1"
@@ -103,10 +107,6 @@ export default function Home() {
                 <Link to="/framework">Explore the framework</Link>
               </Button>
             </div>
-          </div>
-
-          <div className="mt-14 md:mt-20">
-            <CohortGridPreview />
           </div>
         </div>
       </header>

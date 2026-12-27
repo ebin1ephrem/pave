@@ -177,7 +177,6 @@ export function Climb({ shaded = CLIMB_SHADED }: { shaded?: boolean }) {
       data-climb-mode={mode}
       data-climb-focus={active === null ? undefined : active + 1}
       data-climb-shaded={shaded ? "" : undefined}
-      className="border-t border-line"
     >
       <div
         ref={stage}

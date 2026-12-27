@@ -399,7 +399,7 @@ export function useRoadmapMotion() {
           });
           timeline.set(texts[BLOCKS - 1]!, { opacity: 1 }, TOTAL);
 
-          // Other triggers on the page (the thread line, the climb, heading reveals) measure again with the pin in place.
+          // Other triggers on the page (the climb, heading reveals) measure again with the pin in place.
           ScrollTrigger.refresh();
           // Only what the timeline animates: the places on inline styles (target, prisms) are never touched.
           const touched = [

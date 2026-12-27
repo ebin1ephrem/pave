@@ -15,7 +15,6 @@ import { Offices } from "./primitives";
 import { BackToTop, ScrollProgress, useInert, useScrollChrome } from "./scroll-chrome";
 import { SiteAnalytics } from "./site-analytics";
 import { SiteCursor } from "./site-cursor";
-import { ThreadLine } from "@/site/motion/thread-line";
 
 const NAV = [
   { to: "/product", label: "Product" },
@@ -353,7 +352,6 @@ export function SiteLayout() {
       <CookieNotice />
       <SiteAnalytics />
       <SiteCursor />
-      <ThreadLine />
     </div>
   );
 }

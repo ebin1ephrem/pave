@@ -68,9 +68,9 @@ describe("interaction polish (shared UI, CSS only)", () => {
     }
   });
 
-  it("adds no pointer or mouse move listeners outside the public site's cursor", () => {
+  it("adds no pointer or mouse move listeners outside the public site's cursor and its home hero", () => {
     const moves = code.filter((f) => /mousemove|pointermove|onMouseMove|onPointerMove/.test(f.text)).map((f) => f.path);
-    expect(moves).toEqual(["site/components/site-cursor.tsx"]);
+    expect(moves).toEqual(["site/components/site-cursor.tsx", "site/motion/hero-flow.ts"]);
   });
 
   it("imports GSAP only under src/site", () => {

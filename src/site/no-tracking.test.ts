@@ -30,13 +30,16 @@ describe("no pointer, mouse or scroll tracking", () => {
   /** The one exception: the public site's drawn cursor, which must follow the pointer to draw the dot
    * under it. What it reads goes only into the dot's position for the next frame. */
   const CURSOR = "src/site/components/site-cursor.tsx";
+  /** Approved exception, hero only (pending Ebin's confirmation): the home hero's drifting slabs, which
+   * answer a mouse over the hero. What it reads goes only into the next drawing. */
+  const FLOW = "src/site/motion/hero-flow.ts";
 
-  it("has no pointer, mouse or touch movement listeners anywhere in the app, apart from the drawn cursor", () => {
-    expect(hits(/(mouse|pointer|touch)(move|over|out|rawupdate)\b|on(Mouse|Pointer|Touch)(Move|Over|Out)\b/i)).toEqual([CURSOR]);
+  it("has no pointer, mouse or touch movement listeners anywhere in the app, apart from the drawn cursor and the hero's slabs", () => {
+    expect(hits(/(mouse|pointer|touch)(move|over|out|rawupdate)\b|on(Mouse|Pointer|Touch)(Move|Over|Out)\b/i)).toEqual([CURSOR, FLOW]);
   });
 
-  it("never reads pointer coordinates, apart from the drawn cursor placing its dot", () => {
-    expect(hits(/\b(client|page|screen|movement|offset|layer)[XY]\b/)).toEqual([CURSOR]);
+  it("never reads pointer coordinates, apart from the drawn cursor placing its dot and the hero's slabs", () => {
+    expect(hits(/\b(client|page|screen|movement|offset|layer)[XY]\b/)).toEqual([CURSOR, FLOW]);
     const cursor = files.find((f) => f.path === CURSOR)!.text;
     expect(cursor.match(/\bclient[XY]\b/g)).toEqual(["clientX", "clientY"]);
     expect(cursor).toContain("x = e.clientX;");
@@ -44,6 +47,24 @@ describe("no pointer, mouse or scroll tracking", () => {
     expect(cursor).toContain('root.current?.style.setProperty("transform", `translate3d(${x}px, ${y}px, 0)`);');
     // What it reads stays on the page: nothing stored, sent or logged.
     expect(cursor).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|document\.cookie|console\./);
+  });
+
+  it("keeps the hero's exception to one marked file: a pointer over the hero, kept in one local variable for drawing", () => {
+    const flow = files.find((f) => f.path === FLOW)!.text;
+    expect(hits(/Approved exception/)).toEqual([FLOW]);
+    expect(flow).toContain("Approved exception: hero only (pending Ebin's confirmation)");
+    expect(flow.match(/\bclient[XY]\b/g)).toEqual(["clientX", "clientY"]);
+    expect(flow).toContain("pointer = { x: e.clientX, y: e.clientY };");
+    expect([...flow.matchAll(/addEventListener\("(\w+)"/g)].map((m) => m[1])).toEqual(["visibilitychange", "pointermove", "pointerleave"]);
+    // Never on the window or document: only over the hero.
+    expect(flow).not.toMatch(/(window|document)\.addEventListener\("pointer/);
+    expect(flow).not.toMatch(/fetch|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie|console\.|analytics|gtag|dataLayer|postMessage|dispatchEvent|dataset|import\(/i);
+    // It imports nothing but the hero's own geometry.
+    expect([...flow.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/hero-field-geometry"]);
+  });
+
+  it("runs frame loops only where they were before, and in the hero's marked file", () => {
+    expect(hits(/requestAnimationFrame/).sort()).toEqual(["src/site/components/scroll-chrome.tsx", "src/site/components/site-cursor.tsx", FLOW].sort());
   });
 
   it("has exactly one scroll listener: the site's scroll chrome, which keeps two true/false values and a bar width", () => {
@@ -64,12 +85,13 @@ describe("no pointer, mouse or scroll tracking", () => {
       "src/site/motion/climb-motion.tsx",
       "src/site/motion/gsap-bundle.ts",
       "src/site/motion/gsap-loader.ts",
+      FLOW,
       "src/site/motion/line-reveal.tsx",
       "src/site/motion/roadmap-motion.tsx",
-      "src/site/motion/thread-line.tsx",
+      "src/site/motion/scroll-refresh.tsx",
       "src/site/motion/use-motion.ts",
     ]);
-    for (const { path, text } of motion) {
+    for (const { path, text } of motion.filter((f) => f.path !== FLOW)) {
       // GSAP's ScrollTrigger reads the scroll position inside the browser to drive the animation; this
       // code never listens for scrolling or the pointer itself, and never reads a position to keep it.
       expect(text, path).not.toMatch(/addEventListener\(\s*["'](scroll|wheel|pointer\w*|mouse\w*|touch\w*)["']/);

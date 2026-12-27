@@ -33,7 +33,7 @@ async function renderHome(flags: { cohort: boolean; stage?: boolean; dev?: boole
     </MemoryRouter>,
   ).replaceAll("&#x27;", "'");
   // Every section, with the climb and the roadmap (which draw their own): grey ones carry bg-subtle in their own class list.
-  const tones = [...html.matchAll(/<section\b[^>]*? class="([^"]*)"/g)].map((m) => (m[1]!.split(" ").includes("bg-subtle") ? "grey" : "white"));
+  const tones = [...html.matchAll(/<section\b[^>]*>/g)].map((m) => ((/ class="([^"]*)"/.exec(m[0])?.[1] ?? "").split(" ").includes("bg-subtle") ? "grey" : "white"));
   return { html, tones };
 }
 
