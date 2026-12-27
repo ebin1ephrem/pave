@@ -596,6 +596,133 @@
     display: none;
   }
 
+  /* Problem (src/site/components/problem-dots.tsx): three items, each beside its shape in a cloud of dots.
+     "still" is the base: one under the other, two columns on wide screens with the sides alternating.
+     "pin": the stage is the window less the header, the items take turns, and the dots are one canvas over
+     the whole window (.dot-layer). */
+  .problem {
+    margin-top: 48px;
+  }
+
+  .problem-items {
+    display: grid;
+    gap: 40px;
+  }
+
+  .problem-item {
+    display: grid;
+    gap: 20px;
+  }
+
+  .problem-text {
+    max-width: 440px;
+    padding-left: 20px;
+    border-left: 2px solid var(--color-accent);
+  }
+
+  .problem-title {
+    color: var(--color-ink);
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+
+  .problem-copy {
+    margin-top: 12px;
+    color: var(--color-muted);
+    font-size: 17px;
+    line-height: 1.5;
+  }
+
+  .problem-still {
+    width: 100%;
+    aspect-ratio: 5 / 4;
+  }
+
+  @media (min-width: 1024px) {
+    .problem-item {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: center;
+    }
+
+    .problem-item[data-problem-item="2"] > .problem-text {
+      order: 1;
+    }
+
+    .problem-title {
+      font-size: 32px;
+    }
+
+    .problem-copy {
+      font-size: 20px;
+      line-height: 1.45;
+    }
+  }
+
+  /* Pinned clear of the floating site header (--problem-top, PROBLEM_TOP in problem-motion.tsx). */
+  [data-problem-mode="pin"] .problem-stage {
+    --problem-top: 88px;
+    position: relative;
+    height: calc(100svh - var(--problem-top));
+  }
+
+  /* The dots, from the climb's end to the roadmap's start: above the page's background and below everything
+     on it (no home section has a background of its own), so the text and the solid figures cover them. */
+  .dot-layer {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  [data-problem-mode="pin"] .problem-items {
+    position: relative;
+    height: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+  }
+
+  /* All in the one row, each in its own half. */
+  [data-problem-mode="pin"] .problem-item {
+    display: flex;
+    grid-row: 1;
+    grid-column: 1;
+    align-items: center;
+  }
+
+  [data-problem-mode="pin"] .problem-item[data-problem-item="2"] {
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+
+  /* The first item until the scroll timeline sets the rest; opacity only, so all stay readable aloud. */
+  [data-problem-mode="pin"] .problem-item:not([data-problem-item="1"]) > .problem-text {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .problem-ticks {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    display: flex;
+    gap: 8px;
+    transform: translateX(-50%);
+  }
+
+  .problem-ticks > span {
+    width: 28px;
+    height: 2px;
+    background: var(--color-ink);
+  }
+
+  .problem-ticks > span:not(:first-child) {
+    opacity: 0.2;
+  }
+
   /* Hero field (src/site/components/hero-field.tsx, src/site/motion/hero-flow.ts): one canvas behind the
      hero's words. */
   .hero-field {

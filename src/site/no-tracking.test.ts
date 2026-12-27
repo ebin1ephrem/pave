@@ -33,6 +33,9 @@ describe("no pointer, mouse or scroll tracking", () => {
   /** Approved exception, hero only (pending Ebin's confirmation): the home hero's drifting slabs, which
    * answer a mouse over the hero. What it reads goes only into the next drawing. */
   const FLOW = "src/site/motion/hero-flow.ts";
+  /** Approved exception, problem section only (pending Ebin's confirmation): its cloud of dots drifts by a
+   * pixel while on screen. A frame loop and nothing else: it never reads the pointer or the scrolling. */
+  const DOTS = "src/site/motion/problem-dots-loop.ts";
 
   it("has no pointer, mouse or touch movement listeners anywhere in the app, apart from the drawn cursor and the hero's slabs", () => {
     expect(hits(/(mouse|pointer|touch)(move|over|out|rawupdate)\b|on(Mouse|Pointer|Touch)(Move|Over|Out)\b/i)).toEqual([CURSOR, FLOW]);
@@ -51,7 +54,7 @@ describe("no pointer, mouse or scroll tracking", () => {
 
   it("keeps the hero's exception to one marked file: a pointer over the hero, kept in one local variable for drawing", () => {
     const flow = files.find((f) => f.path === FLOW)!.text;
-    expect(hits(/Approved exception/)).toEqual([FLOW]);
+    expect(hits(/Approved exception/)).toEqual([FLOW, DOTS]);
     expect(flow).toContain("Approved exception: hero only (pending Ebin's confirmation)");
     expect(flow.match(/\bclient[XY]\b/g)).toEqual(["clientX", "clientY"]);
     expect(flow).toContain("pointer = { x: e.clientX, y: e.clientY };");
@@ -63,8 +66,20 @@ describe("no pointer, mouse or scroll tracking", () => {
     expect([...flow.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/hero-field-geometry"]);
   });
 
-  it("runs frame loops only where they were before, and in the hero's marked file", () => {
-    expect(hits(/requestAnimationFrame/).sort()).toEqual(["src/site/components/scroll-chrome.tsx", "src/site/components/site-cursor.tsx", FLOW].sort());
+  it("keeps the problem section's exception to one marked file: a frame loop, with no pointer, mouse, touch or scroll listener", () => {
+    const loop = files.find((f) => f.path === DOTS)!.text;
+    expect(loop).toContain("Approved exception: problem section only (pending Ebin's confirmation)");
+    expect([...loop.matchAll(/addEventListener\("(\w+)"/g)].map((m) => m[1])).toEqual(["visibilitychange"]);
+    expect(loop).not.toMatch(/pointer(move|down|up|enter|leave|over)|mouse|touch(start|move|end)|wheel|scroll(X|Y|Top|Left)|(client|page|screen)[XY]/i);
+    expect(loop).not.toMatch(/fetch|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie|console\.|analytics|gtag|dataLayer|postMessage|dispatchEvent|dataset|import\(/i);
+    expect([...loop.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/dot-bridge-geometry", "@/site/components/dot-passage", "@/site/components/problem-dots-geometry"]);
+    // The timelines tell it when its stretch of the page is entered and left, and nothing else.
+    const motion = files.find((f) => f.path === "src/site/motion/problem-motion.tsx")!.text;
+    expect([...motion.matchAll(/\bon[A-Z]\w+(?=: tell)/g)].map((m) => m[0])).toEqual(["onToggle", "onRefresh"]);
+  });
+
+  it("runs frame loops only where they were before, and in the hero's and the problem section's marked files", () => {
+    expect(hits(/requestAnimationFrame/).sort()).toEqual(["src/site/components/scroll-chrome.tsx", "src/site/components/site-cursor.tsx", FLOW, DOTS].sort());
   });
 
   it("has exactly one scroll listener: the site's scroll chrome, which keeps two true/false values and a bar width", () => {
@@ -87,6 +102,8 @@ describe("no pointer, mouse or scroll tracking", () => {
       "src/site/motion/gsap-loader.ts",
       FLOW,
       "src/site/motion/line-reveal.tsx",
+      DOTS,
+      "src/site/motion/problem-motion.tsx",
       "src/site/motion/roadmap-motion.tsx",
       "src/site/motion/scroll-refresh.tsx",
       "src/site/motion/use-motion.ts",

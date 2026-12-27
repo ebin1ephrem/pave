@@ -1,7 +1,7 @@
 /**
  * Approved exception: hero only (pending Ebin's confirmation)
  *
- * The home hero's drifting slabs. This is the one file on the site with continuous motion, and the only
+ * The home hero's slabs, drifting in a cone that narrows to the left. This is the one file on the site with continuous motion, and the only
  * one besides the drawn cursor that reads the pointer. What it reads stays in a local variable and is
  * used for the next drawing only: never kept, stored, logged or sent.
  *
@@ -13,21 +13,32 @@
 import {
   DEPTH,
   DETAIL_PX,
+  FAR,
+  FLAT_PX,
   LIFT,
+  LINES,
   MAX_STEP_S,
+  QUIET,
+  attract,
   between,
-  centreOf,
-  easeLift,
+  drift,
+  facingCap,
   flow,
-  liftTarget,
+  inkAt,
+  isStray,
   linePairs,
   makeSlabs,
+  makeStragglers,
   outline,
   paintOrder,
+  placeOf,
   quietAt,
   sizeOnScreen,
   slabCount,
   slabFaces,
+  strayAlpha,
+  strayAt,
+  strayCount,
   type Point,
   type Rect,
   type Slab,
@@ -56,6 +67,19 @@ function trace(ctx: Paint, points: readonly Point[], at: Point, grow = 1) {
   ctx.closePath();
 }
 
+/** The boxes of an element's lines of text; a button's own box. */
+function boxesOf(el: Element): DOMRect[] {
+  if (el.matches("a, button")) return [el.getBoundingClientRect()];
+  const boxes: DOMRect[] = [];
+  const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  while (texts.nextNode()) {
+    range.selectNodeContents(texts.currentNode);
+    boxes.push(...range.getClientRects());
+  }
+  return boxes;
+}
+
 export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, options: { motion: boolean; pointer: boolean }): () => void {
   const context = canvas.getContext("2d");
   if (!context) return () => undefined;
@@ -72,7 +96,27 @@ export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, opti
   /** Where the pointer is in the window while it is over the hero; nothing else keeps it. */
   let pointer: Point | null = null;
 
-  /** The hero's size, and the words' own rectangles in it. */
+  /** The colours at a strength (the quiet zone's), kept in 20 steps so they are not built for every slab. */
+  const kept = new Map<number, ReturnType<typeof mix>>();
+  function mix(quiet: number) {
+    const calm = inkAt(quiet);
+    const dark = (share: number) => tint(ink, ink, 0, share * calm);
+    const glass = (share: number) => tint(paper, ink, share * calm, 0.55);
+    const green = (alpha: number) => tint(lime, lime, 0, alpha * (calm / quiet));
+    return {
+      shadow: dark(0.045), plainShadow: dark(0.07), flat: dark(0.14), edge: dark(0.16), face: dark(0.08), outline: dark(0.1),
+      cap: [glass(0.02), glass(0.12)], side: [glass(0.1), glass(0.24)], plainCap: glass(0.08), plainSide: glass(0.18), small: glass(0.1),
+      lime: green(0.95), limeUnder: green(0.35), light: tint(paper, paper, 0, 0.95),
+    } as const;
+  }
+  function coloursAt(quiet: number) {
+    const step = Math.round(quiet * 20);
+    const known = kept.get(step) ?? mix(step / 20);
+    kept.set(step, known);
+    return known;
+  }
+
+  /** The hero's size, and the rectangles of its lines of words and buttons. */
   function measure() {
     const box = hero.getBoundingClientRect();
     width = box.width;
@@ -81,73 +125,81 @@ export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, opti
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    words = Array.from(hero.querySelectorAll("[data-hero-words] > :not(div), [data-hero-words] > div > *")).map((el) => {
-      const r = el.getBoundingClientRect();
-      return { left: r.left - box.left, right: r.right - box.left, top: r.top - box.top, bottom: r.bottom - box.top };
-    });
+    words = Array.from(hero.querySelectorAll("[data-hero-words] > :not(div), [data-hero-words] > div > *"))
+      .flatMap(boxesOf)
+      .map((r) => ({ left: r.left - box.left, right: r.right - box.left, top: r.top - box.top, bottom: r.bottom - box.top }));
     const wanted = slabCount(width, !options.pointer);
     if (wanted === count) return;
     count = wanted;
-    slabs = makeSlabs(count);
+    slabs = [...makeSlabs(count), ...makeStragglers(strayCount(width, !options.pointer))];
   }
 
-  function paintSlab(slab: Slab, at: Point, towards: Point) {
+  function paintSlab(slab: Slab, at: Point) {
+    const fade = isStray(slab) ? strayAlpha(slab, strayAt(slab, width, height).x) : 1;
+    if (!fade) return;
     const size = sizeOnScreen(slab, width);
     const radius = (size / 2) * (1 + (LIFT.scale - 1) * slab.lift);
-    const faces = slabFaces(slab, radius, towards);
-    // Behind the words everything is fainter, and its ink (shadow, tint and outlines) fainter again.
-    const calm = quietAt(at, radius, words);
-    const dark = (share: number) => tint(ink, ink, 0, share * calm);
-    const strength = Math.min(1, between(DEPTH.alpha, slab.depth) * (1 + 0.25 * slab.lift)) * calm;
+    // Behind the words everything is fainter, and its colour (shadow, tint, outlines, lime) fainter again.
+    const quiet = quietAt(at, radius, words);
+    const colour = coloursAt(quiet);
+    const strength = Math.min(1, between(DEPTH.alpha, slab.depth) * (1 + 0.25 * slab.lift)) * quiet * fade;
 
-    // A small one: its lit cap, a thin edge and a plain shadow. Decided at rest, so lifting never changes it.
+    // A small one: its lit cap, a thin edge and a plain shadow; a smaller one, the cap alone. Decided at
+    // rest, so lifting never changes it.
     if (size < DETAIL_PX) {
-      const cap = faces.find((f) => f.kind !== "side" && f.facing);
+      const cap = facingCap(slab, radius);
       if (!cap) return;
+      const flat = size < FLAT_PX;
       ctx.globalAlpha = strength;
-      ctx.fillStyle = dark(0.07);
-      trace(ctx, cap.points, { x: at.x + radius * 0.2, y: at.y + radius * (0.4 + 0.4 * slab.lift) });
-      ctx.fill();
-      ctx.fillStyle = cap.kind === "top" && slab.lime ? tint(lime, lime, 0, 0.95) : tint(paper, ink, 0.1 * calm, 0.55);
+      if (!flat) {
+        ctx.fillStyle = colour.plainShadow;
+        trace(ctx, cap.points, { x: at.x + radius * 0.2, y: at.y + radius * (0.4 + 0.4 * slab.lift) });
+        ctx.fill();
+      }
+      ctx.fillStyle = cap.kind === "top" && slab.lime ? colour.lime : flat ? colour.flat : colour.small;
       trace(ctx, cap.points, at);
       ctx.fill();
+      if (flat) return;
       ctx.lineWidth = 0.75;
-      ctx.strokeStyle = dark(0.16);
+      ctx.strokeStyle = colour.edge;
       ctx.stroke();
       return;
     }
 
+    const plain = slab.depth < FAR || quiet <= QUIET.alpha;
+    const faces = slabFaces(slab, radius);
     const edge = outline(faces.flatMap((f) => f.points));
     // The shadow: the outline again, lower and darker, twice for a soft edge.
     const drop = radius * (0.32 + 0.4 * slab.lift);
     ctx.globalAlpha = strength;
-    ctx.fillStyle = dark(0.045);
-    for (const grow of [1.16, 1]) {
+    ctx.fillStyle = plain ? colour.plainShadow : colour.shadow;
+    for (const grow of plain ? [1.08] : [1.16, 1]) {
       trace(ctx, edge, { x: at.x + drop * 0.45, y: at.y + drop }, grow);
       ctx.fill();
     }
 
     // Glass, lit from the upper left: one gradient for the caps, a deeper one for the sides.
-    const glass = (from: number, to: number, alpha: number) => {
+    const glass = ([from, to]: readonly [string, string]) => {
       const g = ctx.createLinearGradient(at.x - radius, at.y - radius, at.x + radius, at.y + radius);
-      g.addColorStop(0, tint(paper, ink, from * calm, alpha));
-      g.addColorStop(1, tint(paper, ink, to * calm, alpha));
+      g.addColorStop(0, from);
+      g.addColorStop(1, to);
       return g;
     };
-    const cap = glass(0.02, 0.12, 0.55);
-    const side = glass(0.1, 0.24, 0.55);
+    const cap = plain ? colour.plainCap : glass(colour.cap);
+    const side = plain ? colour.plainSide : glass(colour.side);
     for (const face of faces) {
+      if (plain && !face.facing) continue;
       trace(ctx, face.points, at);
-      ctx.fillStyle = face.kind === "top" && slab.lime ? tint(lime, lime, 0, face.facing ? 0.95 : 0.35) : face.kind === "side" ? side : cap;
+      ctx.fillStyle = face.kind === "top" && slab.lime ? (face.facing ? colour.lime : colour.limeUnder) : face.kind === "side" ? side : cap;
       ctx.fill();
       if (!face.facing) continue;
       ctx.lineWidth = 0.75;
-      ctx.strokeStyle = dark(0.08);
+      ctx.strokeStyle = colour.face;
       ctx.stroke();
       if (face.kind === "side") continue;
       // The bright edge: the cap's edges that look up and to the left.
       ctx.lineWidth = 1.25;
-      ctx.strokeStyle = tint(paper, paper, 0, 0.95);
+      ctx.strokeStyle = colour.light;
       ctx.beginPath();
       face.points.forEach((p, i) => {
         const q = face.points[(i + 1) % face.points.length]!;
@@ -158,7 +210,7 @@ export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, opti
       ctx.stroke();
     }
     ctx.lineWidth = 0.75;
-    ctx.strokeStyle = dark(0.1);
+    ctx.strokeStyle = colour.outline;
     trace(ctx, edge, at);
     ctx.stroke();
   }
@@ -168,29 +220,26 @@ export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, opti
     if (pointer) {
       const box = canvas.getBoundingClientRect();
       over = { x: pointer.x - box.left, y: pointer.y - box.top };
+      // Scrolled away from under a pointer that has not moved.
+      if (over.x < 0 || over.x > width || over.y < 0 || over.y > height) over = null;
     }
-    slabs = slabs.map((slab) => {
-      const at = centreOf(slab, width, height);
-      const target = over ? liftTarget(Math.hypot(over.x - at.x, over.y - at.y)) : 0;
-      return { ...flow(slab, seconds), lift: easeLift(slab.lift, target, seconds) };
-    });
+    slabs = slabs.map((slab) => attract(isStray(slab) ? drift(slab, seconds, width, height) : flow(slab, seconds), over, seconds, width, height));
     ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, width, height);
     const ordered = paintOrder(slabs);
-    const places = ordered.map((slab) => ({ ...centreOf(slab, width, height), lift: slab.lift }));
-    if (over) {
+    const places = ordered.map((slab) => ({ ...placeOf(slab, width, height), lift: slab.lift }));
+    // They fade with the slabs' lift, so they also let go gently.
+    for (const [a, b] of linePairs(places)) {
+      const [p, q] = [places[a]!, places[b]!];
       ctx.lineWidth = 1;
-      for (const [a, b] of linePairs(places)) {
-        const [p, q] = [places[a]!, places[b]!];
-        ctx.globalAlpha = Math.min(p.lift, q.lift) * quietAt({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, 0, words);
-        ctx.strokeStyle = tint(lime, lime, 0, 1);
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(q.x, q.y);
-        ctx.stroke();
-      }
+      ctx.globalAlpha = ((Math.min(p.lift, q.lift) - LINES.from) / (1 - LINES.from)) * quietAt({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, 0, words);
+      ctx.strokeStyle = tint(lime, lime, 0, 1);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(q.x, q.y);
+      ctx.stroke();
     }
-    ordered.forEach((slab, i) => paintSlab(slab, places[i]!, over ? { x: over.x - places[i]!.x, y: over.y - places[i]!.y } : { x: 0, y: 0 }));
+    ordered.forEach((slab, i) => paintSlab(slab, places[i]!));
     ctx.globalAlpha = 1;
   }
 

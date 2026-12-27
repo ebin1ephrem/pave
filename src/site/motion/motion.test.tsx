@@ -407,6 +407,24 @@ describe("GSAP stays on the public site and out of the app", () => {
     expect(others).toEqual([]);
   });
 
+  it("covers the problem section: its drawing is a chunk of its own, fetched when the section comes near, and uses no GSAP", () => {
+    const loop = join(MOTION_DIR, "problem-dots-loop.ts");
+    const reached = [...reachable(join(SRC, "site", "pages", "home.tsx"))].map((f) => (existsSync(f) ? rel(f) : f));
+    expect(reached).toContain("src/site/components/problem-dots.tsx");
+    expect(reached).toContain("src/site/motion/problem-motion.tsx");
+    for (const lazy of ["src/site/motion/problem-dots-loop.ts", "src/site/components/problem-dots-geometry.ts", "src/site/components/dot-bridge-geometry.ts"]) expect(reached).not.toContain(lazy);
+    expect([...reachable(loop)].map(rel).sort()).toEqual([
+      "src/site/components/climb-geometry.ts",
+      "src/site/components/dot-bridge-geometry.ts",
+      "src/site/components/dot-passage.ts",
+      "src/site/components/problem-dots-geometry.ts",
+      "src/site/components/roadmap-geometry.ts",
+      "src/site/motion/problem-dots-loop.ts",
+    ]);
+    expect(roots.filter((r) => /problem-dots|problem-motion|dot-(passage|bridge)/.test(read(r))).map(rel)).toEqual([]);
+    for (const r of roots) for (const f of reachable(r)) if (existsSync(f)) expect(rel(f), rel(r)).not.toMatch(/problem-(dots|motion)|dot-(passage|bridge)/);
+  }, 30000);
+
   it("finds the app's files", () => {
     expect(roots.map(rel)).toContain("src/pages/founder/form.tsx");
     expect(roots.map(rel)).toContain("src/components/shell/app-shell.tsx");
@@ -439,7 +457,7 @@ describe("GSAP stays on the public site and out of the app", () => {
   });
 
   it("starts loading GSAP only from inside an effect that runs with motion on", () => {
-    for (const name of ["scroll-refresh.tsx", "line-reveal.tsx", "climb-motion.tsx", "roadmap-motion.tsx"]) {
+    for (const name of ["scroll-refresh.tsx", "line-reveal.tsx", "climb-motion.tsx", "roadmap-motion.tsx", "problem-motion.tsx"]) {
       const src = read(join(MOTION_DIR, name));
       expect(src, name).toMatch(/useEffect\(\(\) => \{\s*if \(!enabled\) return;[\s\S]*?loadGsap\(\)/);
       expect(src.match(/loadGsap\(\)/g), name).toHaveLength(1);
@@ -448,18 +466,31 @@ describe("GSAP stays on the public site and out of the app", () => {
 });
 
 describe("The hero's slabs (hero-field-geometry.ts)", () => {
-  const { LIFT, SEED } = hero;
+  const { LIFT, PULL, SEED } = hero;
+  const SIZES = [[1280, 736], [1900, 846], [1024, 636], [390, 780]] as const;
+  const far = (a: hero.Point, b: hero.Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-  it("makes 140 slabs, 60 on small screens and touch, the same every time for the same seed", () => {
-    expect([hero.slabCount(1280, false), hero.slabCount(768, false), hero.slabCount(767, false), hero.slabCount(1280, true)]).toEqual([140, 140, 60, 60]);
-    for (const n of [140, 60]) {
+  it("makes 280 slabs and 12 stragglers, 120 and 6 on small screens and touch, the same every time for the same seed", () => {
+    expect([hero.slabCount(1280, false), hero.slabCount(768, false), hero.slabCount(767, false), hero.slabCount(1280, true)]).toEqual([280, 280, 120, 120]);
+    expect([hero.strayCount(1280, false), hero.strayCount(768, false), hero.strayCount(767, false), hero.strayCount(1280, true)]).toEqual([12, 12, 6, 6]);
+    for (const n of [12, 6]) {
+      const strays = hero.makeStragglers(n);
+      expect(strays).toHaveLength(n);
+      expect(hero.makeStragglers(n)).toEqual(strays);
+      expect(hero.makeStragglers(n, SEED + 1)).not.toEqual(strays);
+      expect(strays.filter((s) => s.lime)).toHaveLength(n / 6);
+      for (const s of strays) {
+        expect(s.diameter).toBeGreaterThanOrEqual(7);
+        expect(s.diameter).toBeLessThanOrEqual(18.2);
+      }
+    }
+    for (const n of [280, 120]) {
       const slabs = hero.makeSlabs(n);
       expect(slabs).toHaveLength(n);
       expect(hero.makeSlabs(n)).toEqual(slabs);
       expect(hero.makeSlabs(n, SEED + 1)).not.toEqual(slabs);
-      const lime = slabs.filter((s) => s.lime).length / n;
-      expect(lime).toBeGreaterThan(0.12);
-      expect(lime).toBeLessThan(0.21);
+      // One in six.
+      expect(slabs.filter((s) => s.lime)).toHaveLength(Math.round(n / 6));
       for (const s of slabs) {
         expect(s.diameter).toBeGreaterThanOrEqual(10);
         expect(s.diameter).toBeLessThanOrEqual(26);
@@ -473,18 +504,87 @@ describe("The hero's slabs (hero-field-geometry.ts)", () => {
   });
 
   it("draws the small ones simply, decided at rest, and keeps every slab clear of the hero's bottom edge", () => {
-    expect(hero.DETAIL_PX).toBe(14);
-    const slabs = hero.makeSlabs(140);
+    expect([hero.DETAIL_PX, hero.FLAT_PX]).toEqual([14, 10]);
+    const slabs = hero.makeSlabs(280);
     const small = slabs.filter((s) => hero.sizeOnScreen(s, 1280) < 14);
-    expect(small.length).toBeGreaterThan(20);
-    expect(small.length).toBeLessThan(120);
+    expect(small.length).toBeGreaterThan(40);
+    expect(small.length).toBeLessThan(240);
     expect(hero.sizeOnScreen({ ...slabs[0]!, lift: 1 } as hero.Slab, 1280)).toBe(hero.sizeOnScreen(slabs[0]!, 1280));
     // The largest slab, near, on the widest window and fully lifted, with its shadow.
     const radius = (hero.sizeOnScreen({ diameter: 26, depth: 1 }, 4000) / 2) * LIFT.scale;
-    expect(hero.centreOf({ x: 0.5, y: 1 }, 4000, 900).y + radius * (1 + 0.72)).toBeLessThanOrEqual(900);
+    expect(hero.centreOf({ x: 1, y: 1 }, 4000, 900).y + radius * (1 + 0.72)).toBeLessThanOrEqual(900);
     const src = read(join(MOTION_DIR, "hero-flow.ts"));
     expect(src).toContain("if (size < DETAIL_PX) {");
+    expect(src).toContain("const flat = size < FLAT_PX;");
     expect(src).toContain("const size = sizeOnScreen(slab, width);");
+    // The one cap drawn of a small slab is the same as in the full drawing.
+    for (const s of slabs) {
+      const cap = hero.slabFaces(s, 6).find((f) => f.kind !== "side" && f.facing);
+      const only = hero.facingCap(s, 6);
+      expect(only?.kind).toBe(cap?.kind);
+      only?.points.forEach((p) => expect(Math.min(...cap!.points.map((q) => far(p, q)))).toBeLessThan(1e-6));
+    }
+  });
+
+  it("forms a cone: the full height at the right edge, 65 percent at the left, a straight taper about the middle", () => {
+    for (const [w, h] of SIZES) {
+      expect(hero.coneHalf(w, w, h)).toBeCloseTo(h / 2, 6);
+      expect(hero.coneHalf(w / 2, w, h)).toBeCloseTo((h / 2) * 0.825, 6);
+      expect(hero.coneHalf(0, w, h)).toBeCloseTo((h / 2) * 0.65, 6);
+      for (const s of [...hero.makeSlabs(280), ...[0, 1].flatMap((y) => [0, 0.3, 0.7, 1].map((x) => ({ x, y })))]) {
+        const at = hero.centreOf(s, w, h);
+        expect(Math.abs(at.y - h / 2)).toBeLessThanOrEqual(hero.coneHalf(at.x, w, h) + 1e-6);
+      }
+      // It is filled to its edge at the top.
+      const at = hero.centreOf({ x: 0.5, y: 0 }, w, h);
+      expect(h / 2 - at.y).toBeCloseTo(hero.coneHalf(at.x, w, h), 6);
+    }
+  });
+
+  it("draws each slab in towards the middle line as it moves left, so neighbours get closer", () => {
+    for (const y of [0, 0.2, 0.7, 1]) {
+      let s = { ...hero.makeSlabs(1)[0]!, x: 0.95, y };
+      let last = hero.centreOf(s, 1280, 736);
+      const first = last;
+      for (let i = 0; i < 400; i++) {
+        s = hero.flow(s, 0.05);
+        const at = hero.centreOf(s, 1280, 736);
+        expect(at.x).toBeLessThan(last.x);
+        expect(Math.abs(at.y - 368)).toBeLessThan(Math.abs(last.y - 368));
+        expect(Math.sign(at.y - 368)).toBe(Math.sign(first.y - 368));
+        last = at;
+      }
+    }
+  });
+
+  it("keeps the stragglers in the empty corners on the left, never in the cone, fading in, drifting and starting again elsewhere", () => {
+    expect(hero.STRAY).toMatchObject({ scale: 0.7, fadeInS: 1.5 });
+    for (const [w, h] of SIZES) {
+      for (const first of hero.makeStragglers(12)) {
+        let s = first;
+        const sides = new Set<number>();
+        const born = new Set<number>();
+        for (let i = 0; i < 6000 && s.lap < 3; i++) {
+          const at = hero.strayAt(s, w, h);
+          const radius = (hero.sizeOnScreen(s, w) / 2) * LIFT.scale;
+          expect(at.x).toBeLessThanOrEqual(w * 0.45);
+          expect(Math.abs(at.y - h / 2) - radius).toBeGreaterThan(hero.coneHalf(at.x, w, h));
+          expect(at.y - radius).toBeGreaterThan(0);
+          expect(at.y + radius).toBeLessThan(h);
+          sides.add(s.side);
+          born.add(s.x);
+          const next = hero.drift(s, 0.05, w, h);
+          if (next.lap === s.lap) expect(hero.strayAt(next, w, h)).toMatchObject({ y: at.y });
+          else expect([hero.strayAlpha(s, at.x), hero.strayAlpha(next, 400)]).toEqual([0, 0]);
+          s = next;
+        }
+        expect([s.lap, sides.size, born.size]).toEqual([3, 2, 3]);
+      }
+    }
+    const s = hero.makeStraggler(0, 0);
+    expect(hero.strayAlpha({ ...s, age: 0.7 }, 300)).toBeLessThan(0.35);
+    expect(hero.strayAlpha({ ...s, age: 1.5 }, 300)).toBe(hero.STRAY.alpha);
+    expect(hero.STRAY.alpha).toBeLessThan(hero.DEPTH.alpha[0] + 0.01);
   });
 
   it("flows right to left, across in about 30 seconds, tumbling, with a capped step", () => {
@@ -520,9 +620,9 @@ describe("The hero's slabs (hero-field-geometry.ts)", () => {
   });
 
   it("paints far slabs first, and each slab's eight faces from the back; of the two caps only one faces the viewer", () => {
-    const order = hero.paintOrder(hero.makeSlabs(140)).map((s) => s.depth);
+    const order = hero.paintOrder(hero.makeSlabs(280)).map((s) => s.depth);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    for (const s of hero.makeSlabs(140)) {
+    for (const s of hero.makeSlabs(280)) {
       const faces = hero.slabFaces({ ...s, turned: 1.3 }, 20);
       expect(faces.map((f) => f.kind).sort()).toEqual(["bottom", "side", "side", "side", "side", "side", "side", "top"]);
       expect(faces.map((f) => f.z)).toEqual(faces.map((f) => f.z).sort((a, b) => a - b));
@@ -535,21 +635,62 @@ describe("The hero's slabs (hero-field-geometry.ts)", () => {
     expect(Math.max(...flat[7]!.points.map((p) => p.x))).toBeCloseTo(20, 0);
   });
 
-  it("lifts slabs near the pointer only, easing in and back in about 250 ms, without moving them", () => {
-    expect(LIFT).toMatchObject({ radius: 140, scale: 1.25, easeS: 0.25 });
-    expect(hero.liftTarget(0)).toBe(1);
-    expect(hero.liftTarget(100)).toBeGreaterThan(hero.liftTarget(120));
-    for (const d of [140, 141, 5000]) expect(hero.liftTarget(d)).toBe(0);
-    let up = 0;
-    for (let i = 0; i < 15; i++) up = hero.easeLift(up, 1, 1 / 60);
-    expect(up).toBeGreaterThan(0.93);
-    let down = up;
-    for (let i = 0; i < 15; i++) down = hero.easeLift(down, 0, 1 / 60);
-    expect(down).toBeLessThan(0.07);
-    // Its place does not depend on the pointer, so nothing gathers.
-    const s = hero.makeSlabs(1)[0]!;
-    const lifted = { ...s, lift: 1 };
-    expect(hero.centreOf(lifted, 1280, 700)).toEqual(hero.centreOf(s, 1280, 700));
+  it("draws slabs near the pointer to it, at most 65 percent of the way, and keeps a gap", () => {
+    expect(PULL).toMatchObject({ radius: 200, share: 0.65, gap: [16, 24], in: 0.35, out: 0.6 });
+    expect(hero.pullAt(0)).toBe(1);
+    expect(hero.pullAt(100)).toBeGreaterThan(hero.pullAt(150));
+    for (const d of [200, 201, 5000]) expect(hero.pullAt(d)).toBe(0);
+    for (const [w, h] of SIZES) {
+      const all: hero.Slab[] = [...hero.makeSlabs(280), ...hero.makeStragglers(12)];
+      for (const pointer of [{ x: w * 0.75, y: h / 2 }, { x: w * 0.3, y: h * 0.45 }, { x: w * 0.1, y: 40 }, { x: w * 0.2, y: h - 20 }]) {
+        let near = 0;
+        for (const s of all) {
+          expect(s.gap >= 16 && s.gap <= 24).toBe(true);
+          const rest = hero.restOf(s, w, h);
+          const { lift, pull } = hero.pullTarget(s, pointer, w, h);
+          const at = { x: rest.x + pull.x, y: rest.y + pull.y };
+          const d = far(rest, pointer);
+          if (d >= 200) expect({ lift, pull }).toEqual({ lift: 0, pull: { x: 0, y: 0 } });
+          if (!lift) continue;
+          near++;
+          expect(far(at, pointer)).toBeGreaterThanOrEqual((hero.sizeOnScreen(s, w) / 2) * LIFT.scale + s.gap - 1e-6);
+          // Slabs already inside the gap are moved out of it; the rest never come more than 65 percent closer.
+          if (d > hero.nearest(s, w)) expect(far(at, pointer)).toBeGreaterThanOrEqual(d * 0.35 - 1e-6);
+          expect(at.y).toBeLessThanOrEqual(Math.max(rest.y, h - hero.FOOT) + 1e-6);
+          // A straggler comes closer too, but not into the cone.
+          if (hero.isStray(s)) expect(Math.abs(at.y - h / 2)).toBeGreaterThan(hero.coneHalf(at.x, w, h));
+        }
+        expect(near).toBeGreaterThan(3);
+      }
+      // No ball: around a pointer in the cone, no more than a handful are right next to it.
+      const middle = { x: w * 0.75, y: h / 2 };
+      const close = all.map((s) => ({ s, t: hero.pullTarget(s, middle, w, h), r: hero.restOf(s, w, h) })).filter(({ t, r }) => far({ x: r.x + t.pull.x, y: r.y + t.pull.y }, middle) < 45);
+      if (w >= 1024) expect(close.length).toBeLessThan(14);
+    }
+  });
+
+  it("gets there in about 350 ms and goes back to the flow in about 600 ms", () => {
+    const [w, h] = [1280, 736];
+    const s = { ...hero.makeSlabs(1)[0]!, x: 0.7, y: 0.5 };
+    const rest = hero.restOf(s, w, h);
+    const pointer = { x: rest.x + 90, y: rest.y };
+    const goal = hero.pullTarget(s, pointer, w, h);
+    const after = (from: hero.Slab, to: hero.Point | null, seconds: number) => {
+      let now = from;
+      for (let i = 0; i < Math.round(seconds * 100); i++) now = hero.attract(now, to, 0.01, w, h);
+      return now;
+    };
+    expect(goal.pull.x).toBeGreaterThan(20);
+    expect(after(s, pointer, 0.1).pull.x).toBeLessThan(goal.pull.x * 0.7);
+    const there = after(s, pointer, 0.35);
+    expect(there.pull.x / goal.pull.x).toBeCloseTo(0.95, 2);
+    expect(there.lift / goal.lift).toBeCloseTo(0.95, 2);
+    expect(after(there, null, 0.35).pull.x).toBeGreaterThan(there.pull.x * 0.15);
+    const back = after(there, null, 0.6);
+    expect(back.pull.x / there.pull.x).toBeCloseTo(0.05, 2);
+    expect(hero.restOf(back, w, h)).toEqual(rest);
+    // Leaning the way it is drawn.
+    expect(hero.slabFaces({ ...s, pull: { x: 60, y: 0 } }, 20)).not.toEqual(hero.slabFaces(s, 20));
   });
 
   it("draws at most six lines, between the nearest lifted pairs, and none without lifted slabs", () => {
@@ -568,6 +709,9 @@ describe("The hero's slabs (hero-field-geometry.ts)", () => {
     expect(edge).toBeLessThan(1);
     expect(hero.quietAt({ x: 700, y: 200 }, 20, words)).toBe(1);
     expect(hero.quietAt({ x: 0, y: 0 }, 20, [])).toBe(1);
+    // The colours are held back further there, so the crowded narrow end is no louder.
+    expect(hero.inkAt(1)).toBe(1);
+    expect(hero.inkAt(hero.QUIET.alpha)).toBeCloseTo(0.12, 6);
   });
 });
 
@@ -591,7 +735,7 @@ describe("The hero (home page)", () => {
 
   it("has one canvas behind the words: hidden from assistive technology, empty, never in the pointer's way", () => {
     expect(renderToStaticMarkup(createElement(HeroField))).toBe('<canvas aria-hidden="true" class="hero-field" data-hero-field=""></canvas>');
-    expect(count(page, "<canvas")).toBe(1);
+    expect(count(top, "<canvas")).toBe(1);
     expect(top.indexOf("<canvas")).toBeLessThan(top.indexOf("data-hero-words"));
     expect(heroCss).toMatch(/\.hero-field \{\s*position: absolute;\s*inset: 0;[^}]*pointer-events: none;/);
     // Later in the same stacking context, so the words are painted over it.
@@ -700,8 +844,10 @@ describe("The hero (home page)", () => {
     for (let i = 31; i <= 60; i++) b.run(i * 17);
     expect(b.calls.line).toBeGreaterThan(0);
     (b.listeners.get("hero:pointerleave") as () => void)();
+    // The lines fade out with the slabs' way back.
+    for (let i = 61; i <= 100; i++) b.run(i * 17);
     const drawn = b.calls.line;
-    for (let i = 61; i <= 90; i++) b.run(i * 17);
+    for (let i = 101; i <= 130; i++) b.run(i * 17);
     expect(b.calls.line).toBe(drawn);
     expect(HERO_POINTER_QUERY).toBe("(hover: hover) and (pointer: fine)");
     expect(read(join(SRC, "site", "components", "hero-field.tsx"))).toContain("pointer: window.matchMedia(HERO_POINTER_QUERY).matches");

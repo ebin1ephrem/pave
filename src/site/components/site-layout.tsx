@@ -297,10 +297,15 @@ export const showsCtaBand = (pathname: string) => !NO_CTA_BAND.includes(pathname
  * second button, which would link to the page itself, is left out. */
 export function CtaBand({ pathname = "/" }: { pathname?: string }) {
   const onFramework = pathname.replace(/\/+$/, "") === "/framework";
+  // On the home page the band rises in as the sections above it do.
+  const home = pathname === "/";
   return (
     <section className="py-16 md:py-24">
       <div className="page-shell">
-        <div className="on-dark relative overflow-hidden rounded-[22px] bg-ink px-6 py-14 text-on-dark md:px-14 md:py-20">
+        <div
+          data-reveal={home ? "" : undefined}
+          className={cn("on-dark relative overflow-hidden rounded-[22px] bg-ink px-6 py-14 text-on-dark md:px-14 md:py-20", home && "[--reveal-duration:320ms]")}
+        >
           <div className="relative max-w-[640px]">
             <h2 className="display-md">Run your next cohort on evidence.</h2>
             <p className="mt-4 max-w-[52ch] text-[16px] leading-relaxed text-on-dark-muted">

@@ -252,16 +252,25 @@ describe("no reveal state in the markup", () => {
     expect(layout).not.toMatch(/["' ](reveal|is-revealed|reveal-enter|reveal-ready)["' ]/);
   });
 
-  it("only large visuals and card groups are marked: never the hero, closing band, footer, headings or text", () => {
+  it("only large visuals and card groups are marked, and on the home page each section after the roadmap: never the hero or footer", () => {
     expect(REVEAL_ATTR).toBe("data-reveal");
     const read = (f: string) => readFileSync(join(__dirname, f), "utf8");
-    // The layout (hero wrapper, closing band, footer) and the shared hero carry no marks.
-    expect(read("components/site-layout.tsx")).not.toContain(REVEAL_ATTR);
+    // The layout marks one thing, the closing band, and only on the home page; the shared hero carries no marks.
+    const layout = read("components/site-layout.tsx");
+    expect(layout.split(REVEAL_ATTR)).toHaveLength(2);
+    expect(layout).toContain('const home = pathname === "/";');
+    expect(layout).toContain('data-reveal={home ? "" : undefined}');
+    // The home page's seams rise in under 400 ms.
+    for (const f of ["components/site-layout.tsx", "pages/home.tsx"]) expect(Number(read(f).match(/\[--reveal-duration:(\d+)ms\]/)![1])).toBeLessThan(400);
     expect(read("components/primitives.tsx")).not.toContain(REVEAL_ATTR);
     const marks = ["pages/home.tsx", "pages/product.tsx", "pages/framework.tsx", "pages/who.tsx", "pages/about.tsx", "pages/faq.tsx", "pages/pricing.tsx", "pages/demo.tsx"]
       .flatMap((f) => [...read(f).matchAll(/<(\w+) data-reveal(?:="(\w+)")?/g)].map((m) => `${f}: ${m[1]}${m[2] ? ` ${m[2]}` : ""}`));
     expect(marks).toEqual([
+      "pages/home.tsx: div row", // the framework: its words, then the table
+      "pages/home.tsx: div row", // in practice: its words, then the figures
+      "pages/home.tsx: div", // the audiences' title
       "pages/home.tsx: div row", // audience cards
+      "pages/home.tsx: div row", // the questions
       "pages/product.tsx: div", // each walkthrough block's visual
       "pages/framework.tsx: div", // the nine-stage chart
       "pages/who.tsx: div row", // the program cards

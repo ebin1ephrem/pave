@@ -75,6 +75,12 @@ describe("contrast floors read from src/index.css", () => {
     for (const bg of LIGHT) expect(contrast(token("control"), token(bg)), `control on ${bg}`).toBeGreaterThanOrEqual(3);
   });
 
+  it("the home page is white throughout: no grey section, and its text tokens hold on white", () => {
+    const home = readFileSync(join(__dirname, "..", "site", "pages", "home.tsx"), "utf8");
+    expect(home).not.toMatch(/tone=/);
+    for (const name of ["ink", "muted", "faint"]) expect(contrast(token(name), token("canvas")), name).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("a disabled field still looks disabled: lighter border, subtle fill, muted text", () => {
     const disabled = css.match(/\.field:disabled \{([^}]*)\}/)?.[1] ?? "";
     expect(disabled).toContain("border-color: var(--color-line);");

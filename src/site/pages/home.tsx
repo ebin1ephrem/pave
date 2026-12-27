@@ -1,6 +1,7 @@
 import { ArrowRight, Building2, FileStack, GraduationCap, Landmark, Rocket } from "lucide-react";
 import { Link } from "react-router-dom";
 import { DIMENSIONS, type DimensionCode } from "../../../framework/schema";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PROOF_ONLY_LINE, SHOW_COHORT_RESULTS, SHOW_STAGE_DETAIL, SITE } from "@/site/config";
 import {
@@ -16,6 +17,7 @@ import { CHECKPOINT_RULES, HOME_SCORING_LINE } from "@/site/stage-detail-content
 import { Eyebrow, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 import { Climb } from "@/site/components/climb";
 import { HeroField } from "@/site/components/hero-field";
+import { ProblemDots } from "@/site/components/problem-dots";
 import { Roadmap } from "@/site/components/roadmap";
 import { SampleProfileChart, SampleTag } from "@/site/components/visuals";
 import { LineReveal } from "@/site/motion/line-reveal";
@@ -68,10 +70,11 @@ const AUDIENCES = [
   { icon: Landmark, title: "Government and donor programs", body: "The same measure across many implementing partners.", anchor: "government" },
 ];
 
-// The sections after the framework (grey) alternate white and grey. The method panel and "In
-// practice" are each optional, so each section takes its tone from its place among those shown.
-const TAIL = [SHOW_STAGE_DETAIL && "method", SHOW_COHORT_RESULTS && "cohort", "audiences"].filter(Boolean);
-const tailTone = (name: string) => (TAIL.indexOf(name) % 2 === 0 ? "default" : "subtle");
+// Every section is white and set apart by space alone. The dots between the climb and the roadmap lie
+// behind the sections (.dot-layer in src/index.css), so none of those may have a background of its own.
+
+/** The rise and fade at each seam after the roadmap: a little shorter than the site's own (400 ms). */
+const SEAM = "[--reveal-duration:320ms]";
 
 export default function Home() {
   usePageMeta("/");
@@ -115,7 +118,7 @@ export default function Home() {
       <Climb />
 
       {/* Problem */}
-      <Section tone="subtle">
+      <Section className="overflow-x-clip">
         {/* SectionTitle's markup, with the heading revealed line by line (src/site/motion). */}
         <div className="max-w-[760px]">
           <LineReveal className="display-md" text="Programs collect plenty of data. Very little of it shows progress." />
@@ -124,14 +127,8 @@ export default function Home() {
             at intake never connects to the picture at exit.
           </div>
         </div>
-        <div className="mt-12 grid gap-8 md:grid-cols-3 md:gap-10">
-          {PROBLEMS.map(({ title, body }) => (
-            <div key={title} className="border-t border-line pt-5">
-              <h3 className="text-[17px] leading-[1.25] tracking-[-0.02em]">{title}</h3>
-              <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{body}</p>
-            </div>
-          ))}
-        </div>
+        {/* The three items beside a cloud of dots that takes a shape for each */}
+        <ProblemDots items={PROBLEMS} />
       </Section>
 
       {/* The roadmap: one hexagon that changes with each of the five steps, then the three parts of the
@@ -167,8 +164,8 @@ export default function Home() {
       />
 
       {/* Framework */}
-      <Section tone="subtle">
-        <div className="grid gap-12 lg:grid-cols-[1fr_1.25fr] lg:gap-16">
+      <Section>
+        <div data-reveal="row" className={cn(SEAM, "grid gap-12 lg:grid-cols-[1fr_1.25fr] lg:gap-16")}>
           <div>
             <SectionTitle
               eyebrow="The framework"
@@ -205,7 +202,7 @@ export default function Home() {
 
       {/* Method: the three checkpoint rules, held back until the independent review. */}
       {SHOW_STAGE_DETAIL ? (
-        <Section tone={tailTone("method")}>
+        <Section>
           <div className="on-dark relative overflow-hidden rounded-[22px] bg-ink px-6 py-14 text-on-dark md:px-14 md:py-16">
             <div className="relative">
               <p className="text-[11px] font-semibold tracking-[0.09em] text-on-dark-faint uppercase">The method</p>
@@ -229,8 +226,8 @@ export default function Home() {
 
       {/* Proof from the field: shown with the program's written permission (SHOW_COHORT_RESULTS). */}
       {SHOW_COHORT_RESULTS ? (
-        <Section tone={tailTone("cohort")}>
-          <div className="grid gap-12 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
+        <Section>
+          <div data-reveal="row" className={cn(SEAM, "grid gap-12 lg:grid-cols-[1fr_1.2fr] lg:gap-16")}>
             <div>
               <SectionTitle eyebrow={COHORT_EYEBROW} title={COHORT_TITLE} />
               <p className="lede mt-5">{SITE.iptifNamed ? COHORT_LEDE_NAMED : COHORT_LEDE_UNNAMED}</p>
@@ -252,8 +249,10 @@ export default function Home() {
       ) : null}
 
       {/* Who it's for, with the questions programs ask first */}
-      <Section tone={tailTone("audiences")}>
-        <SectionTitle title="For the people who run and fund startup support." />
+      <Section>
+        <div data-reveal className={SEAM}>
+          <SectionTitle title="For the people who run and fund startup support." />
+        </div>
         <div data-reveal="row" className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {AUDIENCES.map(({ icon: Icon, title, body, anchor }) => (
             <Link
@@ -269,7 +268,7 @@ export default function Home() {
             </Link>
           ))}
         </div>
-        <div className="mt-16 grid gap-10 md:mt-20 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
+        <div data-reveal="row" className={cn(SEAM, "mt-16 grid gap-10 md:mt-20 lg:grid-cols-[1fr_1.6fr] lg:gap-16")}>
           <div>
             <h3 className="font-display text-[26px] leading-tight font-medium tracking-[-0.03em]">What programs ask first.</h3>
             <Button asChild variant="secondary" className="mt-8">
