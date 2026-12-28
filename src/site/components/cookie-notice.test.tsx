@@ -119,3 +119,14 @@ describe("cookie notice", () => {
     expect(layout).toMatch(/onClick=\{openCookieSettings\}[\s\S]{0,300}Cookie settings/);
   });
 });
+
+describe("the notice on a phone", () => {
+  it("has 16px words and buttons of 14px or more at 1.5, in at most 35 percent of the screen; wider windows keep their sizes", () => {
+    expect(html).toMatch(/<p class="text-\[13\.5px\] leading-relaxed text-ink max-sm:text-\[16px\] max-sm:leading-normal">/);
+    expect(html).toContain("max-sm:max-h-[35svh] max-sm:overflow-y-auto");
+    expect(buttons.length).toBeGreaterThan(1);
+    for (const b of [...buttons, ...panelButtons]) expect(classOf(b.attrs), b.label).toMatch(/max-sm:text-\[14px\] max-sm:leading-normal/);
+    // Only the phone's own variants were added to what a wider window reads.
+    expect(panelHtml).toContain("text-[12.5px] leading-relaxed text-muted max-sm:text-[14px]");
+  });
+});

@@ -1,14 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BEATS, MODEL_SHARE, START } from "@/site/components/dot-passage";
-import { CLIMB_WIDE_QUERY, climbMode } from "./climb-motion";
+import { climbMode } from "./climb-motion";
 import { loadGsap } from "./gsap-loader";
-import { ROADMAP_TOP } from "./roadmap-motion";
+import { roadmapTop } from "./roadmap-motion";
+import { READY_ATTR, STAGE_TOP, introHeight, screenHeight, showStart, useStage } from "./stage";
 import { useMotion } from "./use-motion";
 
 /**
  * Scroll motion for the problem section (src/site/components/problem-dots.tsx).
  *
- * - "pin" (wide screen, fine pointer, motion allowed; the climb's and the roadmap's query): the stage, the
+ * - "pin" (motion allowed, on every device; the climb's and the roadmap's rule): the stage, the
  *   window less the header, pins for three extra screens, one per item. One timeline is scrubbed to it: it
  *   moves `beat` from 0 to 3, which the layer of dots draws (problem-dots-loop.ts), and cross-fades the texts
  *   and the ticks at the boundaries. Three more scrubbed timelines, pinning nothing, move the rest of the
@@ -18,7 +19,7 @@ import { useMotion } from "./use-motion";
  *   opacity of the climb's scene, which its timeline never sets: the layer fades it as the dots take over.
  *   The extra scroll is reserved by the section itself and ScrollTrigger pins with pinSpacing off, as the
  *   climb and the roadmap do, so nothing jumps.
- * - "still" (reduced motion, touch, small screens, or GSAP failed to load): nothing here runs; each item
+ * - "still" (reduced motion, a tiny window, or GSAP failed to load): nothing here runs; each item
  *   has a still picture.
  *
  * Only opacity is animated, and pointer events follow it: every item stays readable to a screen reader.
@@ -38,21 +39,6 @@ export const PIN_SCREENS = BEATS;
 /** How visible a tick is while its beat is not the one shown. */
 export const TICK_REST = 0.2;
 
-/** Before paint in the browser; a plain effect on the server, where it never runs anyway. */
-const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
-
-function useWide(): boolean {
-  const [wide, setWide] = useState(false);
-  useBeforePaint(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia(CLIMB_WIDE_QUERY);
-    const update = () => setWide(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return wide;
-}
 
 export function useProblemMotion() {
   const stage = useRef<HTMLDivElement>(null);
@@ -60,10 +46,9 @@ export function useProblemMotion() {
   /** The dots' passage: moved by the timelines, read by the layer. */
   const passage = useRef({ ...START, active: false, onActive: null as (() => void) | null });
   const motion = useMotion().enabled;
-  const fine = useMotion({ disableOnCoarse: true }).enabled;
-  const wide = useWide();
+  const { fits, layout, held } = useStage();
   const [failed, setFailed] = useState(false);
-  const mode = problemMode({ motion, fine, wide, failed });
+  const mode = problemMode({ motion, fits, failed });
   const enabled = mode === "pin";
 
   useEffect(() => {
@@ -81,19 +66,19 @@ export function useProblemMotion() {
         const state = passage.current;
         const root = el.closest<HTMLElement>(".problem");
         const climb = document.querySelector<HTMLElement>("[data-climb-mode]");
-        const climbStage = climb?.querySelector<HTMLElement>(".page-shell");
+        const climbStage = climb?.querySelector<HTMLElement>(".climb-stage");
         const roadmap = document.querySelector<HTMLElement>("[data-roadmap-mode]");
 
-        const timeline = gsap.timeline({
+        const timeline: ReturnType<typeof gsap.timeline> = gsap.timeline({
           defaults: { ease: "none" },
           scrollTrigger: {
             trigger: el,
-            pin: el,
-            pinSpacing: false,
+            ...(held === "gsap" ? { pin: el, pinSpacing: false } : {}),
             start: `top ${PROBLEM_TOP}px`,
             end: () => `+=${space.offsetHeight}`,
             scrub: true,
             invalidateOnRefresh: true,
+            onRefresh: showStart(held, () => timeline),
           },
         });
         timeline.fromTo(state, { beat: 0 }, { beat: BEATS, duration: BEATS }, 0);
@@ -114,9 +99,10 @@ export function useProblemMotion() {
         const links: ScrollTrigger[] = [];
         if (root && climb && climbStage && roadmap) {
           const common = { scrub: true, invalidateOnRefresh: true } as const;
-          // Where the climb's pin ends: its stage in the middle of the window, at the foot of its section.
-          const climbEnds = { trigger: climb, start: () => `bottom center+=${climbStage.offsetHeight / 2}` };
-          const roadmapStarts = (after = 0) => `top+=${roadmap.clientTop + after} ${ROADMAP_TOP}px`;
+          // Where the climb's pin ends: its stage in the middle of the window (or where CSS holds it), at the
+          // foot of its section.
+          const climbEnds = { trigger: climb, start: () => (held === "gsap" ? `bottom center+=${climbStage.offsetHeight / 2}` : `bottom ${STAGE_TOP + climbStage.offsetHeight}px`) };
+          const roadmapStarts = (after = 0) => `top+=${roadmap.clientTop + introHeight(roadmap) + after} ${roadmapTop(held)}px`;
           // The roadmap may switch to its pinned layout a moment after this section does, so its reserve is looked
           // for on every refresh (it asks for one itself once it is ready).
           const modelStands = () => roadmapStarts((roadmap.querySelector<HTMLElement>("[data-roadmap-reserve]")?.offsetHeight ?? 0) * MODEL_SHARE);
@@ -125,7 +111,7 @@ export function useProblemMotion() {
             links.push(link.scrollTrigger!);
           };
           part("a", { ...climbEnds, endTrigger: root, end: `top ${PROBLEM_TOP}px` });
-          part("b", { trigger: root, start: "bottom bottom", endTrigger: roadmap, end: () => roadmapStarts() });
+          part("b", { trigger: root, start: () => `bottom ${screenHeight()}px`, endTrigger: roadmap, end: () => roadmapStarts() });
           part("c", { trigger: roadmap, start: () => roadmapStarts(), end: modelStands });
           const tell = (self: { isActive: boolean }) => {
             state.active = self.isActive;
@@ -135,6 +121,7 @@ export function useProblemMotion() {
         }
 
         // Other triggers on the page (the roadmap, heading reveals) measure again with the pin in place.
+        el.toggleAttribute(READY_ATTR, held === "sticky");
         ScrollTrigger.refresh();
         undo = () => {
           for (const link of links) {
@@ -144,6 +131,7 @@ export function useProblemMotion() {
           timeline.scrollTrigger?.kill(true);
           timeline.kill();
           gsap.set([...texts, ...ticks], { clearProps: "all" });
+          el.removeAttribute(READY_ATTR);
           Object.assign(state, START, { active: false });
           state.onActive?.();
           ScrollTrigger.refresh();
@@ -156,7 +144,7 @@ export function useProblemMotion() {
       cancelled = true;
       undo?.();
     };
-  }, [enabled]);
+  }, [enabled, layout, held]);
 
-  return { stage, reserve, passage, mode };
+  return { stage, reserve, passage, mode, layout, held };
 }

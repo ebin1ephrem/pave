@@ -10,8 +10,9 @@
  * is on screen and the tab is visible.
  */
 import { CORNER, closing, leaning } from "@/site/components/closing-passage";
-import { CARD_STEP, COVER, makeCardDots, makeField, makeTargets, zoomTo, type CardDots } from "@/site/components/closing-geometry";
-import { wobble } from "@/site/components/problem-dots-geometry";
+import { CARD_STEP, COVER, FIELD_COUNT, FIELD_COUNT_SMALL, makeCardDots, makeField, makeTargets, zoomTo, type CardDots } from "@/site/components/closing-geometry";
+import { SMALL_WIDTH, wobble } from "@/site/components/problem-dots-geometry";
+import { currentStage } from "./stage";
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 const smooth = (n: number) => clamp(n) ** 2 * (3 - 2 * clamp(n));
@@ -24,19 +25,24 @@ const BY_TEXT = { share: 0.1, edge: 34 } as const;
 type Box = { left: number; top: number; right: number; bottom: number };
 
 export function closingLayer() {
-  const field = makeField();
+  let field = makeField();
   let card: CardDots | null = null;
   let targets: ReturnType<typeof makeTargets> = { places: new Float32Array(field.count * 2), cover: 0 };
   /** The card's rectangle in the window once the stage has reached its top (px). */
   let place = { x: 0, y: 0, width: 0, height: 0 };
   let size = "";
-  let [width, height] = [0, 0];
+  let [width, height, full] = [0, 0, 0];
   /** The questions' text, from their section's top; and how far that travels over `ride` (px). */
   let words: Box[] = [];
   let travel = 0;
 
-  function measure(w: number, h: number) {
-    [width, height] = [w, h];
+  function measure(w: number, h: number, whole: number) {
+    [width, height, full] = [w, h, whole];
+    const wanted = currentStage().touch || w < SMALL_WIDTH ? FIELD_COUNT_SMALL : FIELD_COUNT;
+    if (field.count !== wanted) {
+      field = makeField(undefined, wanted);
+      size = "";
+    }
     const questions = document.querySelector<HTMLElement>("[data-questions]");
     const section = document.querySelector<HTMLElement>("[data-closing-mode]");
     const stage = document.querySelector<HTMLElement>("[data-closing-stage]");
@@ -111,7 +117,8 @@ export function closingLayer() {
   /** The card's dots, flying apart, and the way into one of them. */
   function drawCard(ctx: CanvasRenderingContext2D, dots: CardDots, clock: number) {
     const { swell, burst, zoom } = closing;
-    const reach = Math.hypot(width, height) / 2;
+    // To the furthest corner from the stage's middle: the canvas may go on below it.
+    const reach = Math.hypot(width / 2, full - height / 2);
     const grow = Math.exp(Math.log(zoomTo(reach)) * zoom);
     const cover = 5 + (COVER(CARD_STEP) - 5) * swell;
     const [sx, sy] = [dots.places[dots.star * 2]!, dots.places[dots.star * 2 + 1]!];
@@ -126,7 +133,7 @@ export function closingLayer() {
       const x = width / 2 + sx * (1 - zoom) + (px - sx) * grow;
       const y = height / 2 + sy * (1 - zoom) + (py - sy) * grow;
       const r = (cover + (dots.radius[i]! - cover) * smooth(out * 1.6)) * grow;
-      if (x + r < 0 || x - r > width || y + r < 0 || y - r > height) continue;
+      if (x + r < 0 || x - r > width || y + r < 0 || y - r > full) continue;
       ctx.moveTo(x + r, y);
       ctx.arc(x, y, r, 0, 2 * Math.PI);
     }

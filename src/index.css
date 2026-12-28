@@ -5,6 +5,8 @@
 @import "./site/custom-cursor.css" layer(components);
 /* The home page on phones and touch screens. No layer: it wins over the utilities in the markup. */
 @import "./site/home-phone.css";
+/* The home page's pinned sections on touch and in portrait. */
+@import "./site/home-touch.css";
 
 /* The closing card's float: how far its wave is up, and how much of the wave is let through (0 to 1). */
 @property --closing-wave {
@@ -1181,8 +1183,6 @@
   }
 
   .sector-line,
-  .sector-wire,
-  .sector-lit,
   .sector-edge {
     fill: none;
     stroke: var(--color-ink);
@@ -1194,16 +1194,6 @@
 
   .sector-fine {
     stroke-width: 1px;
-  }
-
-  /* The filament: an ink wire, lit in lime inside its own outline. */
-  .sector-wire {
-    stroke-width: 8px;
-  }
-
-  .sector-lit {
-    stroke: var(--color-accent);
-    stroke-width: 5px;
   }
 
   .sector-edge {
@@ -1266,6 +1256,183 @@
 
   [data-sectors-mode="pin"] .sector-svg {
     max-height: none;
+  }
+
+  /* The Accelerators' lightbulb: hexagonal prisms (the roadmap's, .rp-*) in CSS 3D. Its look is BULB_LOOK in
+     sector-geometry.ts, given as --bulb-*. What moves is the object's turn, each slab, and --twist on a slab
+     while it falls, from which its sides are shaded (sector-motion.tsx); here all is at rest, and lit. Nothing
+     above the model clips, filters or fades. */
+  .sector-card:has(.bulb) {
+    overflow: visible;
+  }
+
+  /* The model has no height of its own (an SVG has), so its box is the card's. */
+  [data-sectors-mode="pin"] .sector-art:has(.bulb) {
+    align-self: stretch;
+  }
+
+  .bulb {
+    position: relative;
+    width: 100%;
+    max-height: 360px;
+    aspect-ratio: 480 / 400;
+    container-type: size;
+  }
+
+  [data-sectors-mode="pin"] .bulb {
+    height: 100%;
+    max-height: none;
+    aspect-ratio: auto;
+  }
+
+  .bulb-shadow,
+  .bulb-camera {
+    --u: calc(var(--bulb-scale) * min(100cqw / 480, 100cqh / 400));
+    position: absolute;
+    top: calc(50% + 136 * var(--u));
+    left: 50%;
+  }
+
+  .bulb-shadow {
+    width: calc(190 * var(--u));
+    height: calc(52 * var(--u));
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--color-ink) calc(var(--bulb-shadow) * 1%), transparent), color-mix(in srgb, var(--color-ink) calc(var(--bulb-shadow) * 0.35%), transparent) 45%, transparent);
+    translate: -50% -50%;
+  }
+
+  .bulb-camera,
+  .bulb-object,
+  .bulb-place,
+  .bulb-slab,
+  .bulb .rp-prism {
+    -webkit-transform-style: preserve-3d;
+    transform-style: preserve-3d;
+  }
+
+  .bulb-camera {
+    transform: perspective(calc(var(--bulb-perspective) * var(--u))) rotateX(calc((90 - var(--bulb-tilt)) * 1deg));
+  }
+
+  .bulb-object {
+    width: 0;
+    height: 0;
+    transform: rotate(calc(var(--bulb-turn) * 1deg));
+    will-change: transform;
+  }
+
+  .bulb-place,
+  .bulb-slab {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+  }
+
+  .bulb-place {
+    --ring: 0;
+    --sheen: color-mix(in srgb, var(--color-canvas) calc(var(--bulb-sheen) * 1%), transparent);
+    transform: translateZ(calc(var(--z) * var(--u)));
+  }
+
+  .bulb-screw {
+    --ring: 1;
+  }
+
+  .bulb-under {
+    --sheen: color-mix(in srgb, var(--color-ink) calc(var(--bulb-under) * 1%), transparent);
+  }
+
+  .bulb-slab {
+    --twist: 0;
+  }
+
+  .bulb .rp-prism {
+    --rp-edge: color-mix(in srgb, var(--color-canvas) calc(var(--bulb-edge) * 0.5%), transparent);
+    --rp-lit: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc(var(--ring) * var(--bulb-ring) * 1%), var(--color-canvas)) calc(var(--bulb-top) * 1%), transparent);
+  }
+
+  /* Its edge is the sides' upper one; a stroke here would be half hidden by them. */
+  .bulb .rp-top polygon {
+    stroke: none;
+  }
+
+  /* Each side's shade is how far it is turned from the light: 0 facing it, 1 facing away. */
+  .bulb .rp-side {
+    --away: min(1, (1 - cos((var(--k) * 60 + var(--bulb-turn) + var(--twist) * var(--bulb-twist) - var(--bulb-light)) * 1deg)) / 1.2);
+    -webkit-backface-visibility: hidden;
+    background:
+      linear-gradient(color-mix(in srgb, var(--color-canvas) calc(var(--bulb-edge) * 1%), transparent) 0 0) top / 100% 1px no-repeat,
+      linear-gradient(var(--sheen), transparent 70%),
+      color-mix(
+        in srgb,
+        color-mix(in srgb, var(--color-ink) calc((var(--bulb-shade-lit) + (var(--bulb-shade-dark) - var(--bulb-shade-lit)) * var(--away) + var(--ring) * var(--bulb-ring)) * 1%), var(--color-canvas)) calc(var(--bulb-side) * 1%),
+        transparent
+      );
+  }
+
+  .bulb .rp-side-0 {
+    --k: 0;
+  }
+
+  .bulb .rp-side-1 {
+    --k: 1;
+  }
+
+  .bulb .rp-side-2 {
+    --k: 2;
+  }
+
+  .bulb .rp-side-3 {
+    --k: 3;
+  }
+
+  .bulb .rp-side-4 {
+    --k: 4;
+  }
+
+  .bulb .rp-side-5 {
+    --k: 5;
+  }
+
+  /* A slab's piece of the filament: upright on the axis, facing the viewer. */
+  .bulb-wire {
+    position: absolute;
+    top: calc(var(--h) * var(--u) * -1);
+    left: calc(-50 * var(--u));
+    width: calc(100 * var(--u));
+    height: calc(var(--h) * var(--u));
+    transform-origin: 50% 100%;
+    transform: rotate(calc(var(--bulb-turn) * -1deg)) rotateX(-90deg);
+  }
+
+  .bulb-wire path {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: 6px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .bulb-wire .bulb-coil {
+    stroke-opacity: calc(var(--bulb-wire) * 1%);
+  }
+
+  .bulb-wire .bulb-halo {
+    stroke-width: 13px;
+    stroke-opacity: calc(var(--bulb-halo) * 1%);
+  }
+
+  /* The rim light: a lime hexagon just over each dome slab's top (the next slab starts 1 unit up), and just
+     inside its edge: on the edge itself, where the faces meet, the line would come out broken. */
+  .bulb .bulb-rim {
+    transform: translateZ(calc((var(--h) + 0.8) * var(--u)));
+  }
+
+  .bulb .bulb-rim polygon {
+    fill: color-mix(in srgb, var(--color-accent) calc(var(--bulb-tint) * 1%), transparent);
+    stroke: color-mix(in srgb, var(--color-accent) calc(var(--bulb-rim) * 1%), transparent);
+    stroke-width: calc(var(--bulb-rim-width) * 1px);
   }
 
   /* The home page's ending (src/site/components/closing.tsx), only when pinned: the stage is the whole window,
@@ -1782,8 +1949,7 @@
 
   /* List rows: ink, or muted while another group is active in the scroll story (GSAP tweens
      --climb-row-ink between 0 and 1; anything in between is darker than muted, so still 4.5:1).
-     The thin ink rule marks the active row. Its space is always there, so nothing shifts.
-     On small screens and touch, a picked row dims the other groups' columns to 35%. */
+     The thin ink rule marks the active row. Its space is always there, so nothing shifts. */
   .climb-row {
     position: relative;
     color: color-mix(in srgb, var(--color-ink) calc(var(--climb-row-ink, 1) * 100%), var(--color-muted));
@@ -1801,25 +1967,6 @@
     pointer-events: none;
   }
 
-  .climb-row:has(> [aria-pressed="true"]) {
-    --climb-row-rule: 1;
-  }
-
-  [data-climb-focus] [data-climb-face] {
-    opacity: 0.35;
-  }
-
-  [data-climb-focus="1"] [data-climb-band="1"] [data-climb-face],
-  [data-climb-focus="2"] [data-climb-band="2"] [data-climb-face],
-  [data-climb-focus="3"] [data-climb-band="3"] [data-climb-face] {
-    opacity: 1;
-  }
-
-  @media screen and (prefers-reduced-motion: no-preference) {
-    [data-climb-mode="rise"] [data-climb-face] {
-      transition: opacity 150ms var(--ease-out);
-    }
-  }
 
   /* Line reveal (src/site/motion/line-reveal.tsx) ------------------------------------------------
      A heading already on screen is marked pending before the first paint; its words stay hidden

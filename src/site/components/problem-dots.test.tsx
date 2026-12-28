@@ -19,7 +19,7 @@ const MOTION = read("site", "motion", "problem-motion.tsx");
 const HOST = read("site", "components", "problem-dots.tsx");
 const GEOMETRY = read("site", "components", "problem-dots-geometry.ts");
 const css = read("index.css");
-const COUNTS = [2400, 1200] as const;
+const COUNTS = [2400, 1440] as const;
 
 const at = (cloud: dots.Cloud, progress: number) => {
   const places = new Float32Array(cloud.count * 3);
@@ -29,8 +29,9 @@ const at = (cloud: dots.Cloud, progress: number) => {
 };
 
 describe("the problem section's dots (problem-dots-geometry.ts)", () => {
-  it("has 2,400 dots, 1,200 on small screens, two thirds of them lime, the same every time for the same seed", () => {
-    expect([1280, 768, 767, 390].map(dots.dotCount)).toEqual([2400, 2400, 1200, 1200]);
+  it("has 2,400 dots, 60 percent as many on small screens and touch, two thirds of them lime, the same every time for the same seed", () => {
+    expect([1280, 768, 767, 390].map((w) => dots.dotCount(w))).toEqual([2400, 2400, 1440, 1440]);
+    expect(dots.dotCount(1280, true)).toBe(1440);
     for (const n of COUNTS) {
       const cloud = dots.makeCloud(n);
       expect(cloud.haze).toHaveLength(n * 3);
@@ -93,7 +94,7 @@ describe("the problem section's dots (problem-dots-geometry.ts)", () => {
       expect([...new Set(sheet)]).toEqual([0, 1, 2, 3, 4]);
       expect([...new Set(scene.map((d) => d[1]))]).toEqual([0, 1, 2, 3, 4].map((s) => s * dots.SHEET.gap));
     }
-    const cloud = dots.makeCloud(1200);
+    const cloud = dots.makeCloud(1440);
     const standing = (p: number) => {
       const { forms } = at(cloud, p);
       return [0, 1, 2, 3, 4].filter((s) => [...cloud.sheet].every((own, i) => own !== s || forms[i] === 1)).length;
@@ -134,7 +135,7 @@ describe("the problem section's dots (problem-dots-geometry.ts)", () => {
   });
 
   it("loosens and forms again one dot after another, and never jumps", () => {
-    const cloud = dots.makeCloud(1200);
+    const cloud = dots.makeCloud(1440);
     const { forms } = at(cloud, 1 - dots.LOOSEN.window + 0.1);
     const used = [...forms].filter((_, i) => cloud.used[0][i]);
     expect(new Set(used.map((f) => f.toFixed(2))).size).toBeGreaterThan(20);
@@ -269,9 +270,9 @@ describe("the problem section (home page)", () => {
     expect(section.match(/<canvas aria-hidden="true" class="problem-still" data-problem-still=""><\/canvas>/g)).toHaveLength(3);
     expect(section).not.toMatch(/300vh|problem-tick|dot-layer|style=/);
     // Pinned only where the climb and the roadmap are.
-    const on = { motion: true, fine: true, wide: true, failed: false };
+    const on = { motion: true, fits: true, failed: false };
     expect(problemMode(on)).toBe("pin");
-    for (const off of [{ motion: false }, { fine: false }, { wide: false }, { failed: true }]) expect(problemMode({ ...on, ...off })).toBe("still");
+    for (const off of [{ motion: false }, { fits: false }, { failed: true }]) expect(problemMode({ ...on, ...off })).toBe("still");
     // Two columns from 1024px, the middle one the other way round.
     expect(rules).toMatch(/@media \(min-width: 1024px\) \{\s*\.problem-item \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
     expect(rules).toMatch(/\.problem-item\[data-problem-item="2"\] > \.problem-text \{\s*order: 1;/);
@@ -286,7 +287,7 @@ describe("the problem section (home page)", () => {
     expect(PIN_SCREENS).toBe(3);
     expect([BEATS, TEXT_FADE]).toEqual([dots.BEATS, dots.TEXT_FADE]);
     expect(HOST).toContain('className="h-[300vh]"');
-    expect(MOTION).toMatch(/pin: el,\s*pinSpacing: false,\s*start: `top \$\{PROBLEM_TOP\}px`,\s*end: \(\) => `\+=\$\{space\.offsetHeight\}`,\s*scrub: true,\s*invalidateOnRefresh: true,/);
+    expect(MOTION).toMatch(/\.\.\.\(held === "gsap" \? \{ pin: el, pinSpacing: false \} : \{\}\),\s*start: `top \$\{PROBLEM_TOP\}px`,\s*end: \(\) => `\+=\$\{space\.offsetHeight\}`,\s*scrub: true,\s*invalidateOnRefresh: true,/);
   });
 
   it("switches the texts by opacity and pointer events only, so all three are always read aloud", () => {
@@ -310,7 +311,7 @@ describe("the problem section (home page)", () => {
     // Near the section, or, where the layer also serves the page's ending, near that; once.
     expect(HOST).toMatch(/if \(started\) return;\s*started = true;/);
     expect(HOST).toContain('const near = [el, ...(pinned ? document.querySelectorAll("[data-questions], [data-closing-mode]") : [])].map((part) => whenNear(part, start));');
-    expect([...LOOP.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/dot-bridge-geometry", "@/site/components/dot-passage", "@/site/components/problem-dots-geometry"]);
+    expect([...LOOP.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/dot-bridge-geometry", "@/site/components/dot-passage", "@/site/components/problem-dots-geometry", "@/site/components/roadmap-geometry", "./stage"]);
     const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? files(join(dir, n)) : /\.tsx?$/.test(n) && !/\.test\./.test(n) ? [join(dir, n)] : []));
     const users = files(SRC).filter((f) => existsSync(f) && /problem-dots|problem-motion/.test(readFileSync(f, "utf8"))).map((f) => relative(SRC, f).replaceAll("\\", "/"));
     expect(users.sort()).toEqual(["site/components/closing-geometry.ts", "site/components/dot-passage.ts", "site/components/problem-dots-geometry.ts", "site/components/problem-dots.tsx", "site/motion/closing-dots.ts", "site/motion/problem-dots-loop.ts", "site/motion/problem-motion.tsx", "site/pages/home.tsx"]);
@@ -336,7 +337,7 @@ describe("the problem section (home page)", () => {
     };
     const node = (box: ReturnType<typeof rect>, inside: Record<string, unknown> = {}) => ({ getBoundingClientRect: () => box, offsetHeight: box.height, clientTop: 0, style: {} as Record<string, string>, querySelector: (s: string) => inside[s] ?? null, querySelectorAll: () => [] as unknown[] });
     const scene = node(rect(500, 300, 684, 646));
-    const climb = node(rect(0, 0, 1280, 1000), { ".page-shell": node(rect(40, 290, 1200, 710)), ".climb-scene": scene });
+    const climb = node(rect(0, 0, 1280, 1000), { ".climb-stage": node(rect(40, 290, 1200, 710)), ".climb-scene": scene });
     const roadmap = node(rect(0, 4600, 1280, 9000), { ".roadmap-stage": node(rect(40, 4600, 1200, 720)), "[data-roadmap-object]": node(rect(76, 4674, 1128, 630)) });
     const root = Object.assign(node(rect(76, 1300, 1128, 3112), { ".problem-stage": node(rect(76, 1300, 1128, 712)), ".problem-items": node(rect(76, 1300, 1128, 712)) }), { parentElement: node(rect(76, 1100, 1128, 3312)) }) as unknown as HTMLElement;
     const page: Record<string, unknown> = { "[data-climb-mode]": climb, "[data-roadmap-mode]": roadmap };

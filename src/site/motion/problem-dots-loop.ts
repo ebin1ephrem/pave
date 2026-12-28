@@ -12,7 +12,7 @@
  *   roadmap's risen model and while the tab is visible, at most 60 times a second; otherwise the canvas is
  *   not shown and nothing runs.
  * - It listens to nothing but the tab being hidden and the sizes changing. Nothing is stored or sent.
- * - Still pictures (no motion, touch, small screens) are drawn once, and again only when the size changes.
+ * - Still pictures (no motion, tiny windows) are drawn once, and again only when the size changes.
  * - Colours are the theme's own tokens, read once when it starts.
  */
 import { COLOUR_NAMES, FACE_COLOURS, climbFaces, roadmapFaces, spread, type Face, type Spread } from "@/site/components/dot-bridge-geometry";
@@ -28,6 +28,7 @@ import {
   makeCloud,
   morph,
   nearness,
+  portraitPlace,
   projector,
   stagePlace,
   textOpacity,
@@ -36,10 +37,12 @@ import {
   type Cloud,
   type Seen,
 } from "@/site/components/problem-dots-geometry";
+import { VIEWS } from "@/site/components/roadmap-geometry";
+import { STAGE_TOP, currentStage, introHeight, pixelRatio, sceneHeight, screenHeight } from "./stage";
 
-const MAX_DPR = 2;
 const FRAME_MS = 1000 / 60;
-/** Where the pinned stages' tops sit (px), as in problem-motion.tsx and roadmap-motion.tsx (tested to match). */
+/** Where the pinned stages' tops sit (px), as in problem-motion.tsx and roadmap-motion.tsx (tested to match).
+ *  Held by CSS (stage.ts), the climb's and the roadmap's stand where the problem's does. */
 export const TOPS = { problem: 88, roadmap: 80 } as const;
 /** The dots are drawn ahead of time in this many sizes (px, from the first to the last), far to near. */
 const SIZES = { count: 14, from: 2.8, to: 7 } as const;
@@ -112,7 +115,7 @@ function makePainter(canvas: HTMLCanvasElement, faces: boolean) {
   const bySize: number[][] = Array.from({ length: SIZES.count }, () => []);
   return {
     resize(width: number, height: number) {
-      const now = Math.min(MAX_DPR, window.devicePixelRatio || 1);
+      const now = pixelRatio(width, height, currentStage().touch, window.devicePixelRatio);
       canvas.width = Math.round(width * now);
       canvas.height = Math.round(height * now);
       if (now !== ratio || !sprites) sprites = makeSprites(now, faces);
@@ -157,7 +160,7 @@ export interface DotState extends Passage {
  *  ending (closing-dots.ts). `full`: past that stretch, one last picture stays. */
 export interface LaterStretch {
   state: { active: boolean; full: boolean; onActive: (() => void) | null };
-  measure(width: number, height: number): void;
+  measure(width: number, height: number, full: number): void;
   draw(canvas: HTMLCanvasElement, clock: number): void;
 }
 
@@ -168,7 +171,7 @@ function findParts(root: HTMLElement) {
   const roadmap = one("[data-roadmap-mode]");
   const parts = {
     climb,
-    climbStage: climb && one(".page-shell", climb),
+    climbStage: climb && one(".climb-stage", climb),
     scene: climb && one(".climb-scene", climb),
     stage: one(".problem-stage", root),
     columns: one(".problem-items", root),
@@ -211,13 +214,20 @@ export function startDotLayer(canvas: HTMLCanvasElement, root: HTMLElement, stat
   let climb: Spread & { x: number; y: number };
   let cells: Spread & { x: number; y: number; faces: Face[] };
   let words: { climb: Box[]; head: Box[]; items: Box[][]; roadmap: Box[] };
+  /** The tops (px) the climb's and the roadmap's stages are held at, and whether scenes stand over their text. */
+  let tops: { climb: number; roadmap: number } = { climb: 0, roadmap: TOPS.roadmap };
+  let portrait = false;
   let clock = 0;
 
   function measure() {
-    [width, height] = [doc.clientWidth, window.innerHeight];
-    painter.resize(width, height);
-    later?.measure(width, height);
-    const wanted = dotCount(width);
+    const shape = currentStage();
+    [width, height] = [doc.clientWidth, screenHeight()];
+    portrait = shape.layout === "portrait";
+    // The canvas also covers what the address bar leaves free when it goes.
+    const full = shape.full ?? height;
+    painter.resize(width, full);
+    later?.measure(width, height, full);
+    const wanted = dotCount(width, shape.touch);
     if (cloud?.count !== wanted) {
       cloud = makeCloud(wanted);
       places = new Float32Array(wanted * 3);
@@ -232,24 +242,31 @@ export function startDotLayer(canvas: HTMLCanvasElement, root: HTMLElement, stat
     const box = (el: HTMLElement) => el.getBoundingClientRect();
     const [atRoot, atSection, atClimb, atScene, atStage, atColumns, atRoadmap, atRoadStage, atObject] = [root, section, climbStage, scene, stage, columns, roadmap, roadmapStage, object].map(box) as DOMRect[];
     [left, span] = [atColumns!.left, atColumns!.width];
+    tops = shape.held === "gsap" ? { climb: (height - atClimb!.height) / 2, roadmap: TOPS.roadmap } : { climb: STAGE_TOP, roadmap: STAGE_TOP };
+    const intro = introHeight(roadmap);
     // Every distance is between two places on the page, so it holds wherever the page is scrolled to.
-    const climbEnd = atSection!.bottom - atClimb!.height / 2 - height / 2;
+    const climbEnd = atSection!.bottom - atClimb!.height - tops.climb;
     const [problemStart, problemEnd] = [atRoot!.top - TOPS.problem, atRoot!.bottom - height];
-    travel = { a: problemStart - climbEnd, beat: (problemEnd - problemStart) / BEATS, b: atRoadmap!.top + roadmap.clientTop - TOPS.roadmap - problemEnd };
+    travel = { a: problemStart - climbEnd, beat: (problemEnd - problemStart) / BEATS, b: atRoadmap!.top + roadmap.clientTop + intro - tops.roadmap - problemEnd };
     const inset = sizeAt(ON_FIGURE.near) / 2;
     climb = {
       ...spread(climbFaces(atScene!.width), wanted, inset),
       x: atScene!.left + atScene!.width / 2,
-      y: (height - atClimb!.height) / 2 + atScene!.top - atClimb!.top + atScene!.height / 2,
+      y: tops.climb + atScene!.top - atClimb!.top + atScene!.height / 2,
     };
-    const faces = roadmapFaces(Math.min(atObject!.width / 1000, atObject!.height / 550));
-    cells = { ...spread(faces, wanted, inset), faces, x: atObject!.left + atObject!.width / 2, y: TOPS.roadmap + atObject!.top - atRoadStage!.top + atObject!.height / 2 };
+    const { box: view, poses } = VIEWS[shape.layout];
+    const faces = roadmapFaces(Math.min(atObject!.width / view.width, atObject!.height / view.height), poses[0]!);
+    cells = { ...spread(faces, wanted, inset), faces, x: atObject!.left + atObject!.width / 2, y: tops.roadmap + atObject!.top - atRoadStage!.top + atObject!.height / 2 };
     const all = (from: ParentNode, selector: string) => Array.from(from.querySelectorAll(selector));
     words = {
       climb: all(climbStage, "h2, .lede, [data-climb-row]").flatMap((el) => lineBoxes(el, atClimb!)),
       head: all(root.parentElement!, "h2, .lede").flatMap((el) => lineBoxes(el, atRoot!)),
       items: all(stage, "[data-problem-text]").map((el) => lineBoxes(el, atStage!)),
-      roadmap: [...all(roadmapStage, ".roadmap-head"), ...all(roadmapStage, "[data-roadmap-text]").slice(0, 1)].flatMap((el) => lineBoxes(el, atRoadStage!)),
+      roadmap: [
+        // In portrait the heading stands before the stage, which may be held somewhere below it by now.
+        ...all(roadmap, "[data-stage-intro] .roadmap-head").flatMap((el) => lineBoxes(el, new DOMRect(0, atRoadmap!.top + roadmap.clientTop + intro))),
+        ...[...all(roadmapStage, ".roadmap-head"), ...all(roadmapStage, "[data-roadmap-text]").slice(0, 1)].flatMap((el) => lineBoxes(el, atRoadStage!)),
+      ],
     };
   }
 
@@ -263,11 +280,11 @@ export function startDotLayer(canvas: HTMLCanvasElement, root: HTMLElement, stat
         if (box.bottom > -TEXT_EDGE && box.top < height + TEXT_EDGE) out.push({ box, amount });
       }
     };
-    if (a < 1) put(words.climb, (height - parts!.climbStage.offsetHeight) / 2 - a * travel.a, 1);
+    if (a < 1) put(words.climb, tops.climb - a * travel.a, 1);
     const top = TOPS.problem + (1 - a) * travel.a;
     put(words.head, top - beat * travel.beat, 1);
     words.items.forEach((boxes, i) => put(boxes, top - b * travel.b, textOpacity(i, beat)));
-    if (b > 0) put(words.roadmap, TOPS.roadmap + (1 - b) * travel.b, 1);
+    if (b > 0) put(words.roadmap, tops.roadmap + (1 - b) * travel.b, 1);
     return out;
   }
 
@@ -276,8 +293,9 @@ export function startDotLayer(canvas: HTMLCanvasElement, root: HTMLElement, stat
     const { a, beat, b, c } = state;
     morph(cloud, beat, places, forms);
     const see = projector(cameraAt(beat));
-    const { unit, x: middle } = stagePlace(beat, { left, width: span }, width, height - TOPS.problem);
-    const centre = (height + TOPS.problem) / 2;
+    const place = portrait ? portraitPlace(beat, width, sceneHeight(height - TOPS.problem)) : { ...stagePlace(beat, { left, width: span }, width, height - TOPS.problem), y: (height - TOPS.problem) / 2 };
+    const { unit, x: middle } = place;
+    const centre = TOPS.problem + place.y;
     const clear = shownWords(state);
     // Where any text is at all: most dots are nowhere near.
     const zone = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
@@ -417,7 +435,7 @@ export function drawProblemStill(canvas: HTMLCanvasElement, beat: number): () =>
   const draw = () => {
     const { width, height } = canvas.getBoundingClientRect();
     painter.resize(width, height);
-    const wanted = dotCount(window.innerWidth);
+    const wanted = dotCount(window.innerWidth, currentStage().touch);
     if (cloud?.count !== wanted) cloud = makeCloud(wanted);
     const places = new Float32Array(wanted * 3);
     const forms = new Float32Array(wanted);

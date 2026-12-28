@@ -5,8 +5,8 @@ import { useProblemMotion } from "@/site/motion/problem-motion";
  * The problem section's three items beside one cloud of dots that takes a shape for each: a hexagon with
  * thin sectors, three towers on uneven ground, a crooked pile of sheets built one by one.
  *
- * - Pinned (wide screens with motion): the items take turns left, right, left with the shape on the other
- *   side (src/site/motion/problem-motion.tsx). The dots are one canvas over the window, behind all text: they
+ * - Pinned (with motion): the items take turns left, right, left with the shape on the other side, or in
+ *   portrait each below the shape (src/site/motion/problem-motion.tsx, stage.ts). The dots are one canvas over the window, behind all text: they
  *   come from the climb's staircase and go on to become the roadmap's cells.
  * - Otherwise: the three items one under the other, each with a still picture of its finished shape.
  *
@@ -99,7 +99,7 @@ export function ProblemDots({ items }: { items: readonly ProblemItem[] }) {
           </div>
         )}
       </div>
-      {pinned && <div ref={reserve} aria-hidden="true" className="h-[300vh]" />}
+      {pinned && <div ref={reserve} aria-hidden="true" data-problem-reserve="" className="h-[300vh]" />}
       {/* Last, so React never has to insert next to the pinned stage; outside it, so it stays with the window. */}
       {pinned && <canvas ref={layer} aria-hidden="true" hidden={true} className="dot-layer" />}
     </div>

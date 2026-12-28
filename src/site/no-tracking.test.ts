@@ -73,8 +73,8 @@ describe("no pointer, mouse or scroll tracking", () => {
     // Never on the window or document: only over the hero.
     expect(flow).not.toMatch(/(window|document)\.addEventListener\("pointer/);
     expect(flow).not.toMatch(/fetch|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie|console\.|analytics|gtag|dataLayer|postMessage|dispatchEvent|dataset|import\(/i);
-    // It imports nothing but the hero's own geometry.
-    expect([...flow.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/hero-field-geometry"]);
+    // It imports nothing but the hero's own geometry and the canvas's sharpness.
+    expect([...flow.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/hero-field-geometry", "./stage"]);
   });
 
   it("keeps the problem section's exception to one marked file: a frame loop, with no pointer, mouse, touch or scroll listener", () => {
@@ -83,7 +83,7 @@ describe("no pointer, mouse or scroll tracking", () => {
     expect([...loop.matchAll(/addEventListener\("(\w+)"/g)].map((m) => m[1])).toEqual(["visibilitychange"]);
     expect(loop).not.toMatch(/pointer(move|down|up|enter|leave|over)|mouse|touch(start|move|end)|wheel|scroll(X|Y|Top|Left)|(client|page|screen)[XY]/i);
     expect(loop).not.toMatch(/fetch|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie|console\.|analytics|gtag|dataLayer|postMessage|dispatchEvent|dataset|import\(/i);
-    expect([...loop.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/dot-bridge-geometry", "@/site/components/dot-passage", "@/site/components/problem-dots-geometry"]);
+    expect([...loop.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/dot-bridge-geometry", "@/site/components/dot-passage", "@/site/components/problem-dots-geometry", "@/site/components/roadmap-geometry", "./stage"]);
     // The timelines tell it when its stretch of the page is entered and left, and nothing else.
     const motion = files.find((f) => f.path === "src/site/motion/problem-motion.tsx")!.text;
     expect([...motion.matchAll(/\bon[A-Z]\w+(?=: tell)/g)].map((m) => m[0])).toEqual(["onToggle", "onRefresh"]);
@@ -92,9 +92,12 @@ describe("no pointer, mouse or scroll tracking", () => {
   it("keeps the ending's dots to drawing: no listener, no loop of its own, nothing read but sizes, nothing stored or sent", () => {
     const dots = files.find((f) => f.path === ENDING_DOTS)!.text;
     expect(dots).toContain("Approved exception: idle drift of the dots behind the questions and of the closing card's dots (pending Ebin)");
-    expect(dots).not.toMatch(/addEventListener|requestAnimationFrame|pointer|mouse|touch|wheel|scroll(X|Y|Top|Left)|(client|page|screen)[XY]/i);
+    // Whether this is a touch screen decides how many dots there are; no touch is ever listened for.
+    expect(dots.match(/touch/gi)).toEqual(["touch"]);
+    expect(dots).toContain("currentStage().touch");
+    expect(dots).not.toMatch(/addEventListener|requestAnimationFrame|pointer|mouse|wheel|scroll(X|Y|Top|Left)|(client|page|screen)[XY]/i);
     expect(dots).not.toMatch(/fetch|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie|console\.|analytics|gtag|dataLayer|postMessage|dispatchEvent|dataset|import\(/i);
-    expect([...dots.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/closing-passage", "@/site/components/closing-geometry", "@/site/components/problem-dots-geometry"]);
+    expect([...dots.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/closing-passage", "@/site/components/closing-geometry", "@/site/components/problem-dots-geometry", "./stage"]);
     const ending = files.find((f) => f.path === ENDING)!.text;
     expect(ending).not.toMatch(/addEventListener|on(Mouse|Pointer|Touch)|useState/);
   });
@@ -143,6 +146,7 @@ describe("no pointer, mouse or scroll tracking", () => {
       "src/site/motion/roadmap-motion.tsx",
       "src/site/motion/scroll-refresh.tsx",
       "src/site/motion/sector-motion.tsx",
+      "src/site/motion/stage.ts",
       "src/site/motion/use-motion.ts",
     ]);
     for (const { path, text } of motion.filter((f) => f.path !== FLOW)) {

@@ -4,7 +4,7 @@ import { SectorDrawing, type Sector } from "./sector-drawings";
 
 /**
  * The four kinds of program, one large card each: its words on one side and its drawing on the other, the
- * sides changing card by card. On wide screens with motion each card stays below the header (position:
+ * sides changing card by card (in portrait the drawing is on top). With motion each card stays below the header (position:
  * sticky) while the next one scrolls up over it, and its drawing is put together as it arrives
  * (src/site/motion/sector-motion.tsx). Otherwise the cards follow one another, drawings finished and still.
  */

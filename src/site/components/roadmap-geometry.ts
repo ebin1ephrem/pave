@@ -145,9 +145,28 @@ export const FINAL = POSES[POSES.length - 1]!;
 /** The final frame on its own (no text beside it, without motion or on small screens): centred in its box. */
 export const CENTRED: Camera = { ...FINAL, x: -236, y: 260 };
 
+/** The same poses in portrait, where the scene has the stage's top to itself (stage.ts): each moved to the
+ *  middle of a narrower box. Tilt, yaw and distance are the wide ones', so the model is seen as it is there. */
+export const PORTRAIT_BOX = { width: 620, height: 550 } as const;
+const PORTRAIT_PANS: readonly Point[] = [
+  { x: -4, y: 8 },
+  { x: 6, y: 16 },
+  { x: 18, y: 44 },
+  { x: 15, y: 46 },
+  { x: -248, y: 312 },
+  { x: -271, y: 330 },
+];
+export const PORTRAIT_POSES: readonly Camera[] = POSES.map((pose, i) => ({ ...pose, ...PORTRAIT_PANS[i]! }));
+
 /** The profile phase's camera: straight down, unturned (the closing yaw), the base's top at its true size,
  *  a little left of centre so the dimension's block can stand right beside the chart. */
 export const PROFILE: Camera = { x: -150, y: 0, z: -SLAB, tilt: 0, yaw: FINAL.yaw };
+/** In portrait: in the middle, and near enough for the chart to fill the box's height. */
+export const PORTRAIT_PROFILE: Camera = { ...PROFILE, x: 0, z: 190 };
+export const VIEWS = {
+  side: { box: BOX, poses: POSES, profile: PROFILE },
+  portrait: { box: PORTRAIT_BOX, poses: PORTRAIT_POSES, profile: PORTRAIT_PROFILE },
+} as const;
 /** The block beside the chart in the profile phase: px from the chart's right edge, and its widest. */
 export const BESIDE = { gap: 48, width: 380 } as const;
 
@@ -176,6 +195,9 @@ export const FADE = { out: 0.9, in: 0.9, duration: 0.5 } as const;
  *  most of its segment, with soft cross-fades between. */
 export const HOLD_FADE = { out: 0.8, in: 0.1, duration: 0.6 } as const;
 export const fadeInto = (block: number) => (block <= STORY ? FADE : block === STORY + 1 ? { out: FLAT - 0.3, in: 0.1, duration: 0.6 } : HOLD_FADE);
+/** In portrait the closing block's three parts take turns: when part i (from 0) shows. */
+export const PART_FADE = 0.25;
+export const partAt = (i: number) => stepStart(STORY) + FADE.in + (i * (STEP - FADE.in + 0.3)) / 3;
 export const SIDES: readonly ("left" | "right")[] = ["left", "right", "left", "right", "left", "right", ...Array<"right">(BLOCKS - STORY).fill("right")];
 
 /** The eases GSAP uses (sine.inOut for every camera and tier move: TURN_EASE in roadmap-motion.tsx). */
@@ -335,9 +357,9 @@ const TALLEST = Math.max(...ANSWERED, ...REVIEWED, ...ENDLINE);
  *  units. In the profile phase the base's top, seen straight down, is that ring exactly. */
 export const CHART = { box: 300, ring: 106 } as const;
 /** The chart's box in units, and its centre, from the scene's centre, in the profile pose. */
-export const chartBox = () => {
-  const scale = PERSPECTIVE / (PERSPECTIVE - SLAB - PROFILE.z);
-  return { size: round((R * scale * CHART.box) / CHART.ring), x: round(PROFILE.x * scale), y: round(PROFILE.y * scale) };
+export const chartBox = (profile: Camera = PROFILE) => {
+  const scale = PERSPECTIVE / (PERSPECTIVE - SLAB - profile.z);
+  return { size: round((R * scale * CHART.box) / CHART.ring), x: round(profile.x * scale), y: round(profile.y * scale) };
 };
 
 const until = (t: number, w: { at: number; duration: number }) => t <= w.at + w.duration;

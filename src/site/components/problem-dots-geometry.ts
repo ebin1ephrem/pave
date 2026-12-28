@@ -31,14 +31,15 @@ export function prng(seed: number): () => number {
 
 export const SEED = 11;
 export const BEATS = 3;
-export const COUNT = { wide: 2400, small: 1200 } as const;
+/** On touch and small screens, 60% as many. */
+export const COUNT = { wide: 2400, small: 1440 } as const;
 export const SMALL_WIDTH = 768;
-export const dotCount = (windowWidth: number) => (windowWidth < SMALL_WIDTH ? COUNT.small : COUNT.wide);
+export const dotCount = (windowWidth: number, touch = false) => (touch || windowWidth < SMALL_WIDTH ? COUNT.small : COUNT.wide);
 
 /** How finely each shape is dotted, for the two counts. */
 const FINE = {
   [COUNT.wide]: { sector: 360, line: 34, ground: 1150, ring: 24, storey: 0.07, rows: 11, perRow: 18, edge: 0.035 },
-  [COUNT.small]: { sector: 180, line: 22, ground: 575, ring: 16, storey: 0.1, rows: 8, perRow: 11, edge: 0.05 },
+  [COUNT.small]: { sector: 216, line: 26, ground: 690, ring: 18, storey: 0.09, rows: 9, perRow: 12, edge: 0.045 },
 } as const;
 export type Count = keyof typeof FINE;
 
@@ -370,6 +371,12 @@ export function stagePlace(progress: number, columns: { left: number; width: num
     return Math.min(start + width / 2 - reach, Math.max(start + reach, columns.left + columns.width * shapeX(beat + 0.5)));
   };
   return { unit: across(progress, unitOf), x: across(progress, middleOf) };
+}
+/** In portrait every shape has the top of the stage, `room` px, to itself, in the middle; the text is below it.
+ *  As stagePlace, with the shape's middle from the stage's top. */
+export function portraitPlace(progress: number, width: number, room: number): { unit: number; x: number; y: number } {
+  const unitOf = (beat: number) => Math.min((width / 2 - MARGIN.x) / REACH[beat]!.x, (room / 2 - MARGIN.x) / REACH[beat]!.y);
+  return { unit: across(progress, unitOf), x: width / 2, y: room / 2 };
 }
 /** Pixels per unit of a still picture. */
 export const unitFor = (width: number, height: number) => Math.min((width / 2 - 4) / 1.06, (height / 2 - 10) / 0.98);

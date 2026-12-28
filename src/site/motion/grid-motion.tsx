@@ -1,20 +1,21 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BOW, GRID_TOP, MORPH, PANEL, SETTLE, TOTAL, arrivals, flightOf } from "@/site/components/cohort-flight";
-import { CLIMB_WIDE_QUERY, climbMode } from "./climb-motion";
+import { climbMode } from "./climb-motion";
 import { loadGsap } from "./gsap-loader";
-import { ROADMAP_TOP } from "./roadmap-motion";
+import { roadmapTop } from "./roadmap-motion";
+import { READY_ATTR, introHeight, screenHeight, useStage } from "./stage";
 import { useMotion } from "./use-motion";
 
 /**
  * Scroll motion for the cohort grid (src/site/components/cohort-grid.tsx).
  *
- * - "pin" (wide screen, fine pointer, motion allowed; the climb's and the roadmap's query): from the end of
+ * - "pin" (motion allowed, on every device; the climb's and the roadmap's rule): from the end of
  *   the roadmap's pin, the six names on its chart turn into lime balls, which cross the window and land on
  *   their own columns' names while the grid is pinned; then the grid appears as one. One scrubbed timeline
  *   (cohort-flight.ts), fully reversible; transform and opacity only.
  *   The roadmap's own timeline is over by then and is not touched. The one thing changed on it is the opacity
  *   of the names on its chart, which its timeline never sets, and only after its pin has ended.
- * - "still" (reduced motion, touch, small screens, or GSAP failed to load): nothing here runs; the grid is
+ * - "still" (reduced motion, a tiny window, or GSAP failed to load): nothing here runs; the grid is
  *   simply there.
  *
  * Every position is measured again on each refresh. Everything is killed and reverted on unmount.
@@ -23,30 +24,18 @@ import { useMotion } from "./use-motion";
 export type GridMode = "pin" | "still";
 export const gridMode = (s: Parameters<typeof climbMode>[0]): GridMode => (climbMode(s) === "pin" ? "pin" : "still");
 
-/** Before paint in the browser; a plain effect on the server, where it never runs anyway. */
-const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
-
-/** The shared rule of the page's later pinned sections: the roadmap's thresholds, and off if GSAP fails. */
+/** The shared rule of the page's later pinned sections: the climb's, and off if GSAP fails. */
 export function usePinned() {
-  const [wide, setWide] = useState(false);
   const [failed, setFailed] = useState(false);
   const motion = useMotion().enabled;
-  const fine = useMotion({ disableOnCoarse: true }).enabled;
-  useBeforePaint(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia(CLIMB_WIDE_QUERY);
-    const update = () => setWide(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return { mode: gridMode({ motion, fine, wide, failed }), fail: () => setFailed(true) };
+  const { fits, layout, held } = useStage();
+  return { mode: gridMode({ motion, fits, failed }), layout, held, fail: () => setFailed(true) };
 }
 
 export function useGridMotion() {
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const { mode, fail } = usePinned();
+  const { mode, layout, held, fail } = usePinned();
   const enabled = mode === "pin";
 
   useEffect(() => {
@@ -67,26 +56,27 @@ export function useGridMotion() {
         const roadStage = roadmap?.querySelector<HTMLElement>(".roadmap-stage");
         if (!panel || !reserve || !roadmap || !roadStage || [heads, balls, bows, dots, names, chart].some((list) => list.length !== 6)) return;
 
-        const pin = ScrollTrigger.create({ trigger: el, pin: el, pinSpacing: false, start: `top ${GRID_TOP}px`, end: () => `+=${reserve.offsetHeight}`, invalidateOnRefresh: true });
+        const pin = held === "gsap" ? ScrollTrigger.create({ trigger: el, pin: el, pinSpacing: false, start: `top ${GRID_TOP}px`, end: () => `+=${reserve.offsetHeight}`, invalidateOnRefresh: true }) : null;
+        const topOfRoadmap = roadmapTop(held);
 
         // Distances between two places on the page hold wherever it is scrolled to.
         const box = (of: Element) => of.getBoundingClientRect();
-        const roadmapRun = () => roadmap.clientTop + (roadmap.querySelector<HTMLElement>("[data-roadmap-reserve]")?.offsetHeight ?? 0);
+        const roadmapRun = () => roadmap.clientTop + introHeight(roadmap) + (roadmap.querySelector<HTMLElement>("[data-roadmap-reserve]")?.offsetHeight ?? 0);
         /** The whole scroll of the hand-over (px): from the roadmap's last pinned frame to the grid's. */
-        const run = () => box(root).bottom - window.innerHeight - (box(roadmap).top + roadmapRun() - ROADMAP_TOP);
+        const run = () => box(reserve).bottom - screenHeight() - (box(roadmap).top + roadmapRun() - topOfRoadmap);
         const middle = (of: Element) => box(of).left + box(of).width / 2;
         const height = (of: Element, within: Element, top: number) => top + box(of).top + box(of).height / 2 - box(within).top;
         /** Where the page has carried a chart's name by the time its ball leaves. */
-        const carried = (i: number, at: number) => height(chart[i]!, roadStage, ROADMAP_TOP) - (at / TOTAL) * run();
+        const carried = (i: number, at: number) => height(chart[i]!, roadStage, topOfRoadmap) - (at / TOTAL) * run();
         const headY = (i: number) => height(heads[i]!, el, GRID_TOP);
 
         const timeline = gsap.timeline({
           defaults: { ease: "none" },
           scrollTrigger: {
             trigger: roadmap,
-            start: () => `top+=${roadmapRun()} ${ROADMAP_TOP}px`,
-            endTrigger: root,
-            end: "bottom bottom",
+            start: () => `top+=${roadmapRun()} ${topOfRoadmap}px`,
+            endTrigger: reserve,
+            end: () => `bottom ${screenHeight()}px`,
             scrub: true,
             invalidateOnRefresh: true,
           },
@@ -96,7 +86,7 @@ export function useGridMotion() {
         arrivals().forEach((i, k) => {
           const { leave, land } = flightOf(k);
           const flight = land - leave;
-          const bow = () => BOW[k]! * window.innerHeight;
+          const bow = () => BOW[k]! * screenHeight();
           timeline.set(balls[i]!, { x: () => middle(chart[i]!), y: () => carried(i, 0) }, 0);
           timeline.set(names[i]!, { x: () => middle(heads[i]!), y: () => headY(i), xPercent: -50, yPercent: -50 }, 0);
           // The name contracts into the ball, and both ride up with the page until the ball leaves.
@@ -119,11 +109,13 @@ export function useGridMotion() {
         timeline.set({}, {}, TOTAL);
 
         // Other triggers on the page measure again with the pin in place.
+        el.toggleAttribute(READY_ATTR, held === "sticky");
         ScrollTrigger.refresh();
         undo = () => {
           timeline.scrollTrigger?.kill();
           timeline.kill();
-          pin.kill(true);
+          pin?.kill(true);
+          el.removeAttribute(READY_ATTR);
           gsap.set([panel, ...balls, ...bows, ...dots, ...names, ...chart], { clearProps: "all" });
           ScrollTrigger.refresh();
         };
@@ -137,7 +129,7 @@ export function useGridMotion() {
     };
     // `fail` only sets state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled]);
+  }, [enabled, layout, held]);
 
-  return { section, stage, mode };
+  return { section, stage, mode, layout };
 }

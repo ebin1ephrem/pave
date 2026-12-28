@@ -1,5 +1,5 @@
 import { ArrowRight, Menu, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { ROLE_HOME, useSession } from "@/auth/session";
 import { Brand } from "@/components/shell/brand";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { PageTransition } from "@/lib/page-transition";
 import { cn } from "@/lib/utils";
 import { SITE, contactFor } from "@/site/config";
+import { useStage } from "@/site/motion/stage";
 import { useReveal } from "@/site/reveal";
 import { placeOf, rememberPlace, restorePlace, takeOverRestoration } from "@/site/scroll-restore";
 import { goToAnchor } from "@/site/smooth-scroll";
@@ -368,9 +369,19 @@ export function SiteLayout() {
   const { progressRef, floating, pastScreen } = useScrollChrome();
   const siteRef = useRef<HTMLDivElement>(null);
   const { pathname } = useLocation();
+  // How the home page's pinned sections stand in this window (home-touch.css).
+  const stage = useStage();
+  const held = pathname === "/" && stage.fits;
   useReveal(siteRef, pathname);
   return (
-    <div ref={siteRef} className="site flex min-h-dvh flex-col" data-home={pathname === "/" ? "" : undefined}>
+    <div
+      ref={siteRef}
+      className="site flex min-h-dvh flex-col"
+      data-home={pathname === "/" ? "" : undefined}
+      data-stage={held ? stage.layout : undefined}
+      data-hold={held ? stage.held : undefined}
+      style={held && stage.touch ? ({ "--screen-h": `${stage.height}px`, "--screen-full": `${stage.full}px` } as CSSProperties) : undefined}
+    >
       <ScrollProgress barRef={progressRef} />
       <a
         href="#main"

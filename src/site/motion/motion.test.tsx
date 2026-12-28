@@ -8,7 +8,7 @@ import { LINE_REVEAL, LINE_REVEAL_ATTR, LineReveal, LineRevealMarkup, PENDING, i
 import { ACCENT_STEP, CLIMB_BANDS, CLIMB_FACES, CLIMB_HEADING, CLIMB_SENTENCE, CLIMB_SHADED, Climb, ClimbStaircase, FACES, bandRange } from "@/site/components/climb";
 import { BALL_RADIUS, CLIMB_VIEWS, HEIGHT, ISO_ELEVATION, LABEL_DEPTH, LABEL_RISE, LABEL_STEPS, SCENE, UNITS, labelFoot, topCentre, turnAngle, viewBefore, viewForBand } from "@/site/components/climb-geometry";
 import { BANDS } from "@/site/content";
-import { CLIMB_RISE, CLIMB_SCATTER, CLIMB_START_OPACITY, CLIMB_TIMING, CLIMB_WIDE_QUERY, DIMMED, HOP_HEIGHT, PIN_SCREENS, SHADOW_AT_APEX, SQUASH, SQUASH_DROP, TURN_EASE, climbMode, climbSchedule, glideUnits } from "./climb-motion";
+import { CLIMB_SCATTER, CLIMB_START_OPACITY, CLIMB_TIMING, DIMMED, HOP_HEIGHT, PIN_SCREENS, SHADOW_AT_APEX, SQUASH, SQUASH_DROP, TURN_EASE, climbMode, climbSchedule, glideUnits } from "./climb-motion";
 import { HERO_POINTER_QUERY, HeroField } from "@/site/components/hero-field";
 import * as hero from "@/site/components/hero-field-geometry";
 import { DRAWN_ATTR, startHeroFlow } from "./hero-flow";
@@ -120,9 +120,7 @@ import {
 } from "@/site/components/roadmap-geometry";
 import {
   PIN_SCREENS as ROADMAP_PIN_SCREENS,
-  ROADMAP_RISE,
   ROADMAP_TOP,
-  ROADMAP_WIDE_QUERY,
   TEXT_SHIFT,
   TURN_EASE as ROADMAP_TURN_EASE,
   roadmapLayout,
@@ -130,7 +128,7 @@ import {
 import Home, { CHECKPOINTS, DOES, DOES_HEADING, PROFILE_DIMENSIONS, REPORT_BODY, REPORT_TITLE, STEPS, STEPS_HEADING } from "@/site/pages/home";
 import { PROOF_ONLY_LINE } from "@/site/config";
 import { HOME_SCORING_LINE } from "@/site/stage-detail-content";
-import { COARSE_POINTER_QUERY, REDUCED_MOTION_QUERY, motionAllowed, watchMotion } from "./use-motion";
+import { COARSE_POINTER_QUERY, REDUCED_MOTION_QUERY, watchMotion } from "./use-motion";
 
 const SRC = join(__dirname, "..", "..");
 const ROOT = join(SRC, "..");
@@ -165,24 +163,30 @@ function fakeMedia(initial: Record<string, boolean>) {
 }
 
 describe("useMotion: when motion may run", () => {
-  it("is off under reduced motion, and on coarse pointers only when asked", () => {
-    expect(motionAllowed({ reduced: false, coarse: false })).toBe(true);
-    expect(motionAllowed({ reduced: true, coarse: false })).toBe(false);
-    expect(motionAllowed({ reduced: false, coarse: true })).toBe(true);
-    expect(motionAllowed({ reduced: false, coarse: true }, { disableOnCoarse: true })).toBe(false);
-    expect(motionAllowed({ reduced: true, coarse: true }, { disableOnCoarse: true })).toBe(false);
+  it("is off under reduced motion only: a touch screen plays it all", () => {
+    const seen = (initial: Record<string, boolean>) => {
+      const out: boolean[] = [];
+      const { media, listeners } = fakeMedia(initial);
+      watchMotion(media, (on) => out.push(on))();
+      expect(listeners.has(COARSE_POINTER_QUERY)).toBe(false);
+      return out;
+    };
+    expect(seen({})).toEqual([true]);
+    expect(seen({ [COARSE_POINTER_QUERY]: true })).toEqual([true]);
+    expect(seen({ [REDUCED_MOTION_QUERY]: true })).toEqual([false]);
     expect(REDUCED_MOTION_QUERY).toBe("(prefers-reduced-motion: reduce)");
     expect(COARSE_POINTER_QUERY).toBe("(pointer: coarse), (hover: none)");
+    for (const p of motionSources) expect(p.text, p.name).not.toMatch(/disableOnCoarse|motionAllowed/);
   });
 
   it("follows the settings when they change, and stops listening on clean-up", () => {
     const { media, set, listeners } = fakeMedia({});
     const seen: boolean[] = [];
-    const stop = watchMotion(media, { disableOnCoarse: true }, (on) => seen.push(on));
+    const stop = watchMotion(media, (on) => seen.push(on));
     set(REDUCED_MOTION_QUERY, true);
     set(REDUCED_MOTION_QUERY, false);
     set(COARSE_POINTER_QUERY, true);
-    expect(seen).toEqual([true, false, true, false]);
+    expect(seen).toEqual([true, false, true]);
     stop();
     expect([...listeners.values()].every((s) => s.size === 0)).toBe(true);
   });
@@ -208,7 +212,7 @@ describe("ScrollRefresh", () => {
     expect(src).toContain("new ResizeObserver(() => ScrollTrigger.refresh())");
     expect(src).toContain("resize?.observe(document.body);");
     expect(src).toContain("resize?.disconnect();");
-    expect(src).toContain("useMotion({ disableOnCoarse: true })");
+    expect(src).toContain("const { enabled } = useMotion();");
     expect(src).not.toMatch(/setTimeout|setInterval|requestAnimationFrame|scrub:|\.(?:to|from|fromTo)\(/);
   });
 
@@ -399,7 +403,7 @@ describe("GSAP stays on the public site and out of the app", () => {
     for (const lazy of ["src/site/motion/hero-flow.ts", "src/site/components/hero-field-geometry.ts"]) expect(reached).not.toContain(lazy);
     const src = read(file);
     expect([...src.matchAll(/import\("([^"]+)"\)/g)].map((m) => m[1])).toEqual(["@/site/motion/hero-flow"]);
-    expect([...reachable(join(MOTION_DIR, "hero-flow.ts"))].map(rel).sort()).toEqual(["src/site/components/hero-field-geometry.ts", "src/site/motion/hero-flow.ts"]);
+    expect([...reachable(join(MOTION_DIR, "hero-flow.ts"))].map(rel).sort()).toEqual(["src/site/components/hero-field-geometry.ts", "src/site/motion/hero-flow.ts", "src/site/motion/stage.ts", "src/site/motion/use-motion.ts", "react"].sort());
     expect([...reachable(file)].map((f) => (existsSync(f) ? rel(f) : f)).filter((f) => /gsap/.test(f))).toEqual([]);
     expect(existsSync(join(MOTION_DIR, "hero-motion.tsx"))).toBe(false);
     expect(src).toMatch(/whenIdle\(\(\) => \{\s*import\(/);
@@ -421,7 +425,10 @@ describe("GSAP stays on the public site and out of the app", () => {
       "src/site/components/problem-dots-geometry.ts",
       "src/site/components/roadmap-geometry.ts",
       "src/site/motion/problem-dots-loop.ts",
-    ]);
+      "src/site/motion/stage.ts",
+      "src/site/motion/use-motion.ts",
+      "react",
+    ].sort());
     expect(roots.filter((r) => /problem-dots|problem-motion|dot-(passage|bridge)/.test(read(r))).map(rel)).toEqual([]);
     for (const r of roots) for (const f of reachable(r)) if (existsSync(f)) expect(rel(f), rel(r)).not.toMatch(/problem-(dots|motion)|dot-(passage|bridge)/);
   }, 30000);
@@ -480,15 +487,15 @@ describe("The hero's slabs (hero-field-geometry.ts)", () => {
   const SIZES = [[1280, 736], [1900, 846], [1024, 636], [390, 780]] as const;
   const far = (a: hero.Point, b: hero.Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-  it("makes 280 slabs and 12 stragglers, 120 and 6 on small screens and touch, the same every time for the same seed", () => {
-    expect([hero.slabCount(1280, false), hero.slabCount(768, false), hero.slabCount(767, false), hero.slabCount(1280, true)]).toEqual([280, 280, 120, 120]);
-    expect([hero.strayCount(1280, false), hero.strayCount(768, false), hero.strayCount(767, false), hero.strayCount(1280, true)]).toEqual([12, 12, 6, 6]);
-    for (const n of [12, 6]) {
+  it("makes 280 slabs and 12 stragglers, about 60 percent as many on small screens and touch, the same every time for the same seed", () => {
+    expect([hero.slabCount(1280, false), hero.slabCount(768, false), hero.slabCount(767, false), hero.slabCount(1280, true)]).toEqual([280, 280, 168, 168]);
+    expect([hero.strayCount(1280, false), hero.strayCount(768, false), hero.strayCount(767, false), hero.strayCount(1280, true)]).toEqual([12, 12, 7, 7]);
+    for (const n of [12, 7]) {
       const strays = hero.makeStragglers(n);
       expect(strays).toHaveLength(n);
       expect(hero.makeStragglers(n)).toEqual(strays);
       expect(hero.makeStragglers(n, SEED + 1)).not.toEqual(strays);
-      expect(strays.filter((s) => s.lime)).toHaveLength(n / 6);
+      expect(strays.filter((s) => s.lime)).toHaveLength(Math.floor(n / 6));
       for (const s of strays) {
         expect(s.diameter).toBeGreaterThanOrEqual(7);
         expect(s.diameter).toBeLessThanOrEqual(18.2);
@@ -1052,21 +1059,21 @@ describe("The climb (home page)", () => {
     expect(motion).toContain('{ "--climb-row-ink": 1, "--climb-row-rule": 1 }');
   });
 
-  it("chooses pin on wide screens with a fine pointer, a one-time rise elsewhere, and static without motion or GSAP", () => {
-    expect(climbMode({ motion: true, fine: true, wide: true, failed: false })).toBe("pin");
-    expect(climbMode({ motion: true, fine: false, wide: true, failed: false })).toBe("rise");
-    expect(climbMode({ motion: true, fine: true, wide: false, failed: false })).toBe("rise");
-    expect(climbMode({ motion: false, fine: true, wide: true, failed: false })).toBe("static");
-    expect(climbMode({ motion: true, fine: true, wide: true, failed: true })).toBe("static");
-    expect(CLIMB_WIDE_QUERY).toBe("(min-width: 1024px) and (min-height: 700px)");
+  it("is pinned on every device, and static without motion, in a tiny window or without GSAP", () => {
+    expect(climbMode({ motion: true, fits: true, failed: false })).toBe("pin");
+    expect(climbMode({ motion: false, fits: true, failed: false })).toBe("static");
+    expect(climbMode({ motion: true, fits: false, failed: false })).toBe("static");
+    expect(climbMode({ motion: true, fits: true, failed: true })).toBe("static");
+    // Nothing in the motion asks for the pointer or the window's width itself: stage.ts does, once for all.
+    for (const p of motionSources.filter((p) => !/(stage|use-motion|hero-flow|intro-boot|intro-play)\.ts$/.test(p.name))) expect(p.text, p.name).not.toMatch(/matchMedia|_QUERY\b/);
     expect(motion).toMatch(/\.catch\(\(\) => \{\s*if \(!cancelled\) setFailed\(true\);/);
   });
 
   it("pins over four reserved screens, with the settings that keep the page from jumping", () => {
     expect(PIN_SCREENS).toBe(4);
-    expect(motion).toMatch(/pin: el,\s*pinSpacing: false,\s*start: "center center",\s*end: \(\) => `\+=\$\{space\.offsetHeight\}`,\s*scrub: true,\s*invalidateOnRefresh: true,/);
+    expect(motion).toMatch(/\.\.\.\(held === "gsap" \? \{ pin: el, pinSpacing: false, start: "center center" \} : \{ start: `top \$\{STAGE_TOP\}px` \}\),\s*end: \(\) => `\+=\$\{space\.offsetHeight\}`,\s*scrub: true,\s*invalidateOnRefresh: true,/);
     expect(component).toMatch(/\{mode === "pin" && <div ref=\{reserve\} \{\.\.\.\{ \[CLIMB_RESERVE_ATTR\]: "" \}\} aria-hidden="true" className="h-\[400vh\]" \/>\}\s*<\/section>/);
-    expect(motion).toMatch(/ScrollTrigger\.refresh\(\);\s*const touched = [^\n]*\n\s*undo = \(\) => \{\s*timeline\.scrollTrigger\?\.kill\(true\);\s*timeline\.kill\(\);\s*gsap\.set\(touched, \{ clearProps: "all" \}\);\s*ScrollTrigger\.refresh\(\);/);
+    expect(motion).toMatch(/ScrollTrigger\.refresh\(\);\s*const touched = [^\n]*\n\s*undo = \(\) => \{\s*timeline\.scrollTrigger\?\.kill\(true\);\s*timeline\.kill\(\);\s*gsap\.set\(touched, \{ clearProps: "all" \}\);\s*el\.removeAttribute\(READY_ATTR\);\s*ScrollTrigger\.refresh\(\);/);
     // Sizes follow the scene's width on every refresh.
     expect(motion).toContain("const px = (units: number) => () => (units * scene.clientWidth) / SCENE.width;");
   });
@@ -1075,14 +1082,14 @@ describe("The climb (home page)", () => {
     expect(component).toContain('mode === "pin" ? "lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] py-8" : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] py-16 md:py-24"');
     expect(component).toContain('mode === "pin" ? "py-2" : "py-4"');
     expect(component).toContain('mode === "pin" ? "mt-6" : "mt-8"');
-    expect(html).toMatch(/<div class="page-shell grid items-center gap-10 lg:gap-16 lg:grid-cols-\[minmax\(0,1fr\)_minmax\(0,1\.1fr\)\] py-16 md:py-24">/);
+    expect(html).toMatch(/<div class="climb-stage page-shell grid items-center gap-10 lg:gap-16 lg:grid-cols-\[minmax\(0,1fr\)_minmax\(0,1\.1fr\)\] py-16 md:py-24">/);
     expect(html).toContain('<ol data-climb-rows="" class="max-w-[440px] mt-8">');
     expect(html).not.toMatch(/91\.06vh|py-2\b/);
     // 91.06vh wide is 86vh high at the scene's 720 / 680 ratio; at most 900px wide.
     expect(renderToStaticMarkup(createElement(ClimbStaircase, { ball: true, pinned: true }))).toContain('class="climb-scene w-full max-w-[min(900px,91.06vh)]"');
     expect(91.06 * (SCENE.height / SCENE.width)).toBeCloseTo(86, 1);
     // Pinned: the scene's column is centred and moved right towards the middle of the free space;
-    // static and rise keep it at the column's end. The heading is capped at 44px.
+    // static keeps it at the column's end. The heading is capped at 44px.
     expect(component).toContain('cn("flex justify-center", mode === "pin" ? "climb-shift" : "lg:justify-end")');
     expect(html).toContain('<div class="flex justify-center lg:justify-end">');
     expect(html).not.toContain("climb-shift");
@@ -1148,16 +1155,13 @@ describe("The climb (home page)", () => {
     expect(component).toContain("export const CLIMB_SHADED = true;");
   });
 
-  it("on small screens and touch, a picked row dims the other groups in 150 ms, instantly with reduced motion", () => {
-    expect(css).toMatch(/\[data-climb-focus\] \[data-climb-face\] \{\s*opacity: 0\.35;/);
-    expect(css).toMatch(/@media screen and \(prefers-reduced-motion: no-preference\) \{\s*\[data-climb-mode="rise"\] \[data-climb-face\] \{\s*transition: opacity 150ms var\(--ease-out\);/);
-    expect(component).toContain('document.addEventListener("click", clear);');
+  it("has no second version for touch: no rows to pick, no rise, no listener", () => {
+    for (const src of [component, motion, css]) expect(src).not.toMatch(/data-climb-focus|"rise"|CLIMB_RISE|once: true/);
+    expect(component).not.toMatch(/addEventListener|onClick|aria-pressed/);
     for (const src of [component, motion]) expect(src).not.toMatch(/mouse\w*|["']pointer\w*["']|["']touch\w*["']|\b(client|page|screen|offset|movement)[XY]\b/);
   });
 
-  it("rises each column once in under 400 ms on small screens and touch, and never loops or idles", () => {
-    expect(CLIMB_RISE.durationS).toBeLessThan(0.4);
-    expect(motion).toMatch(/scrollTrigger: \{ trigger: column, start: "top 92%", once: true \}/);
+  it("never loops or idles", () => {
     for (const src of [outsideBands, geometry, motion]) expect(src).not.toMatch(/repeat|yoyo|setTimeout|setInterval|requestAnimationFrame|onUpdate|snap/);
   });
 
@@ -1656,7 +1660,7 @@ describe("The roadmap (home page)", () => {
       "// The profile",
       "timeline.to([...marks, ...details], { opacity: 0,",
       "timeline.to(solid, { x: 0, z: 0,",
-      "timeline.to(camera, { ...pose(PROFILE),",
+      "timeline.to(camera, { ...pose(profile),",
       "timeline.to(chart, { opacity: 1,",
       "timeline.to([vertex, chartNames[d]!], { opacity: 1,",
     ];
@@ -1666,7 +1670,7 @@ describe("The roadmap (home page)", () => {
       expect(at, line).toBeGreaterThan(-1);
       from = at;
     }
-    expect(motion).toContain('import { CLIMB_WIDE_QUERY, DIMMED, climbMode, type ClimbMode } from "./climb-motion";');
+    expect(motion).toContain('import { DIMMED, climbMode, type ClimbMode } from "./climb-motion";');
     // The dimensions' corners light in turn, each with its own block.
     for (let d = 0; d < 6; d++) {
       const held = stepStart(STORY + 1 + d) + HOLD_FADE.in + HOLD_FADE.duration;
@@ -2094,7 +2098,7 @@ describe("The roadmap (home page)", () => {
     expect(motion).toContain('const midline = all("[data-rp-midline]");');
     expect(motion).toMatch(/camera\.length !== 3 \|\|\s*spin\.length !== 3 \|\|\s*solid\.length !== 3 \|\|\s*midline\.length !== 2 \|\|/);
     expect(motion).toContain("rotation: -c.yaw,\n            rotationX: -c.tilt,\n            scale: (_: number, bill: HTMLElement) => billScale(bill.dataset.rpBill as Bill, at),");
-    expect(motion).toContain("timeline.to(bills, { ...facing(PROFILE, STORY - 1), duration: T.flatten.duration, ease: TURN_EASE }, T.flatten.at);");
+    expect(motion).toContain("timeline.to(bills, { ...facing(profile, STORY - 1), duration: T.flatten.duration, ease: TURN_EASE }, T.flatten.at);");
     // A billboard's scale keeps its size on screen at each pose's rest, and through step 5's rise.
     for (const bill of BILLS) {
       for (let pose = 0; pose < STORY; pose++) expect(billScale(bill, pose), `${bill} pose ${pose + 1}`).toBeGreaterThan(0);
@@ -2103,15 +2107,14 @@ describe("The roadmap (home page)", () => {
     expect(motion).toContain("timeline.to(bills, { ...risen, duration: RISE_HOLD.to - RISE_HOLD.from, ease: TURN_EASE }, RISE_HOLD.from);");
   });
 
-  it("chooses pin on wide screens with a fine pointer (the climb's query), the plain list with a small final frame elsewhere, the profile below", () => {
-    expect(ROADMAP_WIDE_QUERY).toBe(CLIMB_WIDE_QUERY);
+  it("is pinned on every device (the climb's rule); without the pin, the plain list with a small final frame, the profile below", () => {
     expect(roadmapLayout("pin", true)).toBe("pin");
+    expect(roadmapLayout("pin", false)).toBe("pin");
     expect(roadmapLayout("static", true)).toBe("columns");
     expect(roadmapLayout("static", false)).toBe("list");
-    expect(roadmapLayout("rise", true)).toBe("list");
-    expect(roadmapLayout("rise", false)).toBe("list");
+
     expect(html).toContain('data-roadmap-layout="list"');
-    expect(motion).toContain("const mode = climbMode({ motion, fine, wide, failed });");
+    expect(motion).toContain("const mode = climbMode({ motion, fits, failed });");
     expect(motion).toMatch(/\.catch\(\(\) => \{\s*if \(!cancelled\) setFailed\(true\);/);
     expect(body(".roadmap-object")).toMatch(/position: relative;\s*width: min\(100%, 360px\);\s*margin: 0 auto 24px;/);
     expect(body('[data-roadmap-layout="columns"] .roadmap-body')).toMatch(/grid-template-columns: minmax\(0, 1fr\) min\(44%, 560px\) minmax\(0, 1fr\);\s*grid-template-rows: repeat\(3, auto\);/);
@@ -2128,8 +2131,8 @@ describe("The roadmap (home page)", () => {
     expect(body(".roadmap-chart-names svg > :not(text)")).toContain("display: none;");
     expect(body(".roadmap-chart-names text")).toMatch(/fill: var\(--color-ink\);\s*font-weight: 600;\s*opacity: 0;/);
     // The pin, as the climb's, but held below the floating header (not "center center").
-    expect(motion).toMatch(/pin: el,\s*pinSpacing: false,\s*start: `top \$\{ROADMAP_TOP\}px`,\s*end: \(\) => `\+=\$\{space\.offsetHeight\}`,\s*scrub: true,\s*invalidateOnRefresh: true,/);
-    expect(motion).toMatch(/undo = \(\) => \{\s*timeline\.scrollTrigger\?\.kill\(true\);\s*timeline\.kill\(\);\s*gsap\.set\(touched, \{ clearProps: "all" \}\);\s*ScrollTrigger\.refresh\(\);/);
+    expect(motion).toMatch(/\.\.\.\(held === "gsap" \? \{ pin: el, pinSpacing: false \} : \{\}\),\s*start: `top \$\{roadmapTop\(held\)\}px`,\s*end: \(\) => `\+=\$\{space\.offsetHeight\}`,\s*scrub: true,\s*invalidateOnRefresh: true,/);
+    expect(motion).toMatch(/undo = \(\) => \{\s*timeline\.scrollTrigger\?\.kill\(true\);\s*timeline\.kill\(\);\s*gsap\.set\(touched, \{ clearProps: "all" \}\);\s*el\.removeAttribute\(READY_ATTR\);\s*ScrollTrigger\.refresh\(\);/);
     expect(motion).not.toMatch(/const touched = [^;]*target/);
   });
 
@@ -2151,10 +2154,6 @@ describe("The roadmap (home page)", () => {
     for (const src of [component, motion]) expect(src).not.toMatch(/mouse\w*|["']pointer\w*["']|["']touch\w*["']|\b(client|page|screen|offset|movement)[XY]\b/);
   });
 
-  it("rises each block once in under 400 ms on small screens and touch", () => {
-    expect(ROADMAP_RISE.durationS).toBeLessThan(0.4);
-    expect(motion).toMatch(/scrollTrigger: \{ trigger: text, start: "top 92%", once: true \}/);
-  });
 
   it("draws the names on the model as plain text: no stroke, shadow, outline, border or background behind them", () => {
     // Every rule that reaches a label, by any of its classes or its wrappers' data attributes.

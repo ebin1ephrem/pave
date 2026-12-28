@@ -33,9 +33,9 @@ describe("the cohort grid", () => {
   it("without motion is simply there: no pin, no reserve, no balls, nothing hidden", () => {
     expect(html).toContain('data-grid-mode="still"');
     expect(html).not.toMatch(/data-flight|data-grid-reserve|100vh|style=/);
-    const on = { motion: true, fine: true, wide: true, failed: false };
+    const on = { motion: true, fits: true, failed: false };
     expect(gridMode(on)).toBe("pin");
-    for (const off of [{ motion: false }, { fine: false }, { wide: false }, { failed: true }]) expect(gridMode({ ...on, ...off })).toBe("still");
+    for (const off of [{ motion: false }, { fits: false }, { failed: true }]) expect(gridMode({ ...on, ...off })).toBe("still");
     expect(block).toMatch(/\[data-grid-mode="pin"\] \.cohort-panel \{\s*opacity: 0;/);
     expect(block.match(/opacity: 0/g)).toHaveLength(3);
   });

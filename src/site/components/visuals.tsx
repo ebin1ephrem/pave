@@ -126,7 +126,7 @@ export function CohortChangeGrid({ rows, sample }: { rows: readonly { name: stri
                       </span>
                       <span aria-hidden="true" className="cohort-arrow">→</span>
                       <span className="sr-only"> to </span>
-                      <StageBadge stage={row.endline[i]!} />
+                      <StageBadge stage={row.endline[i]!} wordClassName="cohort-stage-word" />
                     </span>
                   </td>
                 ))}

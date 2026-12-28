@@ -4,7 +4,7 @@ import { useClosingMotion } from "@/site/motion/closing-motion";
 /**
  * The home page's closing card (its words are the closing band's own, passed in by site-layout.tsx).
  *
- * - Pinned (wide screens with motion): the dots behind the questions gather into the card's shape, the card
+ * - Pinned (with motion): the dots behind the questions gather into the card's shape, the card
  *   comes in over them, and it breaks into dots on the way to the footer (src/site/motion/closing-motion.tsx).
  *   Each box round the card has one job, so their transforms never fight: its place (never moved; the dots
  *   measure it), the turn in depth (scrolling), the hover's scale, and the float.

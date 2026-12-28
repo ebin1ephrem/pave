@@ -28,33 +28,78 @@ export const CELLS = (() => {
   return [{ x: 240, y: 186, from: [0, 0] as Point, order: 0 }, ...around].sort((a, b) => a.y - b.y);
 })();
 
-/** Accelerators: slabs from the foot of the screw to the top of the glass. */
-export const BULB_SQUASH = 0.24;
+/**
+ * Accelerators: a lightbulb of hexagonal prisms in CSS 3D. Everything about its LOOK is here, and only here:
+ * the drawing hands it to the styles as custom properties (`side` is --bulb-side), the motion reads the angles.
+ * Tones and alphas are percentages of the theme's own colours, lengths are units (400 to the drawing's height).
+ */
+export const BULB_LOOK = {
+  // Camera, degrees and units.
+  tilt: 24, // how far it looks down
+  turnFrom: 30, // the object's turn when its card starts to rise
+  turn: 42, // and when it is finished: three sides in view, in three tones
+  perspective: 1200,
+  scale: 1.12,
+  // Faces: how much of the white shows (the rest is see-through), and how much ink is in it.
+  top: 54,
+  side: 52,
+  shadeLit: 9, // ink in a side that faces the light
+  shadeDark: 46, // and in one that faces away
+  light: 52, // where the light comes from: degrees to the left of the viewer
+  sheen: 42, // white along each side's upper edge, fading down
+  under: 9, // ink there instead, where a wider slab above throws its shade
+  ring: 12, // more ink in the screw's rings
+  // Edges, 1px and white: along each side's top, and half as strong down its corners.
+  edge: 60,
+  // Lime, once it is lit: the rim light round each glass slab's top, and what the top itself takes on.
+  rim: 45,
+  rimWidth: 3.5, // px, seen at a slant: under half of it shows
+  inset: 2, // the rim light's way in from the edge, units
+  tint: 9,
+  wire: 38, // the filament before it is lit
+  halo: 38, // the soft light round it
+  // On the ground.
+  shadow: 20,
+  // How each slab arrives: from this far up (units), turned and tipped by this much (degrees).
+  drop: 40,
+  twist: 34,
+  tip: 9,
+} as const;
+
+/** The slabs, from the foot of the screw to the cap: radius and height, and where each stands. */
 export const BULB = (() => {
-  const parts: { part: "screw" | "neck" | "dome"; r: number; h: number; gap: number }[] = [
-    { part: "screw", r: 16, h: 8, gap: 0 },
-    { part: "screw", r: 31, h: 11, gap: 1 },
-    { part: "screw", r: 34, h: 11, gap: 3 },
-    { part: "screw", r: 36, h: 11, gap: 3 },
-    { part: "neck", r: 42, h: 18, gap: 4 },
-    { part: "neck", r: 54, h: 18, gap: 1 },
-    { part: "dome", r: 72, h: 18, gap: 1 },
-    { part: "dome", r: 90, h: 20, gap: 1 },
-    { part: "dome", r: 102, h: 22, gap: 1 },
-    { part: "dome", r: 107, h: 22, gap: 1 },
-    { part: "dome", r: 105, h: 21, gap: 1 },
-    { part: "dome", r: 96, h: 20, gap: 1 },
-    { part: "dome", r: 80, h: 18, gap: 1 },
-    { part: "dome", r: 56, h: 15, gap: 1 },
+  const parts: { part: "screw" | "neck" | "dome" | "cap"; r: number; h: number; gap: number }[] = [
+    { part: "screw", r: 24, h: 9, gap: 0 },
+    { part: "screw", r: 41, h: 12, gap: 1 },
+    { part: "screw", r: 43, h: 12, gap: 4 },
+    { part: "screw", r: 43, h: 12, gap: 4 },
+    { part: "neck", r: 47, h: 18, gap: 4 },
+    { part: "neck", r: 57, h: 18, gap: 1 },
+    { part: "dome", r: 73, h: 18, gap: 1 },
+    { part: "dome", r: 90, h: 19, gap: 1 },
+    { part: "dome", r: 102, h: 20, gap: 1 },
+    { part: "dome", r: 109, h: 21, gap: 1 },
+    { part: "dome", r: 110, h: 21, gap: 1 },
+    { part: "dome", r: 104, h: 20, gap: 1 },
+    { part: "dome", r: 92, h: 18, gap: 1 },
+    { part: "dome", r: 74, h: 15, gap: 1 },
+    { part: "cap", r: 49, h: 11, gap: 1 },
   ];
-  let foot = 366;
-  return parts.map((p) => {
-    foot -= p.gap + p.h;
-    return { ...p, y: foot };
+  let foot = 0;
+  return parts.map(({ gap, ...p }) => {
+    const z = foot + gap;
+    foot = z + p.h;
+    return { ...p, z };
   });
 })();
-/** The filament: two wires up from the neck and the coil between them. */
-export const FILAMENT = "M221 270 L206 190 L217 152 L228 190 L240 152 L252 190 L263 152 L274 190 L259 270";
+
+/** The filament, standing on the bulb's axis: across, and up from the foot. Two wires out of the neck and the
+ *  coil between them. Each slab carries the piece inside it, so no two faces of the model ever cross. */
+export const FILAMENT: readonly Point[] = [[-15, 82], [-38, 170], [-26, 214], [-13, 170], [0, 214], [13, 170], [26, 214], [38, 170], [15, 82]];
+export const FILAMENT_HALF = 50;
+export const FILAMENT_PATH = `M${FILAMENT.map(([x, z]) => `${x} ${-z}`).join(" L")}`;
+const [WIRE_FOOT, WIRE_HEAD] = [Math.min(...FILAMENT.map((p) => p[1])), Math.max(...FILAMENT.map((p) => p[1])) + 10];
+export const holdsFilament = (s: { z: number; h: number }) => s.z + s.h > WIRE_FOOT && s.z < WIRE_HEAD;
 
 /** Universities: the band, and the board that tilts down onto it. */
 export const CAP = { squash: 0.42, band: { y: 246, r: 88, h: 64 }, board: { y: 228, half: 182, thick: 11 }, open: 36, lift: 20, steps: 8 } as const;

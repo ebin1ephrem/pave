@@ -38,7 +38,7 @@ interface PageLike {
 export function layoutReady(page: PageLike): boolean {
   if (page.fonts && page.fonts.status !== "loaded") return false;
   if (page.querySelector("[data-page-transition]")?.getAnimations?.().some((a) => a.playState === "running")) return false;
-  return Array.from(page.querySelectorAll(PINNED)).every((section) => section.querySelector(".pin-spacer"));
+  return Array.from(page.querySelectorAll(PINNED)).every((section) => section.querySelector(".pin-spacer, [data-stage-ready]"));
 }
 
 /** Set on <html> while a page is being put back: its content is not shown until it stands where it was. */

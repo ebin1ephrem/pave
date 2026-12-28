@@ -359,10 +359,19 @@ export function Roadmap({
   report: RoadmapReport;
   shaded?: boolean;
 }) {
-  const { stage, reserve, mode, layout } = useRoadmapMotion();
+  const { stage, reserve, mode, layout, shape } = useRoadmapMotion();
   const first = steps.length + 2;
+  const portrait = mode === "pin" && shape === "portrait";
+  const head = (
+    <div className="roadmap-head flex flex-wrap items-end justify-between gap-6">
+      <h2 id="roadmap-heading" className="roadmap-heading display-md max-w-[760px]">
+        {heading}
+      </h2>
+      {action}
+    </div>
+  );
 
-  return (
+  const story = (
     <section
       aria-labelledby="roadmap-heading"
       data-roadmap-mode={mode}
@@ -370,13 +379,14 @@ export function Roadmap({
       data-roadmap-shaded={shaded ? "" : undefined}
       className="roadmap overflow-x-clip"
     >
-      <div ref={stage} className={cn("roadmap-stage page-shell", mode === "pin" ? "py-4" : "py-16 md:py-24 xl:py-32")}>
-        <div className="roadmap-head flex flex-wrap items-end justify-between gap-6">
-          <h2 id="roadmap-heading" className="roadmap-heading display-md max-w-[760px]">
-            {heading}
-          </h2>
-          {action}
+      {/* In portrait the heading comes first and scrolls by; the stage is the scene over its text. */}
+      {portrait && (
+        <div data-stage-intro="" className="page-shell">
+          {head}
         </div>
+      )}
+      <div ref={stage} className={cn("roadmap-stage page-shell", mode === "pin" ? "py-4" : "py-16 md:py-24 xl:py-32")}>
+        {portrait ? null : head}
         <div className="roadmap-body">
           <RoadmapObject names={dimensions.map((d) => d.name)} tiers={tiers} />
           <ol className="roadmap-steps">
@@ -441,7 +451,7 @@ export function Roadmap({
                   {report.title}
                 </h3>
                 <p className="roadmap-copy">{report.body}</p>
-                <div className="roadmap-action">{report.action}</div>
+                {portrait ? null : <div className="roadmap-action">{report.action}</div>}
               </div>
             </div>
           </div>
@@ -451,5 +461,15 @@ export function Roadmap({
           below moves. Last child, so React never has to insert next to the pinned stage. */}
       {mode === "pin" && <div ref={reserve} {...{ [ROADMAP_RESERVE_ATTR]: "" }} aria-hidden="true" className="h-[1200vh]" />}
     </section>
+  );
+  // In portrait the last block's buttons follow the stage, so its words have the room below the chart. They
+  // stand after the section: a stage held by CSS is held until its section ends.
+  return portrait ? (
+    <>
+      {story}
+      <div className="roadmap-after page-shell">{report.action}</div>
+    </>
+  ) : (
+    story
   );
 }

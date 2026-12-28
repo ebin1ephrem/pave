@@ -36,7 +36,7 @@ export function afterPageTransition(page: Element | null, refresh: () => void): 
  * Mounted by the one page that has scroll motion, so no other page loads GSAP.
  */
 export function ScrollRefresh() {
-  const { enabled } = useMotion({ disableOnCoarse: true });
+  const { enabled } = useMotion();
 
   useEffect(() => {
     if (!enabled) return;

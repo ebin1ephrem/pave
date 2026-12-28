@@ -2,16 +2,17 @@ import { useEffect, useRef } from "react";
 import { CLOSING_START, DEPTHS, PART, SCREENS, TILT, closing, type ClosingValues } from "@/site/components/closing-passage";
 import { usePinned } from "./grid-motion";
 import { loadGsap } from "./gsap-loader";
+import { READY_ATTR, screenHeight, showStart } from "./stage";
 
 /**
  * Scroll motion for the home page's ending (src/site/components/closing.tsx).
  *
- * - "pin" (wide screen, fine pointer, motion allowed; the roadmap's thresholds): the stage, the whole window,
+ * - "pin" (motion allowed, on every device; stage.ts): the stage, the whole window,
  *   pins for SCREENS extra screens. The dots, gathered over the card's rectangle by then, fill it; the solid
  *   card comes in over them, leaning back over three layers, and settles flat; it is held; it gives way to its
  *   own dots, and the view goes into one of them. Every step is scrubbed and reversible. The dots themselves
  *   are drawn by closing-dots.ts from the values moved here, leaning exactly as the card does.
- * - "still" (reduced motion, touch, small screens, or GSAP failed to load): nothing here runs; the closing band
+ * - "still" (reduced motion, a tiny window, or GSAP failed to load): nothing here runs; the closing band
  *   and the footer are as on every other page.
  *
  * The card's float and the footer button's bob are CSS animations (index.css), marked there; this only says,
@@ -20,7 +21,7 @@ import { loadGsap } from "./gsap-loader";
 export function useClosingMotion() {
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const { mode, fail } = usePinned();
+  const { mode, layout, held, fail } = usePinned();
   const enabled = mode === "pin";
 
   useEffect(() => {
@@ -42,13 +43,13 @@ export function useClosingMotion() {
         const context = gsap.context(() => {
           const common = { scrub: true, invalidateOnRefresh: true } as const;
           const part = (name: keyof ClosingValues, scrollTrigger: ScrollTrigger.Vars) => gsap.fromTo(closing, { [name]: 0 }, { [name]: 1, ease: "none", overwrite: false, scrollTrigger: { ...common, ...scrollTrigger } });
-          part("ride", { trigger: questions, start: "top bottom", endTrigger: root, end: "top top" });
+          part("ride", { trigger: questions, start: () => `top ${screenHeight()}px`, endTrigger: root, end: "top top" });
           part("show", { trigger: questions, start: "top 85%", end: "top 40%" });
           part("gather", { trigger: root, start: "top 75%", end: "top top" });
 
-          const timeline = gsap.timeline({
+          const timeline: ReturnType<typeof gsap.timeline> = gsap.timeline({
             defaults: { ease: "none" },
-            scrollTrigger: { ...common, trigger: el, pin: el, pinSpacing: false, start: "top top", end: () => `+=${reserve.offsetHeight}` },
+            scrollTrigger: { ...common, trigger: el, ...(held === "gsap" ? { pin: el, pinSpacing: false } : {}), start: "top top", end: () => `+=${reserve.offsetHeight}`, onRefresh: showStart(held, () => timeline) },
           });
           const span = ([from, to]: readonly [number, number]) => ({ at: from, duration: to - from });
           const value = (name: "merge" | "gone" | "swell" | "burst" | "zoom", ease = "none") => timeline.fromTo(closing, { [name]: 0 }, { [name]: 1, duration: span(PART[name]).duration, ease, immediateRender: false }, PART[name][0]);
@@ -101,16 +102,18 @@ export function useClosingMotion() {
 
           const mark = (target: HTMLElement, name: string) => (self: { progress: number }) => target.toggleAttribute(name, within(self));
           const heldAt = (at: number) => () => `top+=${(at / SCREENS) * reserve.offsetHeight} top`;
-          const held = mark(root, "data-closing-held");
-          ScrollTrigger.create({ trigger: root, start: heldAt(PART.held[0]), end: heldAt(PART.held[1] - 0.06), onToggle: held, onRefresh: held });
+          const resting = mark(root, "data-closing-held");
+          ScrollTrigger.create({ trigger: root, start: heldAt(PART.held[0]), end: heldAt(PART.held[1] - 0.06), onToggle: resting, onRefresh: resting });
           const seen = mark(footer, "data-on-screen");
           ScrollTrigger.create({ trigger: footer, start: "top bottom", end: "bottom top", onToggle: seen, onRefresh: seen });
         });
 
         // Other triggers on the page measure again with the pin in place.
+        el.toggleAttribute(READY_ATTR, held === "sticky");
         ScrollTrigger.refresh();
         undo = () => {
           context.revert();
+          el.removeAttribute(READY_ATTR);
           root.removeAttribute("data-closing-held");
           footer.removeAttribute("data-on-screen");
           Object.assign(closing, CLOSING_START, { active: false, full: false });
@@ -127,7 +130,7 @@ export function useClosingMotion() {
     };
     // `fail` only sets state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled]);
+  }, [enabled, layout, held]);
 
   return { section, stage, mode };
 }

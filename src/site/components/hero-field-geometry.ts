@@ -15,11 +15,11 @@ const rad = (d: number) => (d * Math.PI) / 180;
 // The slabs -------------------------------------------------------------------------------------
 
 export const SEED = 368;
-export const COUNT = { wide: 280, small: 120 } as const;
+export const COUNT = { wide: 280, small: 168 } as const;
 export const SMALL_WIDTH = 768;
 export const slabCount = (width: number, touch: boolean) => (touch || width < SMALL_WIDTH ? COUNT.small : COUNT.wide);
 /** The few outside the cone (see "The stragglers"). */
-export const STRAY_COUNT = { wide: 12, small: 6 } as const;
+export const STRAY_COUNT = { wide: 12, small: 7 } as const;
 export const strayCount = (width: number, touch: boolean) => (slabCount(width, touch) === COUNT.wide ? STRAY_COUNT.wide : STRAY_COUNT.small);
 
 /** Diameters in px at a 1280px wide window; thickness is a share of the diameter. */
@@ -235,6 +235,8 @@ export function pullTarget(slab: Slab, pointer: Point | null, width: number, hei
 
 /** One step towards that, quicker in than out. */
 export function attract<T extends Slab>(slab: T, pointer: Point | null, seconds: number, width: number, height: number): T {
+  // At rest and nothing pulls: always so on touch.
+  if (!pointer && !slab.lift && !slab.pull.x && !slab.pull.y) return slab;
   const target = pullTarget(slab, pointer, width, height);
   const time = target.lift > 0 ? PULL.in : PULL.out;
   return {
@@ -263,8 +265,13 @@ export function linePairs(places: readonly (Point & { lift: number })[]): [numbe
  *  their colour back further there, so the cone's crowded narrow end stays as quiet as an even field. */
 export const QUIET = { alpha: 0.3, edge: 70, ink: 0.4 } as const;
 export function quietAt(p: Point, reach: number, rects: readonly Rect[]): number {
-  const gap = Math.min(Infinity, ...rects.map((r) => Math.hypot(Math.max(r.left - p.x, 0, p.x - r.right), Math.max(r.top - p.y, 0, p.y - r.bottom)))) - reach;
-  return QUIET.alpha + (1 - QUIET.alpha) * smooth(gap / QUIET.edge);
+  let nearest = Infinity;
+  for (const r of rects) {
+    const x = Math.max(r.left - p.x, 0, p.x - r.right);
+    const y = Math.max(r.top - p.y, 0, p.y - r.bottom);
+    nearest = Math.min(nearest, x * x + y * y);
+  }
+  return QUIET.alpha + (1 - QUIET.alpha) * smooth((Math.sqrt(nearest) - reach) / QUIET.edge);
 }
 
 /** What the colours are multiplied by where the strength is `calm`. */
@@ -275,13 +282,18 @@ export const inkAt = (calm: number) => calm * between([QUIET.ink, 1], (calm - QU
 const CAMERA_PX = 900;
 const HEX = [0, 1, 2, 3, 4, 5].map((i) => [Math.cos(rad(60 * i)), Math.sin(rad(60 * i))] as const);
 
-export function rotate([x, y, z]: Vec3, [ax, ay, az]: Vec3): Vec3 {
-  const y1 = y * Math.cos(ax) - z * Math.sin(ax);
-  const z1 = y * Math.sin(ax) + z * Math.cos(ax);
-  const x2 = x * Math.cos(ay) + z1 * Math.sin(ay);
-  const z2 = -x * Math.sin(ay) + z1 * Math.cos(ay);
-  return [x2 * Math.cos(az) - y1 * Math.sin(az), x2 * Math.sin(az) + y1 * Math.cos(az), z2];
+/** A turn about x, then y, then z, its sines worked out once for every vector it is given. */
+export function turner([ax, ay, az]: Vec3): (v: Vec3) => Vec3 {
+  const [cx, sx, cy, sy, cz, sz] = [Math.cos(ax), Math.sin(ax), Math.cos(ay), Math.sin(ay), Math.cos(az), Math.sin(az)];
+  return ([x, y, z]) => {
+    const y1 = y * cx - z * sx;
+    const z1 = y * sx + z * cx;
+    const x2 = x * cy + z1 * sy;
+    const z2 = -x * sy + z1 * cy;
+    return [x2 * cz - y1 * sz, x2 * sz + y1 * cz, z2];
+  };
 }
+export const rotate = (v: Vec3, angles: Vec3): Vec3 => turner(angles)(v);
 
 export interface Face {
   kind: "top" | "bottom" | "side";
@@ -294,41 +306,65 @@ export interface Face {
 /** Its three own axes as they stand now: tumbled, and turned a little to face where the pointer draws it. */
 function axesOf(slab: Slab): readonly [Vec3, Vec3, Vec3] {
   const angles = slab.rates.map((rate, i) => slab.phase[i]! + rate * slab.turned) as unknown as Vec3;
+  const tumble = turner(angles);
+  const axes = [tumble([1, 0, 0]), tumble([0, 1, 0]), tumble([0, 0, 1])] as const;
+  if (!slab.pull.x && !slab.pull.y) return axes;
   const lean = (d: number) => Math.max(-1, Math.min(1, d / LIFT.full)) * LIFT.turn;
-  const turn: Vec3 = [-lean(slab.pull.y), lean(slab.pull.x), 0];
-  const axis = (v: Vec3) => rotate(rotate(v, angles), turn);
-  return [axis([1, 0, 0]), axis([0, 1, 0]), axis([0, 0, 1])];
+  const turn = turner([-lean(slab.pull.y), lean(slab.pull.x), 0]);
+  return [turn(axes[0]), turn(axes[1]), turn(axes[2])];
 }
 
-function cornersOf(slab: Slab, radius: number, sides: readonly number[]): Vec3[] {
+/** A corner where it is drawn, and how near the viewer it is. */
+type Corner = Point & { z: number };
+
+function cornersOf(slab: Slab, radius: number, sides: readonly number[]): Corner[] {
   const [u, v, w] = axesOf(slab);
   const half = radius * THICKNESS;
-  return sides.flatMap((side) => HEX.map(([x, y]) => [0, 1, 2].map((i) => (x * u[i]! + y * v[i]!) * radius + side * half * w[i]!) as unknown as Vec3));
+  const out: Corner[] = [];
+  for (const side of sides) {
+    const rim = side * half;
+    for (const [x, y] of HEX) {
+      const z = (x * u[2] + y * v[2]) * radius + rim * w[2];
+      out.push({
+        x: (((x * u[0] + y * v[0]) * radius + rim * w[0]) * CAMERA_PX) / (CAMERA_PX - z),
+        y: (((x * u[1] + y * v[1]) * radius + rim * w[1]) * CAMERA_PX) / (CAMERA_PX - z),
+        z,
+      });
+    }
+  }
+  return out;
 }
 
-function faceOf(kind: Face["kind"], at: readonly Vec3[]): Face {
-  const points = at.map(([x, y, z]) => ({ x: (x * CAMERA_PX) / (CAMERA_PX - z), y: (y * CAMERA_PX) / (CAMERA_PX - z) }));
+const TOP = [0, 1, 2, 3, 4, 5] as const;
+const BOTTOM = [11, 10, 9, 8, 7, 6] as const;
+const UNDER = [5, 4, 3, 2, 1, 0] as const;
+const SIDES = HEX.map((_, i) => [i, i + 6, ((i + 1) % 6) + 6, (i + 1) % 6] as const);
+
+function faceOf(kind: Face["kind"], corners: readonly Corner[], ids: readonly number[]): Face {
+  const points = ids.map((i) => corners[i]!);
   // Corners run clockwise on screen when a face looks at the viewer.
-  const area = points.reduce((sum, p, i) => sum + p.x * points[(i + 1) % points.length]!.y - points[(i + 1) % points.length]!.x * p.y, 0);
-  return { kind, points, z: at.reduce((sum, p) => sum + p[2], 0) / at.length, facing: area > 0 };
+  let area = 0;
+  let z = 0;
+  let last = points[points.length - 1]!;
+  for (const p of points) {
+    area += last.x * p.y - p.x * last.y;
+    z += p.z;
+    last = p;
+  }
+  return { kind, points, z: z / points.length, facing: area > 0 };
 }
 
 /** A slab's eight faces as drawn, relative to its centre, the farthest first. */
 export function slabFaces(slab: Slab, radius: number): Face[] {
   const corners = cornersOf(slab, radius, [1, -1]);
-  const face = (kind: Face["kind"], ids: number[]) => faceOf(kind, ids.map((i) => corners[i]!));
-  return [
-    face("top", [0, 1, 2, 3, 4, 5]),
-    face("bottom", [11, 10, 9, 8, 7, 6]),
-    ...HEX.map((_, i) => face("side", [i, i + 6, ((i + 1) % 6) + 6, (i + 1) % 6])),
-  ].sort((a, b) => a.z - b.z);
+  return [faceOf("top", corners, TOP), faceOf("bottom", corners, BOTTOM), ...SIDES.map((ids) => faceOf("side", corners, ids))].sort((a, b) => a.z - b.z);
 }
 
 /** Only the cap that looks at the viewer, if either does: all that is drawn of a small one. */
 export function facingCap(slab: Slab, radius: number): Face | undefined {
-  const top = faceOf("top", cornersOf(slab, radius, [1]));
+  const top = faceOf("top", cornersOf(slab, radius, [1]), TOP);
   if (top.facing) return top;
-  const bottom = faceOf("bottom", cornersOf(slab, radius, [-1]).reverse());
+  const bottom = faceOf("bottom", cornersOf(slab, radius, [-1]), UNDER);
   return bottom.facing ? bottom : undefined;
 }
 

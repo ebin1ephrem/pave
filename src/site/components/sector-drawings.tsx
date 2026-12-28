@@ -1,9 +1,13 @@
-import type { ReactNode } from "react";
-import { BOARD_POSES, BULB, BULB_SQUASH, CAP, CELL, CELLS, FILAMENT, HALL, TASSEL, VIEW, pointsOf, slab, type Point } from "./sector-geometry";
+import type { CSSProperties, ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import { Prism } from "./roadmap";
+import { hexCorners } from "./roadmap-geometry";
+import { BOARD_POSES, BULB, BULB_LOOK, CAP, CELL, CELLS, FILAMENT_HALF, FILAMENT_PATH, HALL, TASSEL, VIEW, holdsFilament, pointsOf, slab, type Point } from "./sector-geometry";
 
 /**
  * The four sector cards' drawings, built by hand from the shapes in sector-geometry.ts: thin ink lines, lime
- * edges. The markup is the finished drawing; on wide screens with motion each is put together as its card
+ * edges; the Accelerators' lightbulb is a solid model instead (CSS 3D, the roadmap's prisms; its look is
+ * BULB_LOOK). The markup is the finished drawing; with motion each is put together as its card
  * scrolls in (src/site/motion/sector-motion.tsx), by the parts named here with `data-part`.
  *
  * Approved exception: a very soft lime glow behind each drawing (pending Ebin). It is still, and lives in
@@ -37,19 +41,41 @@ function Incubators() {
   ));
 }
 
-function Accelerators() {
+/** BULB_LOOK for the styles: `shadeLit` is --bulb-shade-lit. */
+const LOOK = Object.fromEntries(Object.entries(BULB_LOOK).map(([name, value]) => [`--bulb-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`, value])) as CSSProperties;
+
+/** The lightbulb. Nothing round the model may clip, filter or fade it, or Safari draws it flat: its shadow is a
+ *  sibling behind it, and only single faces ever fade. */
+function Lightbulb() {
   return (
-    <>
-      {BULB.map((s, i) => (
-        <g key={i} data-part="slab">
-          <Slab x={240} y={s.y} r={s.r} h={s.h} squash={BULB_SQUASH} />
-        </g>
-      ))}
-      <g data-part="filament">
-        <path d={FILAMENT} className="sector-wire" />
-        <path d={FILAMENT} className="sector-lit" data-part="light" />
-      </g>
-    </>
+    <div className="bulb" style={LOOK}>
+      <span className="bulb-shadow" data-part="shadow" />
+      <div className="bulb-camera">
+        <div className="bulb-object" data-part="object">
+          {BULB.map((s, i) => (
+            <div key={i} className={cn("bulb-place", `bulb-${s.part}`, (BULB[i + 1]?.r ?? 0) > s.r && "bulb-under")} style={{ ["--z" as string]: s.z, ["--r" as string]: s.r, ["--h" as string]: s.h } as CSSProperties}>
+              <div className="bulb-slab" data-part="slab">
+                <Prism r={s.r} h={s.h} />
+                {holdsFilament(s) && (
+                  <svg className="rp-face bulb-wire" viewBox={`${-FILAMENT_HALF} ${-(s.z + s.h)} ${2 * FILAMENT_HALF} ${s.h}`}>
+                    <path d={FILAMENT_PATH} className="bulb-coil" />
+                    <g data-part="light">
+                      <path d={FILAMENT_PATH} className="bulb-halo" />
+                      <path d={FILAMENT_PATH} />
+                    </g>
+                  </svg>
+                )}
+                {(s.part === "dome" || s.part === "cap") && (
+                  <svg className="rp-top bulb-rim" viewBox="-1 -1 2 2" data-part="light">
+                    <polygon points={hexCorners(1 - BULB_LOOK.inset / s.r).map((p) => `${p.x},${p.y}`).join(" ")} />
+                  </svg>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -125,15 +151,19 @@ function Government() {
   );
 }
 
-const DRAWINGS: Record<Sector, () => ReactNode> = { incubators: Incubators, accelerators: Accelerators, universities: Universities, government: Government };
+const DRAWINGS: Record<Exclude<Sector, "accelerators">, () => ReactNode> = { incubators: Incubators, universities: Universities, government: Government };
 
 export function SectorDrawing({ sector }: { sector: Sector }) {
   return (
     <div aria-hidden="true" className="sector-art" data-sector={sector}>
       <span className="sector-glow" />
-      <svg viewBox={`0 0 ${VIEW.width} ${VIEW.height}`} className="sector-svg">
-        {DRAWINGS[sector]()}
-      </svg>
+      {sector === "accelerators" ? (
+        <Lightbulb />
+      ) : (
+        <svg viewBox={`0 0 ${VIEW.width} ${VIEW.height}`} className="sector-svg">
+          {DRAWINGS[sector]()}
+        </svg>
+      )}
     </div>
   );
 }

@@ -92,7 +92,7 @@ describe("putting a page back", () => {
     const make = ({ fonts = "loaded", fading = false, pins = [true, true] }) => ({
       fonts: { status: fonts },
       querySelector: () => ({ getAnimations: () => [{ playState: fading ? "running" : "finished" }] }),
-      querySelectorAll: () => pins.map((set) => ({ querySelector: () => (set ? {} : null) })),
+      querySelectorAll: () => pins.map((set) => ({ querySelector: (what: string) => (what === ".pin-spacer, [data-stage-ready]" && set ? {} : null) })),
     });
     expect(layoutReady(make({}))).toBe(true);
     for (const not of [{ fonts: "loading" }, { fading: true }, { pins: [true, false] }]) expect(layoutReady(make(not))).toBe(false);

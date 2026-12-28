@@ -151,7 +151,7 @@ describe("the ending's dots", () => {
     vi.stubGlobal("document", { documentElement: {}, querySelector: (s: string) => (queried.push(s), s.includes("questions") ? node(0, 500) : s.includes("place") ? node(790, 420) : node(600, 800)) });
     vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => " #151515" }));
     const layer = closingLayer();
-    layer.measure(1280, 800);
+    layer.measure(1280, 800, 800);
     const canvas = { width: 2560, height: 1600, getContext: () => ctx } as unknown as HTMLCanvasElement;
     Object.assign(closing, { show: 1, ride: 0.5 });
     layer.draw(canvas, 0);

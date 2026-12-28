@@ -5,7 +5,7 @@
  * one besides the drawn cursor that reads the pointer. What it reads stays in a local variable and is
  * used for the next drawing only: never kept, stored, logged or sent.
  *
- * - The loop runs only while the hero is on screen and the tab is visible, at most 60 times a second.
+ * - The loop runs only while the hero is on screen and the tab is visible, at most 60 times a second (30 on touch).
  * - Under reduced motion it draws one still picture: no loop and no pointer listener.
  * - On touch screens the slabs drift, and no pointer listener is added.
  * - Colours are the theme's own tokens, read once when it starts.
@@ -43,11 +43,14 @@ import {
   type Rect,
   type Slab,
 } from "@/site/components/hero-field-geometry";
+import { currentStage, pixelRatio } from "./stage";
 
 /** Set once the first picture is drawn: the canvas fades in once (src/index.css, "Hero field"). */
 export const DRAWN_ATTR = "data-hero-drawn";
-const MAX_DPR = 2;
+
 const FRAME_MS = 1000 / 60;
+/** On touch every other frame is enough: on a phone a slab moves under a pixel between two pictures. */
+const TOUCH_FRAME_MS = 1000 / 30;
 
 type Rgb = readonly [number, number, number];
 type Paint = CanvasRenderingContext2D;
@@ -63,7 +66,8 @@ const tint = (a: Rgb, b: Rgb, share: number, alpha: number) => `rgb(${a.map((v, 
 
 function trace(ctx: Paint, points: readonly Point[], at: Point, grow = 1) {
   ctx.beginPath();
-  points.forEach((p, i) => (i ? ctx.lineTo(at.x + p.x * grow, at.y + p.y * grow) : ctx.moveTo(at.x + p.x * grow, at.y + p.y * grow)));
+  // The first lineTo of a new path is a moveTo.
+  for (const p of points) ctx.lineTo(at.x + p.x * grow, at.y + p.y * grow);
   ctx.closePath();
 }
 
@@ -121,7 +125,7 @@ export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, opti
     const box = hero.getBoundingClientRect();
     width = box.width;
     height = box.height;
-    const ratio = Math.min(MAX_DPR, window.devicePixelRatio || 1);
+    const ratio = pixelRatio(width, height, currentStage().touch, window.devicePixelRatio);
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -139,6 +143,8 @@ export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, opti
     if (!fade) return;
     const size = sizeOnScreen(slab, width);
     const radius = (size / 2) * (1 + (LIFT.scale - 1) * slab.lift);
+    // Still outside the hero, its shadow too: a slab turns inside its radius, a shadow falls less than one below.
+    if (at.x < -2.5 * radius || at.x > width + 2.5 * radius) return;
     // Behind the words everything is fainter, and its colour (shadow, tint, outlines, lime) fainter again.
     const quiet = quietAt(at, radius, words);
     const colour = coloursAt(quiet);
@@ -168,7 +174,8 @@ export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, opti
 
     const plain = slab.depth < FAR || quiet <= QUIET.alpha;
     const faces = slabFaces(slab, radius);
-    const edge = outline(faces.flatMap((f) => f.points));
+    // Both caps' corners are all there are; the sides only join them.
+    const edge = outline(faces.filter((f) => f.kind !== "side").flatMap((f) => f.points));
     // The shadow: the outline again, lower and darker, twice for a soft edge.
     const drop = radius * (0.32 + 0.4 * slab.lift);
     ctx.globalAlpha = strength;
@@ -259,10 +266,11 @@ export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, opti
   let frame = 0;
   let last = 0;
   let onScreen = false;
+  const pace = currentStage().touch ? TOUCH_FRAME_MS : FRAME_MS;
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick);
-    // At most 60 a second, whatever the screen's own rate.
-    if (last && now - last < FRAME_MS - 2) return;
+    // At most 60 a second (30 on touch), whatever the screen's own rate.
+    if (last && now - last < pace - 2) return;
     const seconds = last ? Math.min(MAX_STEP_S, (now - last) / 1000) : 0;
     last = now;
     paint(seconds);

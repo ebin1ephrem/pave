@@ -6,7 +6,7 @@
  * Places are px on the screen from the middle of the figure's own box, so they sit exactly on the solid one.
  */
 import { BALL_RADIUS, CLIMB_VIEWS, HEIGHT, SPAN, STEPS, UNITS, topCentre, type Point3 } from "./climb-geometry";
-import { CELLS, CELL_R, CELL_SCALE, POSES, R, SLAB, hexCorners, project, slotOf, type Point } from "./roadmap-geometry";
+import { CELLS, CELL_R, CELL_SCALE, POSES, R, SLAB, hexCorners, project, slotOf, type Camera, type Point } from "./roadmap-geometry";
 
 const rad = (d: number) => (d * Math.PI) / 180;
 
@@ -78,9 +78,9 @@ export function climbFaces(width: number): Face[] {
 export const area2 = (shape: readonly Point[]) => shape.reduce((sum, p, i) => sum + p.x * shape[(i + 1) % shape.length]!.y - shape[(i + 1) % shape.length]!.x * p.y, 0);
 
 /** The roadmap's seven cells where they stand once risen, in its first pose; `u` is its px per unit. */
-export function roadmapFaces(u: number): Face[] {
+export function roadmapFaces(u: number, pose: Camera = POSES[0]!): Face[] {
   const see = (x: number, y: number, z: number): Point => {
-    const s = project({ x, y, z }, POSES[0]!);
+    const s = project({ x, y, z }, pose);
     return { x: s.x * u, y: s.y * u };
   };
   return CELLS.flatMap((cell, i) => {

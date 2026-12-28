@@ -1,7 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BLOCKS,
-  BOX,
   CAMERA,
   CELLS,
   CAP_Z,
@@ -14,8 +13,8 @@ import {
   FLAG,
   MORE,
   NOTCH,
+  PART_FADE,
   POSES,
-  PROFILE,
   RAMP_DROP,
   ROADMAP_LIME_CAPS_STAY,
   SEED,
@@ -28,6 +27,7 @@ import {
   TIMES,
   TOTAL,
   VERDICTS,
+  VIEWS,
   WEAKEST,
   BILLS,
   arrivalOf,
@@ -38,6 +38,7 @@ import {
   dimensionOf,
   fadeInto,
   heightTweens,
+  partAt,
   riseTweens,
   topTweens,
   revealAt,
@@ -47,15 +48,16 @@ import {
   type Camera,
   type Rise,
 } from "@/site/components/roadmap-geometry";
-import { CLIMB_WIDE_QUERY, DIMMED, climbMode, type ClimbMode } from "./climb-motion";
+import { DIMMED, climbMode, type ClimbMode } from "./climb-motion";
 import { loadGsap } from "./gsap-loader";
+import { READY_ATTR, STAGE_TOP, showStart, useStage, type Stage } from "./stage";
 import { useMotion } from "./use-motion";
 
 /**
  * Scroll motion for "The roadmap" (src/site/components/roadmap.tsx): the venture profile as a 3D model,
  * acting out each step while its text shows in the side margin, then flattening into the profile chart.
  *
- * - "pin" (wide screen, fine pointer, motion allowed; the climb's query): the stage, the window less the
+ * - "pin" (motion allowed, on every device; the climb's rule): the stage, the window less the
  *   header, pins for twelve extra screens of scrolling, and one timeline is scrubbed to it. Each block of
  *   the story has STEP units: the last block's text fades out, the camera moves to the block's own pose
  *   (pan, dolly, tilt, yaw, all sine.inOut), and the next block's text fades in on the other side. The
@@ -84,22 +86,20 @@ import { useMotion } from "./use-motion";
  *   size on screen, so they face the viewer at a steady size.
  *   The extra scroll is reserved by the section itself and ScrollTrigger pins with pinSpacing off, as
  *   the climb does, so nothing jumps.
- * - "rise" (touch, coarse pointer or small screen, motion allowed): the plain list under a small final
- *   frame, the profile below. Each block fades and rises once as it comes into view, in 350 ms.
+ *   In portrait (stage.ts) the scene is on top and every block below it: the same poses, each centred, and the
+ *   closing block's three parts take turns.
  * - "static" (reduced motion, or GSAP failed to load): the final frame with all the text, in two
  *   columns on wide screens and as the plain list on small ones, the profile below.
  *
  * Only transform and opacity are animated: heights change by stretching, shapes by cross-fading faces.
  * Opacity is only ever set on faces, text and the chart, never on an element with 3D children. Nothing
- * loops and nothing moves on its own: the pin is scrubbed, the rise plays once. Everything is killed and
+ * loops and nothing moves on its own: the pin is scrubbed. Everything is killed and
  * reverted on unmount and on a mode change.
  */
 
 export type RoadmapMode = ClimbMode;
 export type RoadmapLayout = "pin" | "columns" | "list";
 export const ROADMAP_RESERVE_ATTR = "data-roadmap-reserve";
-/** The climb's query: wide enough for the margins, and tall enough for the pinned stage to fit. */
-export const ROADMAP_WIDE_QUERY = CLIMB_WIDE_QUERY;
 /** Where the pinned stage's top sits: below the floating site header (--roadmap-top in the CSS). */
 export const ROADMAP_TOP = 80;
 /** The extra scroll the pin plays over, in screens (the section's reserve is h-[1200vh]). */
@@ -108,38 +108,21 @@ export const PIN_SCREENS = 12;
 export const TURN_EASE = "sine.inOut";
 /** How far a block of text moves as it fades (px). */
 export const TEXT_SHIFT = 12;
-/** The one-time rise on small screens and touch. */
-export const ROADMAP_RISE = { durationS: 0.35, risePx: 12 } as const;
+/** Where the stage is held: a little lower where CSS holds it, to stand clear of the header. */
+export const roadmapTop = (held: Stage["held"]) => (held === "gsap" ? ROADMAP_TOP : STAGE_TOP);
 
 /** Pinned with motion; two columns without motion on wide screens; the plain list otherwise. */
 export const roadmapLayout = (mode: RoadmapMode, wide: boolean): RoadmapLayout => (mode === "pin" ? "pin" : mode === "static" && wide ? "columns" : "list");
-
-/** Before paint in the browser; a plain effect on the server, where it never runs anyway. */
-const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
-
-function useWide(): boolean {
-  const [wide, setWide] = useState(false);
-  useBeforePaint(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia(ROADMAP_WIDE_QUERY);
-    const update = () => setWide(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return wide;
-}
 
 export function useRoadmapMotion() {
   const stage = useRef<HTMLDivElement>(null);
   const reserve = useRef<HTMLDivElement>(null);
   const motion = useMotion().enabled;
-  const fine = useMotion({ disableOnCoarse: true }).enabled;
-  const wide = useWide();
+  const { fits, layout: shape, held } = useStage();
   const [failed, setFailed] = useState(false);
-  const mode = climbMode({ motion, fine, wide, failed });
-  const layout = roadmapLayout(mode, wide);
-  const enabled = mode !== "static";
+  const mode = climbMode({ motion, fits, failed });
+  const layout = roadmapLayout(mode, fits && shape === "side");
+  const enabled = mode === "pin";
 
   useEffect(() => {
     if (!enabled) return;
@@ -153,7 +136,7 @@ export function useRoadmapMotion() {
         const all = (selector: string, root: ParentNode = el) => Array.from(root.querySelectorAll<HTMLElement>(selector));
         const texts = all("[data-roadmap-block] > [data-roadmap-text]");
 
-        if (mode === "pin") {
+        {
           const space = reserve.current;
           const object = one("[data-roadmap-object]");
           // The three layers move as one: three cameras, three spins, three venture groups, two Midlines.
@@ -211,7 +194,8 @@ export function useRoadmapMotion() {
           const columnFaces = (i: number) => all(`[data-rp-column="${i}"] .rp-face:not([data-rp-cap])`);
           const ghostFaces = all("[data-rp-ghost] .rp-face");
           /** Units to px, read again on every refresh (invalidateOnRefresh), so a resize keeps the model in proportion. */
-          const px = (units: number) => () => units * Math.min(object!.clientWidth / BOX.width, object!.clientHeight / BOX.height);
+          const { box, poses, profile } = VIEWS[shape];
+          const px = (units: number) => () => units * Math.min(object!.clientWidth / box.width, object!.clientHeight / box.height);
           /** A name's rise, in the billboard's px, read again on every refresh too (negative is up). */
           const rise = (r: Rise) => () => -(r.units * px(1)() + r.px);
           const pose = (c: Camera) => ({ x: px(c.x), y: px(c.y), z: px(c.z), rotationX: c.tilt });
@@ -225,22 +209,22 @@ export function useRoadmapMotion() {
           /** In step 5's hold, their scale for the risen venture. */
           const risen = { scale: (_: number, bill: HTMLElement) => billRisen(bill.dataset.rpBill as Bill) };
 
-          const timeline = gsap.timeline({
+          const timeline: ReturnType<typeof gsap.timeline> = gsap.timeline({
             defaults: { ease: "none" },
             scrollTrigger: {
               trigger: el,
-              pin: el,
-              pinSpacing: false,
-              start: `top ${ROADMAP_TOP}px`,
+              ...(held === "gsap" ? { pin: el, pinSpacing: false } : {}),
+              start: `top ${roadmapTop(held)}px`,
               end: () => `+=${space.offsetHeight}`,
               scrub: true,
               invalidateOnRefresh: true,
+              onRefresh: showStart(held, () => timeline),
             },
           });
           const T = TIMES;
 
           // The start: block 1's pose and text; the numbered cohort below the ground; nothing of the venture yet.
-          timeline.set(camera, pose(POSES[0]!), 0);
+          timeline.set(camera, pose(poses[0]!), 0);
           timeline.set(spin, { rotation: POSES[0]!.yaw }, 0);
           timeline.set(bills, facing(POSES[0]!, 0), 0);
           texts.forEach((text, i) => timeline.set(text, { opacity: i === 0 ? 1 : 0, y: i === 0 ? 0 : TEXT_SHIFT }, 0));
@@ -270,7 +254,7 @@ export function useRoadmapMotion() {
           // the billboards ease to their size for the risen venture, so they keep their size on screen.
           timeline.to(bills, { ...risen, duration: RISE_HOLD.to - RISE_HOLD.from, ease: TURN_EASE }, RISE_HOLD.from);
           for (let block = 2; block <= STORY; block++) {
-            const next = POSES[block - 1]!;
+            const next = poses[block - 1]!;
             const move = { duration: CAMERA.lead + CAMERA.tail, ease: TURN_EASE };
             timeline.to(camera, { ...pose(next), ...move }, stepStart(block) - CAMERA.lead);
             timeline.to(spin, { rotation: next.yaw, ...move }, stepStart(block) - CAMERA.lead);
@@ -282,6 +266,15 @@ export function useRoadmapMotion() {
             timeline.to(texts[block - 2]!, { opacity: 0, y: -TEXT_SHIFT, duration: into.duration }, stepStart(block) - into.out);
             timeline.to(texts[block - 1]!, { opacity: 1, y: 0, duration: into.duration }, stepStart(block) + into.in);
           }
+
+          // In portrait the closing block's three parts take turns under its caption, within the block's own time.
+          const parts3 = shape === "portrait" ? all(".roadmap-items > li") : [];
+          parts3.forEach((part, i) => {
+            timeline.set(part, { opacity: i === 0 ? 1 : 0 }, 0);
+            if (i === 0) return;
+            timeline.to(parts3[i - 1]!, { opacity: 0, duration: PART_FADE }, partAt(i) - PART_FADE);
+            timeline.to(part, { opacity: 1, duration: PART_FADE }, partAt(i));
+          });
 
           // 1. The cohort rises out of the ground strictly in order, one at a time: the centre, then cells 1 to 6
           //    clockwise, each with its number; each cell's invitation lands within its own slot.
@@ -385,8 +378,8 @@ export function useRoadmapMotion() {
           timeline.to([...marks, ...details], { opacity: 0, duration: T.annotationsOut.duration }, T.annotationsOut.at);
           timeline.to(solid, { x: 0, z: 0, duration: T.back.duration, ease: TURN_EASE }, T.back.at);
           timeline.to(midline, { x: 0, z: 0, duration: T.back.duration, ease: TURN_EASE }, T.back.at);
-          timeline.to(camera, { ...pose(PROFILE), duration: T.flatten.duration, ease: TURN_EASE }, T.flatten.at);
-          timeline.to(bills, { ...facing(PROFILE, STORY - 1), duration: T.flatten.duration, ease: TURN_EASE }, T.flatten.at);
+          timeline.to(camera, { ...pose(profile), duration: T.flatten.duration, ease: TURN_EASE }, T.flatten.at);
+          timeline.to(bills, { ...facing(profile, STORY - 1), duration: T.flatten.duration, ease: TURN_EASE }, T.flatten.at);
           timeline.to([...DIMENSIONS.flatMap(columnFaces), ...caps], { opacity: 0, duration: 0.3 }, T.collapse.at + T.collapse.duration - 0.3);
           timeline.to(chart, { opacity: 1, duration: T.chartIn.duration }, T.chartIn.at);
           timeline.to([...faces(base!), ground], { opacity: 0, duration: T.baseOut.duration }, T.baseOut.at);
@@ -400,6 +393,7 @@ export function useRoadmapMotion() {
           timeline.set(texts[BLOCKS - 1]!, { opacity: 1 }, TOTAL);
 
           // Other triggers on the page (the climb, heading reveals) measure again with the pin in place.
+          el.toggleAttribute(READY_ATTR, held === "sticky");
           ScrollTrigger.refresh();
           // Only what the timeline animates: the places on inline styles (target, prisms) are never touched.
           const touched = [
@@ -414,6 +408,7 @@ export function useRoadmapMotion() {
             ground!,
             chart!,
             ...texts,
+            ...parts3,
             ...cells,
             ...stretches,
             ...slabs,
@@ -428,27 +423,10 @@ export function useRoadmapMotion() {
             timeline.scrollTrigger?.kill(true);
             timeline.kill();
             gsap.set(touched, { clearProps: "all" });
+            el.removeAttribute(READY_ATTR);
             ScrollTrigger.refresh();
           };
-          return;
         }
-
-        const rises = texts.map((text) =>
-          gsap.from(text, {
-            y: ROADMAP_RISE.risePx,
-            opacity: 0,
-            duration: ROADMAP_RISE.durationS,
-            ease: "power2.out",
-            scrollTrigger: { trigger: text, start: "top 92%", once: true },
-          }),
-        );
-        undo = () => {
-          for (const t of rises) {
-            t.scrollTrigger?.kill();
-            t.kill();
-          }
-          gsap.set(texts, { clearProps: "transform,opacity" });
-        };
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -457,7 +435,7 @@ export function useRoadmapMotion() {
       cancelled = true;
       undo?.();
     };
-  }, [enabled, mode]);
+  }, [enabled, shape, held]);
 
-  return { stage, reserve, mode, layout };
+  return { stage, reserve, mode, layout, shape };
 }

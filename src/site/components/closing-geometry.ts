@@ -9,6 +9,8 @@ const SEED = 11;
 
 /** The dots behind the questions. */
 export const FIELD_COUNT = 397;
+/** On touch and small screens, 60% as many. */
+export const FIELD_COUNT_SMALL = 238;
 /** Dots in rows this far apart leave no gap at this radius (px). */
 export const COVER = (step: number) => step / Math.sqrt(3) + 0.6;
 
@@ -23,9 +25,8 @@ export interface Field {
   stagger: Float32Array;
 }
 
-export function makeField(seed = SEED): Field {
+export function makeField(seed = SEED, count: number = FIELD_COUNT): Field {
   const r = prng(seed);
-  const count = FIELD_COUNT;
   // Spread evenly: one to a cell of a loose grid, in a shuffled order.
   const across = Math.ceil(Math.sqrt(count * 1.6));
   const down = Math.ceil(count / across);

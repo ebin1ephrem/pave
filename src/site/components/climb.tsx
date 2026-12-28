@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef } from "react";
 import { cn } from "@/lib/utils";
 import { CLIMB_RESERVE_ATTR, useClimbMotion, type ClimbMode } from "@/site/motion/climb-motion";
 import { BAND_STEPS, STEPS, bandOf, type BandIndex } from "./climb-geometry";
@@ -115,40 +115,18 @@ function RowText({ band }: { band: BandIndex }) {
   );
 }
 
-/** The list of the three groups. On small screens and touch, a row can be picked to pick out its columns. */
-function ClimbRows({ mode, picked, onPick }: { mode: ClimbMode; picked: BandIndex | null; onPick: (band: BandIndex | null) => void }) {
-  const row = (band: BandIndex, children: ReactNode) => (
-    <li key={band} data-climb-row={band + 1} className="climb-row border-t border-line first:border-t-0">
-      {children}
-    </li>
-  );
+/** The list of the three groups. */
+function ClimbRows({ mode }: { mode: ClimbMode }) {
   return (
     <ol data-climb-rows="" className={cn("max-w-[440px]", mode === "pin" ? "mt-6" : "mt-8")}>
-      {([0, 1, 2] as const).map((band) =>
-        mode === "rise"
-          ? row(
-              band,
-              <button
-                type="button"
-                aria-pressed={picked === band}
-                onClick={() => onPick(band)}
-                onFocus={() => onPick(band)}
-                onBlur={(e) => {
-                  if (!e.currentTarget.closest("ol")?.contains(e.relatedTarget as Node | null)) onPick(null);
-                }}
-                className="block w-full cursor-pointer py-4 pl-4 text-left"
-              >
-                <RowText band={band} />
-              </button>,
-            )
-          : row(
-              band,
-              // Pinned, the rows are tighter so the stage fits a 700px-high screen.
-              <div className={cn("pl-4", mode === "pin" ? "py-2" : "py-4")}>
-                <RowText band={band} />
-              </div>,
-            ),
-      )}
+      {([0, 1, 2] as const).map((band) => (
+        <li key={band} data-climb-row={band + 1} className="climb-row border-t border-line first:border-t-0">
+          {/* Pinned, the rows are tighter so the stage fits a 700px-high screen. */}
+          <div className={cn("pl-4", mode === "pin" ? "py-2" : "py-4")}>
+            <RowText band={band} />
+          </div>
+        </li>
+      ))}
     </ol>
   );
 }
@@ -156,43 +134,41 @@ function ClimbRows({ mode, picked, onPick }: { mode: ClimbMode; picked: BandInde
 export function Climb({ shaded = CLIMB_SHADED }: { shaded?: boolean }) {
   const stage = useRef<HTMLDivElement>(null);
   const reserve = useRef<HTMLDivElement>(null);
-  const rows = useRef<HTMLDivElement>(null);
-  const { mode } = useClimbMotion(stage, reserve);
-  const [picked, setPicked] = useState<BandIndex | null>(null);
-  const active = mode === "rise" ? picked : null;
-
-  // A tap or click anywhere outside the list clears the picked row. No position is read.
-  useEffect(() => {
-    if (active === null) return;
-    const clear = (e: Event) => {
-      if (!rows.current?.contains(e.target as Node)) setPicked(null);
-    };
-    document.addEventListener("click", clear);
-    return () => document.removeEventListener("click", clear);
-  }, [active]);
+  const { mode, layout } = useClimbMotion(stage, reserve);
+  const portrait = mode === "pin" && layout === "portrait";
+  const words = (
+    <>
+      <h2 id="climb-heading" className="climb-heading display-md">
+        {CLIMB_HEADING}
+      </h2>
+      <p className="lede mt-5">{CLIMB_SENTENCE}</p>
+    </>
+  );
 
   return (
     <section
       aria-labelledby="climb-heading"
       data-climb-mode={mode}
-      data-climb-focus={active === null ? undefined : active + 1}
       data-climb-shaded={shaded ? "" : undefined}
     >
+      {/* In portrait the words come first and scroll by; the stage is the staircase over the list. */}
+      {portrait && (
+        <div data-stage-intro="" className="page-shell">
+          {words}
+        </div>
+      )}
       <div
         ref={stage}
         className={cn(
-          "page-shell grid items-center gap-10 lg:gap-16",
+          "climb-stage page-shell grid items-center gap-10 lg:gap-16",
           // Pinned: a narrow text column and the scene takes the rest; less padding so the stage fits a
           // 700px-high screen (see climb-motion.tsx).
           mode === "pin" ? "lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] py-8" : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] py-16 md:py-24",
         )}
       >
-        <div ref={rows} className="max-w-[520px]">
-          <h2 id="climb-heading" className="climb-heading display-md">
-            {CLIMB_HEADING}
-          </h2>
-          <p className="lede mt-5">{CLIMB_SENTENCE}</p>
-          <ClimbRows mode={mode} picked={active} onPick={setPicked} />
+        <div className="climb-words max-w-[520px]">
+          {portrait ? null : words}
+          <ClimbRows mode={mode} />
         </div>
         {/* Pinned: centred in its column, then moved right (climb-shift in index.css) so the staircase
             sits centred between the text column and the window's edge. */}
