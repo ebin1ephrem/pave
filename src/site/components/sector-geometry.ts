@@ -1,45 +1,25 @@
 /**
- * The shapes of the four sector drawings (sector-drawings.tsx), in units of their 480 x 400 box, and how each
- * is put together (src/site/motion/sector-motion.tsx). Pure numbers, no DOM.
+ * The shapes and the look of the four sector objects (sector-drawings.tsx), each a model of hexagonal prisms in
+ * CSS 3D, in units of their 480 x 400 box; and how much scrolling each takes (src/site/motion/sector-motion.tsx).
+ * Pure numbers, no DOM.
  */
 export const VIEW = { width: 480, height: 400 } as const;
-
+export type Sector = "incubators" | "accelerators" | "universities" | "government";
 export type Point = readonly [number, number];
-export const pointsOf = (points: readonly Point[]) => points.map(([x, y]) => `${round(x)},${round(y)}`).join(" ");
-const round = (n: number) => Math.round(n * 10) / 10;
-
-/** A hexagonal slab seen from above: its top, its three near sides from left to right, and its near rim. */
-export function slab(cx: number, cy: number, r: number, h: number, squash: number) {
-  const top = Array.from({ length: 6 }, (_, i): Point => [cx + r * Math.cos((i * Math.PI) / 3), cy + r * squash * Math.sin((i * Math.PI) / 3)]);
-  const rim = [top[3]!, top[2]!, top[1]!, top[0]!];
-  const down = ([x, y]: Point): Point => [x, y + h];
-  return { top, rim, sides: [0, 1, 2].map((i): Point[] => [rim[i]!, rim[i + 1]!, down(rim[i + 1]!), down(rim[i]!)]) };
-}
-
-/** Incubators: six cells round a centre one, far to near. `from` is the way each slides in from. */
-export const CELL = { r: 70, h: 28, squash: 0.56, gap: 5, slide: 96, near: 12 } as const;
-export const CELLS = (() => {
-  const reach = Math.sqrt(3) * CELL.r + CELL.gap;
-  const around = Array.from({ length: 6 }, (_, i) => {
-    const turn = Math.PI / 6 + (i * Math.PI) / 3;
-    const [dx, dy] = [Math.cos(turn), Math.sin(turn) * CELL.squash];
-    return { x: 240 + reach * dx, y: 186 + reach * dy, from: [dx, dy] as Point, order: i + 1 };
-  });
-  return [{ x: 240, y: 186, from: [0, 0] as Point, order: 0 }, ...around].sort((a, b) => a.y - b.y);
-})();
 
 /**
- * Accelerators: a lightbulb of hexagonal prisms in CSS 3D. Everything about its LOOK is here, and only here:
- * the drawing hands it to the styles as custom properties (`side` is --bulb-side), the motion reads the angles.
+ * The LOOK of all four, and only here: `base` is the lightbulb's and everyone's, the others say where they differ.
+ * The drawing hands it to the styles as custom properties (`side` is --model-side), the motion reads the angles.
  * Tones and alphas are percentages of the theme's own colours, lengths are units (400 to the drawing's height).
  */
-export const BULB_LOOK = {
+const base = {
   // Camera, degrees and units.
   tilt: 24, // how far it looks down
-  turnFrom: 30, // the object's turn when its card starts to rise
+  turnFrom: 30, // the object's turn when its assembly starts
   turn: 42, // and when it is finished: three sides in view, in three tones
   perspective: 1200,
   scale: 1.12,
+  foot: 136, // where the ground under its middle is, below the middle of the drawing
   // Faces: how much of the white shows (the rest is see-through), and how much ink is in it.
   top: 54,
   side: 52,
@@ -48,76 +28,127 @@ export const BULB_LOOK = {
   light: 52, // where the light comes from: degrees to the left of the viewer
   sheen: 42, // white along each side's upper edge, fading down
   under: 9, // ink there instead, where a wider slab above throws its shade
-  ring: 12, // more ink in the screw's rings
+  ring: 12, // more ink in the darker slabs (the bulb's screw)
   // Edges, 1px and white: along each side's top, and half as strong down its corners.
   edge: 60,
-  // Lime, once it is lit: the rim light round each glass slab's top, and what the top itself takes on.
+  // Lime, once it is lit: the rim light round a slab's top, and what the top itself takes on.
   rim: 45,
   rimWidth: 3.5, // px, seen at a slant: under half of it shows
   inset: 2, // the rim light's way in from the edge, units
   tint: 9,
-  wire: 38, // the filament before it is lit
+  wire: 38, // the bulb's filament before it is lit
   halo: 38, // the soft light round it
+  limeShade: 35, // how much of a side's shade (percent) a lit lime side keeps
   // On the ground.
   shadow: 20,
-  // How each slab arrives: from this far up (units), turned and tipped by this much (degrees).
+  shadowWidth: 190,
+  shadowDepth: 52,
+  // How a slab arrives: from this far up (units), turned and tipped by this much (degrees).
   drop: 40,
   twist: 34,
   tip: 9,
-  // Once it is whole: each slab drifts up and down by this much (px either way) and turns by this much (degrees
-  // either way), a wave every `period` seconds, each slab `phase` seconds behind the one under it.
+  // Once it is whole: each piece drifts up and down by this much (px either way) and turns by this much (degrees
+  // either way), a wave every `period` seconds, each step up (or out) `phase` seconds behind the one before.
   drift: 2,
   sway: 0.5,
   period: 6,
   phase: 0.3,
-  // The filament and the rim light dim by this much (percent) and come back, every `breathPeriod` seconds.
+  // The lime dims by this much (percent) and comes back, every `breathPeriod` seconds.
   breath: 8,
   breathPeriod: 4,
-} as const;
-
-/** The sides of a slab that ever face the viewer: the other two stay behind, however far it is turned. */
-export const BULB_SIDES = [0, 1, 4, 5] as const;
-/** How much ink is in a side (percent), by how far it is turned from the light. */
-export const inkOf = (side: number): number => {
-  const { turn, light, shadeLit, shadeDark } = BULB_LOOK;
-  const away = Math.min(1, (1 - Math.cos(((side * 60 + turn - light) * Math.PI) / 180)) / 1.2);
-  return Math.round((shadeLit + (shadeDark - shadeLit) * away) * 10) / 10;
 };
+export type Look = Readonly<typeof base>;
+export const SECTOR_LOOK: { base: Look } & Record<Sector, Partial<Look>> = {
+  base,
+  accelerators: {},
+  incubators: { tilt: 34, turnFrom: 40, turn: 50, scale: 1.1, foot: 12, twist: 0, tip: 0, shadowWidth: 410, shadowDepth: 250, shadow: 14 },
+  universities: { tilt: 22, scale: 1.2, foot: 62, shadowWidth: 250, shadowDepth: 96 },
+  government: { turnFrom: 8, turn: 20, scale: 1.15, foot: 70, twist: 12, tip: 4, shadowWidth: 420, shadowDepth: 130 },
+};
+export const lookOf = (sector: Sector): Look => ({ ...base, ...SECTOR_LOOK[sector] });
 
 /**
- * The lightbulb's scroll, in screens. It is put together from its card's top at `start` of the window's height,
- * over `build` (2.5 times the 0.65 the other cards take), most of it with the card already held; then it stays
- * whole for `hold` before the next card starts to cover it. The space that takes is .sector-slot:has(.bulb)::after
- * in index.css and home-touch.css: build + hold, less the way up to the card's place (0.19 and 20px) and the
- * 0.4 below every card.
+ * The scroll of every card, in screens. Its object is put together from the card's top at `start` of the window's
+ * height, over `build` (1.8 times the 0.65 it took when it had to be finished as the card came to rest), so
+ * partly with the card already held; then it stays whole for `hold` before the next card starts to cover it. The
+ * space that takes is .sector-slot::after in index.css and home-touch.css: build + hold, less the way up to the
+ * card's place (0.19 and 20px) and the 0.4 below every card.
  */
-export const BULB_SCROLL = { start: 0.55, build: 1.6, hold: 1.25 } as const;
+export const SECTOR_SCROLL = { start: 0.55, build: 1.125, hold: 0.4 } as const;
 
-/** The slabs, from the foot of the screw to the cap: radius and height, and where each stands. */
-export const BULB = (() => {
-  const parts: { part: "screw" | "neck" | "dome" | "cap"; r: number; h: number; gap: number }[] = [
-    { part: "screw", r: 24, h: 9, gap: 0 },
-    { part: "screw", r: 41, h: 12, gap: 1 },
-    { part: "screw", r: 43, h: 12, gap: 4 },
-    { part: "screw", r: 43, h: 12, gap: 4 },
-    { part: "neck", r: 47, h: 18, gap: 4 },
-    { part: "neck", r: 57, h: 18, gap: 1 },
-    { part: "dome", r: 73, h: 18, gap: 1 },
-    { part: "dome", r: 90, h: 19, gap: 1 },
-    { part: "dome", r: 102, h: 20, gap: 1 },
-    { part: "dome", r: 109, h: 21, gap: 1 },
-    { part: "dome", r: 110, h: 21, gap: 1 },
-    { part: "dome", r: 104, h: 20, gap: 1 },
-    { part: "dome", r: 92, h: 18, gap: 1 },
-    { part: "dome", r: 74, h: 15, gap: 1 },
-    { part: "cap", r: 49, h: 11, gap: 1 },
-  ];
-  let foot = 0;
-  return parts.map(({ gap, ...p }) => {
+/** One hexagonal prism of a model: where its middle stands, corner to centre, and height. */
+export interface Piece {
+  x?: number;
+  y?: number;
+  z: number;
+  r: number;
+  h: number;
+  /** Turned about its middle (degrees), after being stretched along and across. */
+  spin?: number;
+  stretch?: Point;
+  /** Steps after the first in the idle wave. */
+  beat: number;
+  kind?: string;
+  /** Darker (the bulb's screw), or shaded by a wider piece above it. */
+  ring?: boolean;
+  under?: boolean;
+  /** Grows out of the ground instead of coming down. */
+  grow?: boolean;
+  /** Has the lime rim light. */
+  rim?: boolean;
+  /** The lime prism that lights up in it or over it; `z` from the piece's own foot. */
+  lime?: { z: number; r: number; h: number };
+}
+
+const round = (n: number) => Math.round(n * 100) / 100;
+const rad = (degrees: number) => (degrees * Math.PI) / 180;
+/** The direction a side faces, in degrees round from the viewer to the left. Side k of a prism is 60k round. */
+export function facing(side: number, { spin = 0, stretch: [sx, sy] = [1, 1] }: Pick<Piece, "spin" | "stretch"> = {}): number {
+  const a = rad(side * 60);
+  return (Math.atan2(Math.sin(a) / sx, Math.cos(a) / sy) * 180) / Math.PI + spin;
+}
+/** The sides of a piece that ever face the viewer; the others stay behind, however far it is turned. The margin is
+ *  for the perspective, which shows a little more of a piece that is off the middle. */
+export const sidesOf = (look: Look, piece?: Pick<Piece, "spin" | "stretch">): number[] =>
+  [0, 1, 2, 3, 4, 5].filter((k) => [look.turnFrom, look.turn].some((turn) => [-1, 0, 1].some((way) => Math.cos(rad(facing(k, piece) + turn + way * look.twist)) > -0.17)));
+/** How much ink is in a side (percent), by how far it is turned from the light. */
+export function inkOf(look: Look, side: number, piece?: Pick<Piece, "spin" | "stretch">): number {
+  const away = Math.min(1, (1 - Math.cos(rad(facing(side, piece) + look.turn - look.light))) / 1.2);
+  return Math.round((look.shadeLit + (look.shadeDark - look.shadeLit) * away) * 10) / 10;
+}
+
+/** Slabs one on another: each has its height and the gap under it. */
+function stack<T extends { h: number; gap: number }>(slabs: readonly T[], from = 0) {
+  let foot = from;
+  return slabs.map(({ gap, ...slab }) => {
     const z = foot + gap;
-    foot = z + p.h;
-    return { ...p, z };
+    foot = z + slab.h;
+    return { ...slab, z };
   });
+}
+/** Lime that covers a piece as it lights up: a hair larger, so that the two never share a face. */
+const cover = (r: number, h: number) => ({ z: -0.4, r: r + 0.6, h: h + 0.8 });
+
+/** Accelerators: a lightbulb, from the foot of the screw to the cap. */
+export const BULB: Piece[] = (() => {
+  const parts: { kind: "screw" | "neck" | "dome" | "cap"; r: number; h: number; gap: number }[] = [
+    { kind: "screw", r: 24, h: 9, gap: 0 },
+    { kind: "screw", r: 41, h: 12, gap: 1 },
+    { kind: "screw", r: 43, h: 12, gap: 4 },
+    { kind: "screw", r: 43, h: 12, gap: 4 },
+    { kind: "neck", r: 47, h: 18, gap: 4 },
+    { kind: "neck", r: 57, h: 18, gap: 1 },
+    { kind: "dome", r: 73, h: 18, gap: 1 },
+    { kind: "dome", r: 90, h: 19, gap: 1 },
+    { kind: "dome", r: 102, h: 20, gap: 1 },
+    { kind: "dome", r: 109, h: 21, gap: 1 },
+    { kind: "dome", r: 110, h: 21, gap: 1 },
+    { kind: "dome", r: 104, h: 20, gap: 1 },
+    { kind: "dome", r: 92, h: 18, gap: 1 },
+    { kind: "dome", r: 74, h: 15, gap: 1 },
+    { kind: "cap", r: 49, h: 11, gap: 1 },
+  ];
+  return stack(parts).map((s, i) => ({ ...s, beat: i, ring: s.kind === "screw", under: (parts[i + 1]?.r ?? 0) > s.r, rim: s.kind === "dome" || s.kind === "cap" }));
 })();
 
 /** The filament, standing on the bulb's axis: across, and up from the foot. Two wires out of the neck and the
@@ -126,39 +157,79 @@ export const FILAMENT: readonly Point[] = [[-15, 82], [-38, 170], [-26, 214], [-
 export const FILAMENT_HALF = 50;
 export const FILAMENT_PATH = `M${FILAMENT.map(([x, z]) => `${x} ${-z}`).join(" L")}`;
 const [WIRE_FOOT, WIRE_HEAD] = [Math.min(...FILAMENT.map((p) => p[1])), Math.max(...FILAMENT.map((p) => p[1])) + 10];
-export const holdsFilament = (s: { z: number; h: number }) => s.z + s.h > WIRE_FOOT && s.z < WIRE_HEAD;
+export const holdsFilament = (s: Pick<Piece, "z" | "h">) => s.z + s.h > WIRE_FOOT && s.z < WIRE_HEAD;
 
-/** Universities: the band, and the board that tilts down onto it. */
-export const CAP = { squash: 0.42, band: { y: 246, r: 88, h: 64 }, board: { y: 228, half: 182, thick: 11 }, open: 36, lift: 20, steps: 8 } as const;
-/** The board tipped up by `tilt` degrees about its near corner and lifted: its top and its two near edges. */
-export function boardAt(tilt: number, lift: number) {
-  const { half, thick, y } = CAP.board;
-  const a = (tilt * Math.PI) / 180;
-  const rise = Math.sqrt(1 - CAP.squash ** 2);
-  const put = (x: number, z: number, under: number): Point => {
-    const back = half - z;
-    const height = back * Math.sin(a) - under * Math.cos(a);
-    const depth = half - back * Math.cos(a) - under * Math.sin(a);
-    return [240 + x, y + depth * CAP.squash - (height + lift) * rise];
-  };
-  const [left, near, right, far] = ([[-half, 0], [0, half], [half, 0], [0, -half]] as const).map(([x, z]) => [put(x, z, 0), put(x, z, thick)] as const) as [Edge, Edge, Edge, Edge];
-  return { top: [left[0], near[0], right[0], far[0]], left: [left[0], near[0], near[1], left[1]], right: [near[0], right[0], right[1], near[1]], rim: [left[0], near[0], right[0]] };
-}
-type Edge = readonly [Point, Point];
-/** The poses from open to shut: slow to leave, quicker as it falls. */
-export const BOARD_POSES = Array.from({ length: CAP.steps + 1 }, (_, i) => {
-  const left = 1 - (i / CAP.steps) ** 1.7;
-  return boardAt(CAP.open * left, CAP.lift * left);
-});
-/** The cord leaves the button, crosses the board to its near right edge, and hangs. */
-export const TASSEL = { from: [240, 228] as Point, edge: [378, 246.5] as Point, drop: 78 } as const;
+/** Incubators: a honeycomb, side to side: the centre cell, six round it, and twelve round those, lower and lower.
+ *  `wave` is how far out a cell is: 0 to 3, the outer ring being nearer at its flats than at its corners. */
+export const COMB = { r: 36, gap: 3, heights: [84, 58, 34, 22], uneven: [0, 9, -7, 5, -10, 6] } as const;
+export const CELLS: (Piece & { wave: number })[] = (() => {
+  const step = Math.sqrt(3) * COMB.r + COMB.gap;
+  const at = (wave: number, i: number, away: number, angle: number) => ({
+    x: round(-Math.sin(rad(angle)) * away),
+    y: round(Math.cos(rad(angle)) * away),
+    z: 0,
+    r: COMB.r,
+    h: COMB.heights[wave]! + (wave ? Math.round(COMB.uneven[(i * 5 + wave) % 6]! * (wave > 1 ? 0.6 : 1)) : 0),
+    beat: round(wave * 2 + i * 0.25),
+    grow: true,
+    wave,
+  });
+  const rings = [
+    { wave: 1, away: step, from: 0 },
+    { wave: 2, away: Math.sqrt(3) * step, from: 30 },
+    { wave: 3, away: 2 * step, from: 0 },
+  ];
+  const centre = { ...at(0, 0, 0, 0), rim: true, lime: { z: 3, r: 22, h: COMB.heights[0] - 6 } };
+  return [centre, ...rings.flatMap(({ wave, away, from }) => Array.from({ length: 6 }, (_, i) => ({ ...at(wave, i, away, from + i * 60), rim: wave === 1 })))];
+})();
 
-/** Government and donor programs: three steps, five columns, the beam and the pediment. */
-export const HALL = (() => {
-  const steps = [0, 1, 2].map((i) => ({ x: 240 - (178 - i * 17), width: 2 * (178 - i * 17), y: 340 - i * 23, h: 17, lip: 10 }));
-  const floor = steps[2]!.y - 5;
-  const columns = Array.from({ length: 5 }, (_, i) => ({ x: 240 + (i - 2) * 56, top: floor - 144, h: 144 }));
-  const beam = { x: 240 - 138, width: 276, y: floor - 144 - 20, h: 20 };
-  const eaves = beam.y - 9;
-  return { steps, floor, columns, beam, eaves, half: 152, peak: eaves - 66 };
+/** Universities: a graduation cap. The crown, the board (a slab stretched across, one corner to the viewer), its
+ *  button and cord, and the tassel hanging off the board's near right corner. */
+export const CAP = { crown: 4, board: { r: 128, stretch: [1, 1.42] as Point, spin: 60 }, links: 5 } as const;
+export const CROWN: Piece[] = stack([90, 87, 84, 81].map((r) => ({ r, h: 19, gap: 1 }))).map((s, i) => ({ ...s, beat: i, kind: "crown", under: i === CAP.crown - 1 }));
+const boardFoot = CROWN.at(-1)!.z + CROWN.at(-1)!.h + 1;
+export const BOARD: Piece = { ...CAP.board, z: boardFoot, h: 9, beat: CAP.crown, kind: "board", rim: true };
+/** Where the tassel hangs: just off the corner, level with the top of the board. */
+export const HANG = (() => {
+  const { r, stretch, spin } = CAP.board;
+  const [cx, cy] = [Math.cos(rad(-60)) * r * stretch[0] * 1.04, Math.sin(rad(-60)) * r * stretch[1] * 1.04];
+  const [s, c] = [Math.sin(rad(spin)), Math.cos(rad(spin))];
+  return { x: round(cx * c - cy * s), y: round(cx * s + cy * c), z: BOARD.z + BOARD.h + 3 };
+})();
+export const TRIM: Piece[] = (() => {
+  const top = BOARD.z + BOARD.h + 1.2;
+  const long = Math.hypot(HANG.x, HANG.y);
+  const r = 20;
+  const from = 14;
+  const mid = (long + from) / 2 / long;
+  return [
+    { kind: "cord", x: round(HANG.x * mid), y: round(HANG.y * mid), z: top, r, h: 2, spin: round((Math.atan2(HANG.y, HANG.x) * 180) / Math.PI), stretch: [round((long - from) / (2 * r)), 0.13] as Point, beat: CAP.crown, lime: cover(r, 2) },
+    { kind: "button", z: top, r: 11, h: 6, beat: CAP.crown, lime: cover(11, 6) },
+  ];
+})();
+/** The tassel's links, down from where it hangs: a knot, then ever wider. */
+export const TASSEL: Piece[] = (() => {
+  let foot = 0;
+  return [{ r: 5, h: 15 }, { r: 8, h: 8 }, { r: 6.5, h: 14 }, { r: 8, h: 14 }, { r: 9.5, h: 14 }].map(({ r, h }, i) => {
+    foot -= h + (i ? 1.4 : 0);
+    return { kind: "link", z: round(foot), r, h, beat: CAP.crown + 0.6 + i * 0.6, lime: cover(r, h) };
+  });
+})();
+
+/** Government and donor programs: a columned hall. Every slab of it is stretched along the front. */
+export const HALL: { steps: Piece[]; columns: Piece[]; roof: Piece[] } = (() => {
+  const long: Point = [1.62, 0.72];
+  const steps = stack([108, 99, 90].map((r) => ({ r, h: 12, gap: 1 }))).map((s, i) => ({ ...s, kind: "step", stretch: long, beat: i }));
+  const floor = steps[2]!.z + 12;
+  const columns = Array.from({ length: 6 }, (_, i): Piece => ({ kind: "column", x: (i - 2.5) * 38, y: 0, z: floor + 2.5, r: 11, h: 92, beat: round(3 + i * 0.25), grow: true, under: true }));
+  const roof = stack(
+    [
+      { kind: "band", r: 78, h: 6, gap: 3, under: true, lime: cover(78, 6) },
+      { kind: "beam", r: 90, h: 15, gap: 1.6, rim: true },
+      { kind: "pediment", r: 70, h: 9, gap: 1, rim: true },
+      { kind: "crest", r: 44, h: 8, gap: 1, rim: true },
+    ],
+    floor + 2.5 + 92,
+  ).map((s, i) => ({ ...s, stretch: long, beat: 5 + i }));
+  return { steps, columns, roof };
 })();

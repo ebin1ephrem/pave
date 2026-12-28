@@ -4,16 +4,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import Home from "@/site/pages/home";
-import { BUILD, IDLE_ATTR, START, idleFor } from "@/site/motion/sector-motion";
+import { BUILD, IDLE_ATTR, idleFor } from "@/site/motion/sector-motion";
 import { SectorDrawing, type Sector } from "./sector-drawings";
-import { BOARD_POSES, BULB, BULB_LOOK, BULB_SCROLL, BULB_SIDES, CELLS, FILAMENT, HALL, holdsFilament, inkOf } from "./sector-geometry";
+import { BOARD, BULB, CELLS, COMB, CROWN, FILAMENT, HALL, SECTOR_LOOK, SECTOR_SCROLL, TASSEL, TRIM, facing, holdsFilament, inkOf, lookOf, sidesOf, type Piece } from "./sector-geometry";
 
 const read = (...p: string[]) => readFileSync(join(__dirname, "..", "..", ...p), "utf8").replace(/\r\n/g, "\n");
 const css = read("index.css");
-const [block, bulbCss] = css.slice(css.indexOf("/* The sector cards (src/site/components/sector-cards.tsx)"), css.indexOf("/* The home page's ending (src/site/components/closing.tsx)")).split("/* The Accelerators' lightbulb:") as [string, string];
+const [block, modelCss] = css.slice(css.indexOf("/* The sector cards (src/site/components/sector-cards.tsx)"), css.indexOf("/* The home page's ending (src/site/components/closing.tsx)")).split("/* The sector objects:") as [string, string];
 const page = renderToStaticMarkup(<MemoryRouter><Home /></MemoryRouter>);
 const cards = [...page.matchAll(/<a [^>]*data-sector-card=""[^>]*>[\s\S]*?<\/a>/g)].map((m) => m[0]);
 const SECTORS: Sector[] = ["incubators", "accelerators", "universities", "government"];
+const FACES = ".rp-face:not(.model-lime .rp-face)";
 
 describe("the sector cards", () => {
   it("keep their four titles and lines, word for word, each card one link, and nothing else to read", () => {
@@ -51,243 +52,333 @@ describe("the sector cards", () => {
   });
 });
 
-describe("the drawings", () => {
-  it("each have under 150 elements and are finished as they stand, without motion", () => {
-    for (const sector of SECTORS.filter((s) => s !== "accelerators")) {
-      const svg = renderToStaticMarkup(<SectorDrawing sector={sector} />);
-      expect(svg.match(/<(?!\/)/g)!.length, sector).toBeLessThan(150);
-      expect(svg, sector).not.toMatch(/opacity|transform|style=|NaN/);
-    }
+type Values = Record<string, unknown>;
+type Tween = { id: string; from: Values; to: Values; at: number; end: number };
+const html = Object.fromEntries(SECTORS.map((s) => [s, renderToStaticMarkup(<SectorDrawing sector={s} />)])) as Record<Sector, string>;
+/** The pieces of each object as they are drawn: from the ground up, or from the centre out. */
+const PIECES: Record<Sector, Piece[]> = {
+  incubators: CELLS,
+  accelerators: BULB,
+  universities: [...CROWN, BOARD, ...TRIM, ...TASSEL],
+  government: [...HALL.steps, ...HALL.columns, ...HALL.roof],
+};
+const BOX = { closest: () => ({ clientWidth: 960, clientHeight: 800 }) }; // twice the size of the numbers
+
+/** What a timeline is told to do, by the names of the parts. */
+function tweensOf(sector: Sector): Tween[] {
+  const tweens: Tween[] = [];
+  const note = (target: unknown, from: Values, to: Values, at: number) => {
+    for (const t of [target].flat(3)) tweens.push({ id: String(t), from, to, at, end: at + (to.duration as number) });
+  };
+  const links = sector === "universities" ? TASSEL.length : 0;
+  const cache = new Map<string, unknown[]>();
+  const parts = (name: string): unknown[] => {
+    if (!cache.has(name))
+      cache.set(name, Array.from({ length: html[sector].split(`data-part="${name}"`).length - 1 }, (_, i) => ({
+        toString: () => `${name}${i}`,
+        querySelectorAll: (q: string) => (name === "tassel" ? parts("slab").slice(-links) : [`${name}${i} ${q}`]),
+      })));
+    return cache.get(name)!;
+  };
+  const timeline = { fromTo: note, to: (t: unknown, to: Values, at: number) => note(t, {}, to, at) };
+  BUILD[sector](timeline as never, parts as never);
+  return tweens;
+}
+/** When each piece first shows, in the order they are drawn. */
+const arrivals = (sector: Sector) => PIECES[sector].map((_, i) => tweensOf(sector).find((t) => t.id === `slab${i} ${FACES}`)!.at);
+
+const rules = modelCss.replace(/^[\s\S]*?\*\//, "").replace(/\/\*[\s\S]*?\*\//g, "");
+const bodyOf = (selector: string) => rules.split("}").find((r) => r.split("{")[0]!.trim() === selector)?.split("{")[1] ?? "";
+const keyframes = (name: string) => rules.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?\\n {4}\\})\\s*\\n {2}\\}`))![1]!.replace(/\s+/g, " ").trim();
+const motion = read("site", "motion", "sector-motion.tsx");
+const nameOf = (n: string) => `--model-${n.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+
+describe.each(SECTORS)("the %s' object", (sector) => {
+  const look = lookOf(sector);
+  const tweens = tweensOf(sector);
+
+  it("is made of the roadmap's hexagonal prisms, at most 250 elements in all, with nothing to read", () => {
+    expect(html[sector].match(/<(?!\/)/g)!.length).toBeLessThanOrEqual(250);
+    const lime = PIECES[sector].filter((p) => p.lime).length;
+    expect(html[sector].match(/class="rp-prism rp-solid"/g)).toHaveLength(PIECES[sector].length + lime);
+    expect(html[sector].match(/data-part="slab"/g)).toHaveLength(PIECES[sector].length);
+    expect(html[sector]).not.toContain("NaN");
+    expect(html[sector].replace(/<[^>]+>/g, "")).toBe("");
   });
 
-  it("have the parts their stories need", () => {
-    expect(CELLS).toHaveLength(7);
-    expect(new Set(CELLS.filter((c) => c.order).map((c) => c.from.map((n) => n.toFixed(2)).join())).size).toBe(6);
-    expect(BOARD_POSES.at(-1)!.top[3]![1]).toBeGreaterThan(BOARD_POSES[0]!.top[3]![1]);
-    expect([HALL.steps.length, HALL.columns.length]).toEqual([3, 5]);
+  it("shows its sides in 3 or 4 distinct tones, the ones left out never facing the viewer", () => {
+    const tones = new Set<number>();
+    for (const p of PIECES[sector]) {
+      const seen = sidesOf(look, p);
+      for (const k of [0, 1, 2, 3, 4, 5].filter((k) => !seen.includes(k)))
+        for (const turn of [look.turnFrom, look.turn]) for (const way of [-1, 0, 1]) expect(Math.cos(((facing(k, p) + turn + way * look.twist) * Math.PI) / 180)).toBeLessThan(0);
+      if (p.spin === undefined && p.stretch === undefined) for (const k of seen) if (Math.cos(((facing(k, p) + look.turn) * Math.PI) / 180) > 0) tones.add(inkOf(look, k, p));
+    }
+    expect(tones.size).toBeGreaterThanOrEqual(3);
+    expect(tones.size).toBeLessThanOrEqual(4);
+    // Ink is never more than about half of a face, and the face is see-through.
+    for (const tone of tones) expect(tone + look.ring).toBeLessThan(60);
+    for (const alpha of [look.top, look.side]) expect(alpha).toBeLessThan(80);
   });
 
-  it("are finished exactly when the card is held: every tween ends by 1, and every part ends in its place", () => {
-    for (const sector of SECTORS) {
-      const svg = renderToStaticMarkup(<SectorDrawing sector={sector} />);
-      const ends: number[] = [];
-      const last = new Map<string, number>();
-      const note = (target: unknown, to: Record<string, unknown>, at: number) => {
-        ends.push(at + (to.duration as number));
-        for (const key of ["x", "y", "rotation", "strokeDashoffset", "z", "rotationX"]) if (key in to) last.set(`${(target as { id: string }[])[0]?.id ?? (target as { id: string }).id}.${key}`, to[key] as number);
-        if ("opacity" in to) expect(to.opacity, sector).toBe(1);
-      };
-      const timeline = { fromTo: (t: unknown, _: object, to: Record<string, unknown>, at: number) => note(t, to, at), to: (t: unknown, to: Record<string, unknown>, at: number) => note(t, to, at) };
-      const parts = (name: string) => Array.from({ length: svg.split(`data-part="${name}"`).length - 1 }, (_, i) => ({ id: `${name}${i}`, querySelector: (s: string) => ({ id: s }), querySelectorAll: (s: string) => [{ id: s }] }));
-      BUILD[sector](timeline as never, parts as never);
-      expect(Math.max(...ends), sector).toBeLessThanOrEqual(1 + 1e-9);
-      expect(Math.max(...ends), sector).toBeGreaterThan(0.95);
-      // The lightbulb's own turn ends at its camera's angle; everything else at 0.
-      for (const [key, value] of last) expect(value, `${sector} ${key}`).toBe(key === "object0.rotation" ? BULB_LOOK.turn : 0);
+  it("stands finished and lit without motion", () => {
+    expect(html[sector]).not.toMatch(/opacity|visibility|transform|data-model-idle/);
+    expect(html[sector]).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+    expect(page).toContain('data-sectors-mode="still"');
+  });
+
+  it("ends in its place by the end of its scroll, its lime last of all", () => {
+    expect(Math.max(...tweens.map((t) => t.end))).toBeCloseTo(1, 9);
+    const last = new Map<string, unknown>();
+    for (const t of [...tweens].sort((a, b) => a.at - b.at)) for (const key of ["z", "rotation", "rotationX", "rotationY", "opacity", "--grow"]) if (key in t.to) last.set(`${t.id}|${key}`, t.to[key]);
+    for (const [key, value] of last) expect(value, key).toBe(key === "object0|rotation" ? look.turn : /opacity|--grow/.test(key) ? 1 : 0);
+    const lit = tweens.filter((t) => /^(light|lime)\d/.test(t.id));
+    expect(lit.length).toBeGreaterThan(0);
+    const landed = Math.max(...tweens.filter((t) => /^(slab|tassel)\d/.test(t.id)).map((t) => t.end));
+    for (const t of lit) {
+      expect(t.at).toBeGreaterThanOrEqual(landed - 1e-9);
+      expect([t.from.opacity, t.to.opacity]).toEqual([0, 1]);
     }
+    expect(tweens.find((t) => t.id === "object0")).toMatchObject({ from: { rotation: look.turnFrom }, to: { rotation: look.turn, duration: 1 }, at: 0 });
+  });
+
+  it("fades only single faces, the shadow and the lights, never a piece or the object", () => {
+    for (const t of tweens.filter((t) => "opacity" in t.to)) expect(t.id).toMatch(/^(shadow\d+|light\d+|lime\d+ \.rp-face|slab\d+ \.rp-face:not\(\.model-lime \.rp-face\))$/);
+    PIECES[sector].forEach((_, i) => expect(tweens.filter((t) => t.id === `slab${i} ${FACES}`)).toHaveLength(1));
+  });
+
+  it("moves each piece one way only: out of the ground, or down from above, turning flat", () => {
+    PIECES[sector].forEach((p, i) => {
+      const own = tweens.filter((t) => t.id === `slab${i}`);
+      if (p.kind === "link") return expect(own).toEqual([]);
+      if (p.grow) {
+        expect(own).toHaveLength(1);
+        expect(own[0]!.to["--grow"]).toBe(1);
+        expect(own[0]!.from["--grow"]).toBeLessThan(0.05);
+        return;
+      }
+      const way = i % 2 ? -1 : 1;
+      expect((own[0]!.from.z as (i: number, s: unknown) => number)(0, BOX)).toBeCloseTo(look.drop * look.scale * 2, 6);
+      expect(own[1]!.from).toEqual({ rotation: way * look.twist, rotationX: way * look.tip });
+      for (const t of own) expect(t.to.ease).toBe("power2.out");
+    });
   });
 });
 
-describe("the Accelerators' lightbulb", () => {
-  const html = renderToStaticMarkup(<SectorDrawing sector="accelerators" />);
-  const rules = bulbCss.replace(/^[\s\S]*?\*\//, "").replace(/\/\*[\s\S]*?\*\//g, "");
-  const bodyOf = (selector: string) => rules.split("}").find((r) => r.split("{")[0]!.trim() === selector)?.split("{")[1] ?? "";
-  const keyframes = (name: string) => rules.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?\\n {4}\\})\\s*\\n {2}\\}`))![1]!.replace(/\s+/g, " ").trim();
+describe("the order each object is put together in", () => {
+  const rising = (list: number[]) => list.slice(1).forEach((at, i) => expect(at).toBeGreaterThan(list[i]!));
 
-  it("is a stack of the roadmap's hexagonal prisms, at most 250 elements in all", () => {
-    expect(html.match(/<(?!\/)/g)!.length).toBeLessThanOrEqual(250);
-    expect(html.match(/class="rp-prism rp-solid"/g)).toHaveLength(BULB.length);
-    expect(html.match(/rp-side-\d/g)).toHaveLength(BULB_SIDES.length * BULB.length);
-    // The two sides left out face away from the viewer all the way, however far a slab is turned.
-    for (const k of [0, 1, 2, 3, 4, 5].filter((k) => !(BULB_SIDES as readonly number[]).includes(k)))
-      for (const turn of [BULB_LOOK.turnFrom, BULB_LOOK.turn]) for (const twist of [-1, 0, 1]) expect(Math.cos(((k * 60 + turn + twist * BULB_LOOK.twist) * Math.PI) / 180)).toBeLessThan(0);
-    expect(html).not.toContain("NaN");
-    expect(html.replace(/<[^>]+>/g, "")).toBe("");
+  it("the honeycomb: a ripple from the centre cell outwards, 19 cells of different heights, the lime core in the first", () => {
+    expect(CELLS).toHaveLength(19);
+    expect(CELLS.map((c) => c.wave)).toEqual([0, ...[1, 2, 3].flatMap((w) => Array<number>(6).fill(w))]);
+    rising(arrivals("incubators"));
+    expect(CELLS.findIndex((c) => c.lime)).toBe(0);
+    expect(CELLS.filter((c) => c.lime)).toHaveLength(1);
+    expect(new Set(CELLS.map((c) => c.h)).size).toBeGreaterThan(5);
+    expect(Math.max(...CELLS.slice(1).map((c) => c.h))).toBeLessThan(CELLS[0]!.h);
+    // No two cells touch, and the core stays inside its cell.
+    CELLS.forEach((a, i) => CELLS.slice(i + 1).forEach((b) => expect(Math.hypot(a.x! - b.x!, a.y! - b.y!)).toBeGreaterThan(Math.sqrt(3) * COMB.r + 1)));
+    const { lime, h, r } = CELLS[0]!;
+    expect([lime!.r < r, lime!.z + lime!.h < h]).toEqual([true, true]);
   });
 
-  it("has a bulb's outline: 3 to 4 narrow rings, a neck of 2, a dome of 7 to 9 that grows then shrinks, and a cap", () => {
-    const of = (part: string) => BULB.filter((s) => s.part === part);
+  it("the lightbulb: screw, neck, dome, cap, each slab on the one below, as before", () => {
+    rising(arrivals("accelerators"));
+    const of = (kind: string) => BULB.filter((s) => s.kind === kind);
     expect([of("screw").length, of("neck").length, of("dome").length, of("cap").length]).toEqual([4, 2, 8, 1]);
-    expect(BULB.map((s) => s.part)).toEqual(["screw", "neck", "dome", "cap"].flatMap((p) => of(p).map((s) => s.part)));
+    expect(BULB.map((s) => s.kind)).toEqual(["screw", "neck", "dome", "cap"].flatMap((k) => of(k).map((s) => s.kind)));
     const dome = of("dome").map((s) => s.r);
     const widest = dome.indexOf(Math.max(...dome));
-    expect(widest).toBeGreaterThan(1);
-    expect(widest).toBeLessThan(dome.length - 2);
     dome.slice(1).forEach((r, i) => expect(Math.sign(r - dome[i]!)).toBe(i < widest ? 1 : -1));
     expect(of("cap")[0]!.r).toBeLessThan(dome.at(-1)!);
-    expect(Math.max(...of("screw").map((s) => s.r))).toBeLessThan(dome[widest]! / 2);
-    // Each stands on the one below, never in it: no two faces cross.
     BULB.slice(1).forEach((s, i) => expect(s.z).toBeGreaterThan(BULB[i]!.z + BULB[i]!.h));
+    // The filament, one piece to a slab, inside the glass.
+    const holding = BULB.filter(holdsFilament);
+    expect(html.accelerators.match(/class="rp-face model-wire"/g)).toHaveLength(holding.length);
+    for (const s of holding) expect(s.kind).not.toMatch(/screw|cap/);
+    for (const [x, z] of FILAMENT) expect(Math.abs(x)).toBeLessThan(BULB.filter((s) => s.z <= z).at(-1)!.r * 0.866);
   });
 
-  it("keeps the filament inside the glass, one piece to a slab", () => {
-    const holding = BULB.filter(holdsFilament);
-    expect(html.match(/class="rp-face bulb-wire"/g)).toHaveLength(holding.length);
-    for (const s of holding) expect(s.part).not.toMatch(/screw|cap/);
-    for (const [x, z] of FILAMENT) {
-      const around = BULB.filter((s) => s.z <= z).at(-1)!;
-      expect(Math.abs(x)).toBeLessThan(around.r * 0.866);
+  it("the graduation cap: the crown, the board last of the slabs, then its trim and the tassel, which swings and hangs", () => {
+    expect(CROWN).toHaveLength(4);
+    const at = arrivals("universities");
+    rising(at.slice(0, CROWN.length + 1));
+    const [crown, trim, tassel] = [at.slice(0, 4), at.slice(5, 7), at.slice(7)];
+    expect(Math.min(...trim)).toBeGreaterThan(at[4]!);
+    expect(at[4]).toBeGreaterThan(Math.max(...crown));
+    expect(Math.min(...tassel)).toBeGreaterThan(Math.max(...trim));
+    // A thin board, wider than it is deep, well over the crown.
+    expect(BOARD.h).toBeLessThan(CROWN[0]!.h);
+    expect(BOARD.r).toBeGreaterThan(1.3 * CROWN[0]!.r);
+    expect(BOARD.stretch![1] / BOARD.stretch![0]).toBeGreaterThan(1.2);
+    [...CROWN, BOARD].slice(1).forEach((s, i) => expect(s.z).toBeGreaterThan([...CROWN, BOARD][i]!.z + [...CROWN, BOARD][i]!.h));
+    // Every link is lime, and hangs under the one before.
+    for (const link of TASSEL) expect(link.lime).toBeDefined();
+    TASSEL.slice(1).forEach((l, i) => expect(l.z + l.h).toBeLessThan(TASSEL[i]!.z));
+    const swing = tweensOf("universities").filter((t) => t.id === "tassel0");
+    expect(swing.map((t) => t.to.rotationY)).toEqual([13, 0]);
+    expect(swing[0]!.from.rotationY).toBeLessThan(-45);
+    expect(swing[1]!.at).toBeCloseTo(swing[0]!.end, 9);
+  });
+
+  it("the hall: three steps, six columns one after another, then the roof with its lime band under the beam", () => {
+    expect([HALL.steps.length, HALL.columns.length]).toEqual([3, 6]);
+    rising(arrivals("government"));
+    expect(HALL.roof.map((s) => s.kind)).toEqual(["band", "beam", "pediment", "crest"]);
+    expect(HALL.roof.filter((s) => s.lime).map((s) => s.kind)).toEqual(["band"]);
+    HALL.roof.slice(1).forEach((s, i) => expect(s.z).toBeGreaterThan(HALL.roof[i]!.z + HALL.roof[i]!.h));
+    const floor = HALL.steps[2]!.z + HALL.steps[2]!.h;
+    for (const c of HALL.columns) {
+      expect(c.z).toBeGreaterThan(floor);
+      expect(c.z + c.h).toBeLessThan(HALL.roof[0]!.z);
+      expect(c.h).toBeGreaterThan(4 * c.r);
     }
+    // The roof does not come down before the last column is up.
+    const tweens = tweensOf("government");
+    expect(tweens.find((t) => t.id === "slab9" && "z" in t.to)!.end).toBeGreaterThan(tweens.find((t) => t.id === "slab8")!.end);
+  });
+});
+
+describe("the look they share", () => {
+  it("is one block, the bulb's values for all and a few of its own for each, and every number of it is used", () => {
+    expect(SECTOR_LOOK.accelerators).toEqual({});
+    // The lightbulb as it was approved.
+    expect(lookOf("accelerators")).toMatchObject({
+      tilt: 24, turnFrom: 30, turn: 42, perspective: 1200, scale: 1.12, top: 54, side: 52, shadeLit: 9, shadeDark: 46, light: 52, sheen: 42, under: 9, ring: 12,
+      edge: 60, rim: 45, rimWidth: 3.5, inset: 2, tint: 9, wire: 38, halo: 38, shadow: 20, drop: 40, twist: 34, tip: 9, drift: 2, sway: 0.5, period: 6, phase: 0.3, breath: 8, breathPeriod: 4,
+    });
+    for (const s of SECTORS) {
+      for (const n of Object.keys(SECTOR_LOOK[s])) expect(SECTOR_LOOK.base, n).toHaveProperty(n);
+      // Faces, edges, lime and the drift are the same for all.
+      expect(Object.keys(SECTOR_LOOK[s]).filter((n) => !/^(tilt|turnFrom|turn|scale|foot|twist|tip|shadow|shadowWidth|shadowDepth)$/.test(n))).toEqual([]);
+      for (const [n, value] of Object.entries(lookOf(s))) expect(html[s]).toContain(`${nameOf(n)}:${value}`);
+    }
+    const used = new Set([...rules.matchAll(/var\((--model-[\w-]+)\)/g)].map((m) => m[1]));
+    const elsewhere = ["turnFrom", "drop", "twist", "tip", "inset", "light", "shadeLit", "shadeDark"]; // the motion's and the markup's
+    for (const n of Object.keys(SECTOR_LOOK.base)) expect(used.has(nameOf(n)), n).toBe(!elsewhere.includes(n));
+    for (const n of ["turnFrom", "turn", "drop", "twist", "tip", "scale"]) expect(motion, n).toContain(`look.${n}`);
   });
 
   it("takes every colour from a token, with no dark line anywhere", () => {
     expect(rules).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
-    expect(html).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
     expect([...new Set([...rules.matchAll(/var\((--color-[\w-]+)\)/g)].map((m) => m[1]))].sort()).toEqual(["--color-accent", "--color-canvas", "--color-ink"]);
-    // An edge is white, see-through; a stroke is lime (the filament, the rim light) or none.
-    expect(bodyOf(".bulb .rp-prism")).toMatch(/--rp-edge: color-mix\(in srgb, var\(--color-canvas\) [^;]*, transparent\);/);
-    expect(bodyOf(".bulb-place")).toMatch(/--bulb-line: color-mix\(in srgb, var\(--color-canvas\) calc\(var\(--bulb-edge\) \* 1%\), transparent\);/);
-    expect(bodyOf(".bulb .rp-side")).toMatch(/linear-gradient\(var\(--bulb-line\) 0 0\)/);
-    // Three tones for the three sides in view, from the light to the shade.
-    expect(inkOf(0)).toBeLessThan(inkOf(5));
-    expect(inkOf(5)).toBeLessThan(inkOf(4));
-    for (const k of BULB_SIDES) {
-      expect(inkOf(k)).toBeGreaterThanOrEqual(BULB_LOOK.shadeLit);
-      expect(inkOf(k)).toBeLessThanOrEqual(BULB_LOOK.shadeDark);
-    }
+    expect(bodyOf(".model .rp-prism")).toMatch(/--rp-edge: color-mix\(in srgb, var\(--color-canvas\) [^;]*, transparent\);/);
+    expect(bodyOf(".model-place")).toMatch(/--model-line: color-mix\(in srgb, var\(--color-canvas\) calc\(var\(--model-edge\) \* 1%\), transparent\);/);
+    expect(bodyOf(".model .rp-side")).toMatch(/linear-gradient\(var\(--model-line\) 0 0\)/);
     const strokes = [...rules.matchAll(/(?:^|\s)(?:stroke|border[\w-]*|outline): ([^;]+);/g)].map((m) => m[1]!);
     expect(strokes).toHaveLength(3);
     for (const s of strokes) expect(s).toMatch(/^(none|var\(--color-accent\)|color-mix\(in srgb, var\(--color-accent\) [^#]*, transparent\))$/);
-    // Ink is never more than about half of a face, and the face is see-through.
-    expect(BULB_LOOK.shadeDark + BULB_LOOK.ring).toBeLessThan(60);
-    expect(BULB_LOOK.shadeLit).toBeLessThan(BULB_LOOK.shadeDark);
-    for (const alpha of [BULB_LOOK.top, BULB_LOOK.side]) expect(alpha).toBeLessThan(80);
   });
 
-  it("has its whole look in BULB_LOOK, and every number of it is used", () => {
-    const names = Object.keys(BULB_LOOK).map((n) => `--bulb-${n.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`);
-    for (const name of names) expect(html, name).toContain(`${name}:`);
-    // The rest are the motion's, and the markup's (the rim's inset, and the light: --bulb-ink-*).
-    const styled = names.filter((n) => !/-(turn-from|drop|twist|tip|inset|light|shade-lit|shade-dark)$/.test(n));
-    const worked = ["unit", "line", "shine", ...BULB_SIDES.flatMap((k) => [`ink-${k}`, `tone-${k}`])].map((n) => `--bulb-${n}`);
-    expect(new Set([...rules.matchAll(/var\((--bulb-[\w-]+)\)/g)].map((m) => m[1]))).toEqual(new Set([...styled, ...worked]));
-    for (const k of BULB_SIDES) expect(html).toContain(`--bulb-ink-${k}:${inkOf(k)}`);
-    const motion = read("site", "motion", "sector-motion.tsx");
-    for (const n of ["turnFrom", "turn", "drop", "twist", "tip", "scale"]) expect(motion, n).toContain(`BULB_LOOK.${n}`);
-    expect(BULB_LOOK).toMatchObject({ tilt: 24, turnFrom: 30, perspective: 1200 });
-  });
-
-  it("is never drawn flat by Safari: nothing round the model clips, filters or fades it, and only the object is will-change", () => {
-    expect(rules).not.toMatch(/filter|blend|mask|clip|isolation|contain:/);
-    expect(bodyOf(".sector-card:has(.bulb)")).toContain("overflow: visible;");
-    // Nor does it fall flat where the card centres its drawing (a tablet held upright).
-    expect(bodyOf('[data-sectors-mode="pin"] .sector-art:has(.bulb)')).toContain("align-self: stretch;");
-    // The only opacity in its styles is the lights' slow breath, on the drawn lines themselves.
+  it("is never drawn flat by Safari: nothing round a model clips, filters or fades it, and only the object is will-change", () => {
+    expect(rules).not.toMatch(/overflow|filter|blend|mask|clip|isolation/);
+    expect(rules.match(/contain: [^;]+;/g)).toEqual(["contain: layout;"]);
+    expect(block.match(/\.sector-card \{[^}]*\}/)![0]).not.toContain("overflow");
+    expect(bodyOf('[data-sectors-mode="pin"] .sector-art')).toContain("align-self: stretch;");
+    // The only opacity in its styles is the lights' slow breath, on single faces and drawn lines.
     expect(rules.match(/[^-]opacity:/g)).toHaveLength(1);
-    expect(keyframes("bulb-breath")).toMatch(/^50% \{ opacity: calc\(1 - var\(--bulb-breath\) \/ 100\); \}$/);
+    expect(keyframes("model-breath")).toMatch(/^50% \{ opacity: calc\(1 - var\(--model-breath\) \/ 100\); \}$/);
     expect(rules.match(/will-change/g)).toHaveLength(1);
-    expect(bodyOf(".bulb-object")).toContain("will-change: transform;");
-    expect(rules).toMatch(/\.bulb-camera,\s*\.bulb-object,\s*\.bulb-place,\s*\.bulb-slab,\s*\.bulb \.rp-prism \{\s*-webkit-transform-style: preserve-3d;\s*transform-style: preserve-3d;\s*\}/);
-    expect(bodyOf(".bulb .rp-side")).toContain("-webkit-backface-visibility: hidden;");
+    expect(bodyOf(".model-object")).toContain("will-change: transform;");
+    const solid = rules.split("}").find((r) => r.includes("transform-style: preserve-3d"))!;
+    for (const n of ["-camera", "-object", "-place", "-slab", "-shape", "-lime", "-hang", "-swing", " .rp-prism"]) expect(solid).toContain(`.model${n}`);
+    expect(bodyOf(".model .rp-side")).toContain("-webkit-backface-visibility: hidden;");
   });
+});
 
-  it("stands finished and lit without motion", () => {
-    expect(bodyOf(".bulb-object")).toContain("transform: rotate(calc(var(--bulb-turn) * 1deg));");
-    expect(html).not.toMatch(/opacity|visibility|transform|data-bulb-idle/);
-    expect(html.match(/data-part="light"/g)).toHaveLength(BULB.filter((s) => /dome|cap/.test(s.part)).length + BULB.filter(holdsFilament).length);
-    expect(page).toContain('data-sectors-mode="still"');
-  });
+describe("the scrolling each card takes", () => {
+  // A card's place is 19% down and 20px, and there is 40% below each.
+  const PLACE = { top: 0.19, more: 20, below: 0.4 };
+  const touch = read("site", "home-touch.css");
+  const { start, build, hold } = SECTOR_SCROLL;
 
-  it("is put together base first, each slab dropping and turning flat, and lit only when all are down", () => {
-    type Values = Record<string, number>;
-    const tweens: { id: string; from: Values & { z?: unknown }; to: Values; at: number }[] = [];
-    const parts = (name: string) => Array.from({ length: html.split(`data-part="${name}"`).length - 1 }, (_, i) => ({ toString: () => `${name}${i}`, querySelectorAll: (q: string) => `${name}${i} ${q}` }));
-    BUILD.accelerators({ fromTo: (t: unknown, from: Values, to: Values, at: number) => void tweens.push({ id: String(t), from, to, at }) } as never, parts as never);
-    const drops = tweens.filter((t) => "z" in t.to);
-    expect(drops.map((t) => t.id)).toEqual(BULB.map((_, i) => `slab${i}`));
-    drops.slice(1).forEach((t, i) => expect(t.at).toBeGreaterThan(drops[i]!.at));
-    // From above: BULB_LOOK.drop units, as px of the size it is drawn at.
-    const slab = { closest: () => ({ clientWidth: 960, clientHeight: 800 }) };
-    for (const t of drops) expect([(t.from.z as (i: number, s: unknown) => number)(0, slab), t.to.z]).toEqual([BULB_LOOK.drop * BULB_LOOK.scale * 2, 0]);
-    const turns = tweens.filter((t) => "rotationX" in t.to);
-    expect(turns.map((t) => t.id)).toEqual(BULB.map((_, i) => `slab${i}`));
-    turns.forEach(({ from, to }, i) => {
-      const way = i % 2 ? -1 : 1;
-      expect([from.rotation, from.rotationX]).toEqual([way * BULB_LOOK.twist, way * BULB_LOOK.tip]);
-      expect([to.rotation, to.rotationX]).toEqual([0, 0]);
-    });
-    // Each eases out into its place, several others already on their way.
-    for (const t of [...drops, ...turns]) expect((t.to as Record<string, unknown>).ease).toBe("power2.out");
-    // What fades is a slab's single faces, the shadow and the lights; never a slab or the object.
-    const faded = tweens.filter((t) => "opacity" in t.to).map((t) => t.id);
-    expect(faded.filter((id) => !/^(shadow|light)\d/.test(id))).toEqual(BULB.map((_, i) => `slab${i} .rp-face`));
-    const lit = tweens.find((t) => t.id.startsWith("light"))!;
-    expect(lit.at).toBeGreaterThanOrEqual(Math.max(...drops.map((t) => t.at + t.to.duration!)) - 1e-9);
-    expect(tweens.find((t) => t.id === "object0")).toMatchObject({ from: { rotation: BULB_LOOK.turnFrom }, to: { rotation: BULB_LOOK.turn, duration: 1 }, at: 0 });
-  });
-
-  // The other cards' way from START to their place, in screens (the place is 19% down and 20px).
-  const PLACE = { top: 0.19, more: 20, height: 0.62, below: 0.4 };
-
-  it("is put together over 2.5 times the scrolling the other drawings take", () => {
+  it("is about 1.8 times the share it had for putting the object together, the same for all four", () => {
     for (const screen of [800, 844]) {
-      const share = (BULB_SCROLL.build * screen) / ((START - PLACE.top) * screen - PLACE.more);
-      expect(share, String(screen)).toBeGreaterThan(2.4);
-      expect(share, String(screen)).toBeLessThan(2.65);
+      const share = (build * screen) / (0.65 * screen - 20);
+      expect(share, String(screen)).toBeGreaterThan(1.75);
+      expect(share, String(screen)).toBeLessThan(1.85);
     }
-    const motion = read("site", "motion", "sector-motion.tsx");
-    expect(motion).toContain("end: () => (bulb ? `+=${Math.round(screenHeight() * BULB_SCROLL.build)}` : `top ${held()}px`),");
-    expect(motion).toContain("(bulb ? BULB_SCROLL.start : START)");
+    expect(motion).toContain("end: () => `+=${Math.round(screenHeight() * build)}`,");
+    expect(motion).toContain("const begins = () => `top ${Math.round(screenHeight() * start)}px`;");
   });
 
-  it("then stays whole and held for at least 1.2 screens before the next card starts to cover it, this card only", () => {
-    const touch = read("site", "home-touch.css");
+  it("then holds it whole for about 0.4 screens before the next card comes over it", () => {
+    expect(hold).toBe(0.4);
     const extra = [
-      Number(bodyOf('[data-sectors-mode="pin"] .sector-slot:has(.bulb)::after').match(/height: calc\((\d+)svh \+ 20px\);/)![1]) / 100,
-      Number(touch.match(/\.site\[data-hold="sticky"\] \[data-sectors-mode="pin"\] \.sector-slot:has\(\.bulb\)::after \{\s*height: calc\(([\d.]+) \* var\(--screen\) \+ 20px\);/)![1]),
+      Number(bodyOf('[data-sectors-mode="pin"] .sector-slot::after').match(/height: calc\(([\d.]+)svh \+ 20px\);/)![1]) / 100,
+      Number(touch.match(/\.site\[data-hold="sticky"\] \[data-sectors-mode="pin"\] \.sector-slot::after \{\s*height: calc\(([\d.]+) \* var\(--screen\) \+ 20px\);/)![1]),
     ];
     expect(css).toContain("margin: 0 auto 40svh;");
-    for (const e of extra) {
-      // From its start to the next card's top at this one's foot, less the assembly.
-      const hold = BULB_SCROLL.start - PLACE.top + PLACE.below + e - BULB_SCROLL.build;
-      expect(hold).toBeGreaterThanOrEqual(1.2);
-      expect(hold).toBeCloseTo(BULB_SCROLL.hold, 5);
-    }
-    expect(css.match(/\.sector-slot[^{]*::after/g)).toEqual([".sector-slot:has(.bulb)::after"]);
+    // From its start to the next card's top at this one's foot, less the assembly.
+    for (const e of extra) expect(start - PLACE.top + PLACE.below + e - build).toBeCloseTo(hold, 5);
+    expect(css.match(/\.sector-slot[^{]*::after/g)).toEqual([".sector-slot::after"]);
   });
 
-  it("drifts slab by slab only once it is whole and in view, and is paused off screen and in a hidden tab", () => {
+  it("holds the last card as long, though none follows", () => {
+    expect(block).toMatch(/\[data-sectors-mode="pin"\]::after \{\s*display: block;\s*height: 40svh;/);
+    expect(touch).toMatch(/\[data-sectors-mode="pin"\]::after \{\s*height: calc\(0\.4 \* var\(--screen\)\);/);
+  });
+});
+
+describe("the idle drift", () => {
+  it("runs only once an object is whole and in view, and is paused off screen and in a hidden tab", () => {
+    expect(IDLE_ATTR).toBe("data-model-idle");
     expect(idleFor({ isActive: false, progress: 0 }, false)).toBe("wait");
     expect(idleFor({ isActive: true, progress: 0.5 }, false)).toBe("run");
     expect(idleFor({ isActive: true, progress: 0.5 }, true)).toBe("pause");
     expect(idleFor({ isActive: false, progress: 1 }, false)).toBe("pause");
-    const motion = read("site", "motion", "sector-motion.tsx");
-    // From the end of the assembly until the next card is held over it; never set before the bulb was once whole.
-    expect(motion).toMatch(/trigger: next, start: \(\) => timeline\.scrollTrigger!\.end, end: \(\) => `top \$\{held\(\)\}px`, [^}]*onToggle: tell, onLeaveBack: tell, onRefresh: tell/);
-    expect(motion).toContain('if (idle !== "wait" || bulb.hasAttribute(IDLE_ATTR)) bulb.setAttribute(IDLE_ATTR, idle);');
+    expect(motion).toContain('if (idle !== "wait" || model.hasAttribute(IDLE_ATTR)) model.setAttribute(IDLE_ATTR, idle);');
     expect([...motion.matchAll(/addEventListener\("(\w+)"/g)].map((m) => m[1])).toEqual(["visibilitychange"]);
     expect(motion).not.toMatch(/requestAnimationFrame|setInterval|setTimeout|ticker|onUpdate|scrollY/);
-    expect(IDLE_ATTR).toBe("data-bulb-idle");
+  });
 
-    // Every animation is inside the motion query, needs the attribute, and is paused unless it says "run".
+  it("never moves two at once: it starts at the end of an assembly and stops where the next one starts", () => {
+    expect(motion).toMatch(/start: \(\) => timeline\.scrollTrigger!\.end, end: next \? begins : gone, invalidateOnRefresh: true, onToggle: tell, onLeaveBack: tell, onRefresh: tell/);
+    expect(motion).toMatch(/trigger: mark,\s*start: begins,/);
+    // By then this one has been whole for its hold, and the next is part of the way over it.
+    expect(SECTOR_SCROLL.start).toBeLessThan(0.19 + 0.62);
+  });
+
+  it("needs the attribute and the motion query, and is paused unless told to run", () => {
     const [outside, inside] = rules.split("@media (prefers-reduced-motion: no-preference) {") as [string, string];
     expect(outside).not.toMatch(/animation/);
     expect(rules.match(/animation: /g)).toHaveLength(2);
-    expect(inside).toMatch(/^\s*\[data-bulb-idle\] \.bulb-place \{\s*animation: bulb-drift [^;]* infinite paused;\s*\}/);
-    expect(inside).toMatch(/:is\(\[data-bulb-idle="run"\], \[data-bulb-idle="pause"\]\) :is\(\.bulb-wire, \.bulb-rim\) \{\s*animation: bulb-breath [^;]* infinite paused;\s*\}/);
+    expect(inside).toMatch(/^\s*\[data-model-idle\] \.model-place \{\s*animation: model-drift [^;]* infinite paused;\s*\}/);
+    expect(inside).toMatch(/:is\(\[data-model-idle="run"\], \[data-model-idle="pause"\]\) :is\(\.model-wire, \.model-rim, \.model-lime \.rp-face\) \{\s*animation: model-breath [^;]* infinite paused;\s*\}/);
     expect(rules.match(/animation-play-state: running;/g)).toHaveLength(1);
-    expect(inside).toMatch(/\[data-bulb-idle="run"\] :is\(\.bulb-place, \.bulb-wire, \.bulb-rim\) \{\s*animation-play-state: running;/);
+    expect(inside).toMatch(/\[data-model-idle="run"\] :is\([^{]*\) \{\s*animation-play-state: running;/);
   });
 
-  it("drifts by a couple of px and half a degree, transform only, the wave going up from the foot", () => {
-    expect(BULB_LOOK.drift).toBeGreaterThanOrEqual(1.5);
-    expect(BULB_LOOK.drift).toBeLessThanOrEqual(2.5);
-    expect(BULB_LOOK.sway).toBe(0.5);
-    expect(BULB_LOOK.period).toBeGreaterThanOrEqual(5);
-    expect(BULB_LOOK.period).toBeLessThanOrEqual(7);
-    expect([BULB_LOOK.breath, BULB_LOOK.breathPeriod]).toEqual([8, 4]);
-    // One custom property sets each slab behind the one under it.
-    expect([...html.matchAll(/--i:(\d+)/g)].map((m) => Number(m[1]))).toEqual(BULB.map((_, i) => i));
-    expect(rules).toContain("calc(var(--i) * var(--bulb-phase) * 1s)");
-    expect(BULB_LOOK.phase).toBeGreaterThan(0);
-    expect((BULB.length - 1) * BULB_LOOK.phase).toBeLessThan(BULB_LOOK.period);
-    const drift = keyframes("bulb-drift");
-    expect([...new Set([...drift.matchAll(/([\w-]+): /g)].map((m) => m[1]))]).toEqual(["transform", "animation-timing-function"]);
+  it("is a couple of px and half a degree, transform only, the wave going up from the foot or out from the centre", () => {
+    const { drift, sway, period, phase, breath, breathPeriod } = SECTOR_LOOK.base;
+    expect([drift, sway, period, breath, breathPeriod]).toEqual([2, 0.5, 6, 8, 4]);
+    for (const s of SECTORS) {
+      // One custom property sets each piece behind the one before.
+      const beats = [...html[s].matchAll(/--i:([\d.]+)/g)].map((m) => Number(m[1]));
+      expect(beats).toEqual(PIECES[s].map((p) => p.beat));
+      beats.slice(1).forEach((b, i) => expect(b).toBeGreaterThanOrEqual(beats[i]!));
+      expect(beats.at(-1)! * phase).toBeLessThan(period);
+    }
+    expect(rules).toContain("calc(var(--i) * var(--model-phase) * 1s)");
+    const frames = keyframes("model-drift");
+    expect([...new Set([...frames.matchAll(/([\w-]+): /g)].map((m) => m[1]))]).toEqual(["transform", "animation-timing-function"]);
     // It sets out from rest, so nothing jumps when it starts.
-    expect(drift).toMatch(/^0%, 100% \{ transform: translateZ\(calc\(var\(--z\) \* var\(--u\)\)\);/);
-    // Two neighbours never close the gap between them (1 unit; 0.76px on a small phone).
-    expect(2 * BULB_LOOK.drift * Math.sin((Math.PI * BULB_LOOK.phase) / BULB_LOOK.period)).toBeLessThan(0.7);
-    expect(read("index.css").match(/Approved exception: slow idle drift of the bulb layers \(pending Ebin\)/g)).toHaveLength(1);
-    expect(read("site", "components", "sector-drawings.tsx")).toContain("Approved exception: slow idle drift of the bulb layers (pending Ebin)");
+    const rest = bodyOf(".model-place").match(/transform: ([^;]+);/)![1]!;
+    expect(frames.startsWith(`0%, 100% { transform: ${rest};`)).toBe(true);
+    // Two neighbours in a stack never close the gap between them (1 unit; 0.76px on a small phone).
+    expect(2 * drift * Math.sin((Math.PI * phase) / period)).toBeLessThan(0.7);
+    // Nor do the columns reach the floor or the band.
+    const reach = (a: Piece, b: Piece) => 2 * drift * Math.abs(Math.sin((Math.PI * phase * (a.beat - b.beat)) / period));
+    for (const c of HALL.columns) {
+      expect(reach(HALL.steps[2]!, c)).toBeLessThan((c.z - HALL.steps[2]!.z - HALL.steps[2]!.h) * 0.8);
+      expect(reach(c, HALL.roof[0]!)).toBeLessThan((HALL.roof[0]!.z - c.z - c.h) * 0.8);
+    }
+  });
+
+  it("is marked as an approved exception, once in the styles and once with the drawings", () => {
+    const mark = /Approved exception: slow idle drift of the sector objects \(pending Ebin\)/g;
+    expect(css.match(mark)).toHaveLength(1);
+    expect(read("site", "components", "sector-drawings.tsx").match(mark)).toHaveLength(1);
+    expect(css).not.toContain("drift of the bulb layers");
   });
 });
