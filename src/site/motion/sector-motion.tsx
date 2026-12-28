@@ -37,8 +37,8 @@ const px = (look: Look, units: number) => (_: number, slab: Element) => {
 const FACES = ".rp-face:not(.model-lime .rp-face)";
 const show = (t: Timeline, slab: Element, at: number, duration = 0.045) => t.fromTo(slab.querySelectorAll(FACES), { opacity: 0 }, { opacity: 1, duration }, at);
 /** A slab comes down onto the one under it, turning until it lies flat. */
-function land(t: Timeline, look: Look, slab: Element, at: number, way: number, duration = 0.16) {
-  show(t, slab, at);
+function land(t: Timeline, look: Look, slab: Element, at: number, way: number, duration = 0.16, fade?: number) {
+  show(t, slab, at, fade);
   t.fromTo(slab, { z: px(look, look.drop) }, { z: 0, duration, ease: "power2.out" }, at);
   t.fromTo(slab, { rotation: way * look.twist, rotationX: way * look.tip }, { rotation: 0, rotationX: 0, duration, ease: "power2.out" }, at);
 }
@@ -47,20 +47,26 @@ function grow(t: Timeline, piece: Element, at: number, duration: number) {
   show(t, piece, at);
   t.fromTo(piece, { "--grow": 0.03 }, { "--grow": 1, duration, ease: "power2.out" }, at);
 }
-/** What every object does: it turns a little all the while, its shadow comes, and at the end its lime lights up. */
-function frame(t: Timeline, look: Look, parts: Parts) {
+/** What is lime itself does not fade in, which would show paler limes on the way: it is there or it is not. */
+const AT_ONCE = 0.001;
+/** What every object does: it turns a little all the while, its shadow comes, and at the end its lime lights up,
+ *  all at once or in a ripple (`step` from one light to the next). */
+function frame(t: Timeline, look: Look, parts: Parts, step = 0) {
   t.fromTo(parts("object"), { rotation: look.turnFrom }, { rotation: look.turn, duration: 1 }, 0);
   t.fromTo(parts("shadow"), { opacity: 0 }, { opacity: 1, duration: 0.5 }, 0.04);
   const lights = [...parts("light"), ...parts("lime").flatMap((lime) => Array.from(lime.querySelectorAll(".rp-face")))];
-  t.fromTo(lights, { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "sine.inOut" }, 0.85);
+  if (!step) return void t.fromTo(lights, { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "sine.inOut" }, 0.85);
+  lights.forEach((light, i) => t.fromTo(light, { opacity: 0 }, { opacity: 1, duration: 0.15 - (lights.length - 1) * step, ease: "sine.inOut" }, 0.85 + i * step));
 }
 
 /** Each object's timeline, from 0 to 1. The slabs come in the order they are drawn: from the ground up. */
 export const BUILD: Record<Sector, (t: Timeline, parts: Parts) => void> = {
-  // The cells rise in a ripple, from the centre outwards; then the centre one lights.
+  // The plate is there first; the cells rise in a ripple, from the centre outwards; then they light the same way.
   incubators(t, parts) {
-    frame(t, lookOf("incubators"), parts);
-    parts("slab").forEach((cell, i) => {
+    frame(t, lookOf("incubators"), parts, 0.015);
+    const [plate, ...cells] = parts("slab");
+    show(t, plate!, 0);
+    cells.forEach((cell, i) => {
       const { wave } = CELLS[i]!;
       grow(t, cell, wave * 0.18 + (wave ? ((i - 1) % 6) * 0.022 : 0), 0.2);
     });
@@ -72,7 +78,7 @@ export const BUILD: Record<Sector, (t: Timeline, parts: Parts) => void> = {
     frame(t, look, parts);
     parts("slab").forEach((slab, i, { length }) => land(t, look, slab, (i * 0.67) / (length - 1), i % 2 ? -1 : 1));
   },
-  // The crown, slab by slab, the board on it, its button and cord; then the tassel swings in and hangs, and lights.
+  // The crown, slab by slab, the board on it, its lime button and cord; then the lime tassel swings in and hangs.
   universities(t, parts) {
     const look = lookOf("universities");
     frame(t, look, parts);
@@ -81,9 +87,9 @@ export const BUILD: Record<Sector, (t: Timeline, parts: Parts) => void> = {
     const times = [0, 0.1, 0.2, 0.3, 0.44, 0.58, 0.58];
     parts("slab")
       .filter((slab) => !links.includes(slab))
-      .forEach((slab, i) => land(t, look, slab, times[i]!, i % 2 ? -1 : 1, i === 4 ? 0.2 : 0.14));
-    links.forEach((link) => show(t, link, 0.62));
-    t.fromTo(tassel!, { rotationY: -64 }, { rotationY: 13, duration: 0.13, ease: "sine.inOut" }, 0.62);
+      .forEach((slab, i) => land(t, look, slab, times[i]!, i % 2 ? -1 : 1, i === 4 ? 0.2 : 0.14, i > 4 ? AT_ONCE : undefined));
+    links.forEach((link) => show(t, link, 0.62, AT_ONCE));
+    t.fromTo(tassel!, { rotationY: -40 }, { rotationY: 13, duration: 0.13, ease: "sine.inOut" }, 0.62);
     t.to(tassel!, { rotationY: 0, duration: 0.1, ease: "sine.inOut" }, 0.75);
   },
   // The steps, then the columns out of them one after another, then the roof, down to its lowest slab first.

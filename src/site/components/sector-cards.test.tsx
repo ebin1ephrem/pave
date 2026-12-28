@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import Home from "@/site/pages/home";
 import { BUILD, IDLE_ATTR, idleFor } from "@/site/motion/sector-motion";
 import { SectorDrawing, type Sector } from "./sector-drawings";
-import { BOARD, BULB, CELLS, COMB, CROWN, FILAMENT, HALL, SECTOR_LOOK, SECTOR_SCROLL, TASSEL, TRIM, facing, holdsFilament, inkOf, lookOf, sidesOf, type Piece } from "./sector-geometry";
+import { BOARD, BULB, CELLS, COMB, CROWN, FILAMENT, HALL, PLATE, SECTOR_LOOK, SECTOR_SCROLL, TASSEL, TRIM, facing, holdsFilament, inkOf, lookOf, sidesOf, type Piece } from "./sector-geometry";
 
 const read = (...p: string[]) => readFileSync(join(__dirname, "..", "..", ...p), "utf8").replace(/\r\n/g, "\n");
 const css = read("index.css");
@@ -57,7 +57,7 @@ type Tween = { id: string; from: Values; to: Values; at: number; end: number };
 const html = Object.fromEntries(SECTORS.map((s) => [s, renderToStaticMarkup(<SectorDrawing sector={s} />)])) as Record<Sector, string>;
 /** The pieces of each object as they are drawn: from the ground up, or from the centre out. */
 const PIECES: Record<Sector, Piece[]> = {
-  incubators: CELLS,
+  incubators: [PLATE, ...CELLS],
   accelerators: BULB,
   universities: [...CROWN, BOARD, ...TRIM, ...TASSEL],
   government: [...HALL.steps, ...HALL.columns, ...HALL.roof],
@@ -100,7 +100,7 @@ describe.each(SECTORS)("the %s' object", (sector) => {
   it("is made of the roadmap's hexagonal prisms, at most 250 elements in all, with nothing to read", () => {
     expect(html[sector].match(/<(?!\/)/g)!.length).toBeLessThanOrEqual(250);
     const lime = PIECES[sector].filter((p) => p.lime).length;
-    expect(html[sector].match(/class="rp-prism rp-solid"/g)).toHaveLength(PIECES[sector].length + lime);
+    expect(html[sector].match(/class="rp-prism rp-solid"/g)).toHaveLength(PIECES[sector].filter((p) => p.kind !== "cord").length + lime); // the cord is a flat strip
     expect(html[sector].match(/data-part="slab"/g)).toHaveLength(PIECES[sector].length);
     expect(html[sector]).not.toContain("NaN");
     expect(html[sector].replace(/<[^>]+>/g, "")).toBe("");
@@ -116,9 +116,22 @@ describe.each(SECTORS)("the %s' object", (sector) => {
     }
     expect(tones.size).toBeGreaterThanOrEqual(3);
     expect(tones.size).toBeLessThanOrEqual(4);
-    // Ink is never more than about half of a face, and the face is see-through.
-    for (const tone of tones) expect(tone + look.ring).toBeLessThan(60);
-    for (const alpha of [look.top, look.side]) expect(alpha).toBeLessThan(80);
+    // From the light to clearly darker, but never black, whatever a piece adds.
+    expect(Math.max(...tones) - Math.min(...tones)).toBeGreaterThanOrEqual(15);
+    for (const p of PIECES[sector]) expect(Math.max(...tones) + (p.tone ?? 0)).toBeLessThan(65);
+  });
+
+  it("stands out from the card: every face solid enough for its part, and a step darker than the card behind it", () => {
+    const alphas = { base: look.alphaBase, body: look.alphaBody, upper: look.alphaUpper, glass: look.alphaGlass };
+    for (const p of PIECES[sector]) {
+      expect(html[sector]).toContain(`model-${p.role}`);
+      if (p.role === "glass") expect(sector).toBe("accelerators");
+      else expect(alphas[p.role]).toBeGreaterThanOrEqual(85);
+      // Greys, 0 to 255: ink is 21, the card 246.
+      const over = (ink: number) => 246 + ((255 - (ink / 100) * 234) - 246) * (alphas[p.role] / 100);
+      if (p.role !== "glass" && !p.own) expect(246 - over(look.topInk + (p.tone ?? 0))).toBeGreaterThan(12);
+      expect(look.shadeLit).toBeGreaterThan(look.topInk + 5); // a top and the side under it
+    }
   });
 
   it("stands finished and lit without motion", () => {
@@ -150,7 +163,7 @@ describe.each(SECTORS)("the %s' object", (sector) => {
   it("moves each piece one way only: out of the ground, or down from above, turning flat", () => {
     PIECES[sector].forEach((p, i) => {
       const own = tweens.filter((t) => t.id === `slab${i}`);
-      if (p.kind === "link") return expect(own).toEqual([]);
+      if (p.kind === "link" || p.kind === "plate") return expect(own).toEqual([]);
       if (p.grow) {
         expect(own).toHaveLength(1);
         expect(own[0]!.to["--grow"]).toBe(1);
@@ -168,18 +181,34 @@ describe.each(SECTORS)("the %s' object", (sector) => {
 describe("the order each object is put together in", () => {
   const rising = (list: number[]) => list.slice(1).forEach((at, i) => expect(at).toBeGreaterThan(list[i]!));
 
-  it("the honeycomb: a ripple from the centre cell outwards, 19 cells of different heights, the lime core in the first", () => {
+  it("the honeycomb: its plate, then a ripple from the centre cell outwards, 19 cells in three clear tiers", () => {
     expect(CELLS).toHaveLength(19);
     expect(CELLS.map((c) => c.wave)).toEqual([0, ...[1, 2, 3].flatMap((w) => Array<number>(6).fill(w))]);
-    rising(arrivals("incubators"));
-    expect(CELLS.findIndex((c) => c.lime)).toBe(0);
-    expect(CELLS.filter((c) => c.lime)).toHaveLength(1);
-    expect(new Set(CELLS.map((c) => c.h)).size).toBeGreaterThan(5);
-    expect(Math.max(...CELLS.slice(1).map((c) => c.h))).toBeLessThan(CELLS[0]!.h);
-    // No two cells touch, and the core stays inside its cell.
+    const [plate, ...cells] = arrivals("incubators");
+    expect(plate).toBe(0);
+    rising(cells);
+    // Centre, first ring, outer ring: one height and one look each, well apart.
+    const tiers = [CELLS.slice(0, 1), CELLS.slice(1, 7), CELLS.slice(7)];
+    for (const tier of tiers) for (const key of ["h", "tone", "lit"] as const) expect(new Set(tier.map((c) => c[key])).size).toBe(1);
+    const [centre, ring, outer] = [CELLS[0]!, CELLS[1]!, CELLS[7]!];
+    expect(centre.h - ring.h).toBeGreaterThan(18);
+    expect(ring.h - outer.h).toBeGreaterThan(18);
+    expect([centre.lit! > ring.lit!, ring.lit! > 40, outer.lit]).toEqual([true, true, 0]);
+    // What lights is a solid top on the cell itself: no outline, and nothing else, floats over it.
+    expect(html.incubators.match(/model-lit"/g)).toHaveLength(7);
+    expect(html.incubators).not.toContain('class="model-lime"');
+    expect(bodyOf(".model .model-lit polygon")).toMatch(/fill: color-mix\(in srgb, var\(--color-accent\) calc\(var\(--lit\) \* 1%\), color-mix\([^;]*var\(--color-canvas\)\)\);/);
+    expect(bodyOf(".model .model-lit polygon")).not.toContain("transparent");
+    // They light in the same ripple, one after another.
+    rising(tweensOf("incubators").filter((t) => t.id.startsWith("light")).map((t) => t.at));
+    // The plate is thin, under every cell and past the outermost.
+    expect(PLATE.h).toBeLessThan(outer.h / 2);
+    for (const c of CELLS) {
+      expect(c.z).toBeGreaterThan(PLATE.z + PLATE.h);
+      expect(Math.hypot(c.x!, c.y!) + c.r * 0.866).toBeLessThan(PLATE.r);
+    }
+    // No two cells touch.
     CELLS.forEach((a, i) => CELLS.slice(i + 1).forEach((b) => expect(Math.hypot(a.x! - b.x!, a.y! - b.y!)).toBeGreaterThan(Math.sqrt(3) * COMB.r + 1)));
-    const { lime, h, r } = CELLS[0]!;
-    expect([lime!.r < r, lime!.z + lime!.h < h]).toEqual([true, true]);
   });
 
   it("the lightbulb: screw, neck, dome, cap, each slab on the one below, as before", () => {
@@ -196,7 +225,27 @@ describe("the order each object is put together in", () => {
     const holding = BULB.filter(holdsFilament);
     expect(html.accelerators.match(/class="rp-face model-wire"/g)).toHaveLength(holding.length);
     for (const s of holding) expect(s.kind).not.toMatch(/screw|cap/);
-    for (const [x, z] of FILAMENT) expect(Math.abs(x)).toBeLessThan(BULB.filter((s) => s.z <= z).at(-1)!.r * 0.866);
+    const { wireFore, wireWidth } = SECTOR_LOOK.base;
+    for (const [x, z] of FILAMENT) expect(Math.hypot(x, wireFore)).toBeLessThan(BULB.filter((s) => s.z <= z).at(-1)!.r * 0.866 - (z < 100 ? 0 : wireWidth / 2));
+  });
+
+  it("the lightbulb's filament: 2 to 3 times as thick as it was, and much stronger lit than unlit", () => {
+    const look = SECTOR_LOOK.base;
+    expect(look.wireWidth / 6).toBeGreaterThanOrEqual(2);
+    expect(look.wireWidth / 6).toBeLessThanOrEqual(3);
+    expect(bodyOf(".model-wire path")).toMatch(/stroke: var\(--color-accent\);\s*stroke-width: calc\(var\(--model-wire-width\) \* 1px\);/);
+    // Unlit it is see-through; lit it is the whole lime, with an edge and a soft light of its own behind it.
+    expect(look.wire).toBeLessThanOrEqual(50);
+    expect(rules.match(/stroke-opacity/g)).toHaveLength(1);
+    expect(bodyOf(".model-wire .model-coil")).toContain("stroke-opacity: calc(var(--model-wire) * 1%);");
+    const holding = BULB.filter(holdsFilament).length;
+    expect(html.accelerators.match(/<g data-part="light"><path [^>]*class="model-casing"/g)).toHaveLength(holding);
+    expect(html.accelerators.match(/class="model-halo" data-part="light"/g)).toHaveLength(holding);
+    expect(look.halo).toBeGreaterThan(38);
+    // The glass lets it through: 10 to 15 percent less of it than the 52 its sides had.
+    expect(look.alphaGlass / 52).toBeGreaterThanOrEqual(0.85);
+    expect(look.alphaGlass / 52).toBeLessThanOrEqual(0.9);
+    expect(new Set(BULB.map((s) => `${s.kind} ${s.role}`))).toEqual(new Set(["screw base", "neck glass", "dome glass", "cap glass"]));
   });
 
   it("the graduation cap: the crown, the board last of the slabs, then its trim and the tassel, which swings and hangs", () => {
@@ -212,13 +261,36 @@ describe("the order each object is put together in", () => {
     expect(BOARD.r).toBeGreaterThan(1.3 * CROWN[0]!.r);
     expect(BOARD.stretch![1] / BOARD.stretch![0]).toBeGreaterThan(1.2);
     [...CROWN, BOARD].slice(1).forEach((s, i) => expect(s.z).toBeGreaterThan([...CROWN, BOARD][i]!.z + [...CROWN, BOARD][i]!.h));
-    // Every link is lime, and hangs under the one before.
-    for (const link of TASSEL) expect(link.lime).toBeDefined();
+    // Each crown slab is a tone lighter than the one under it.
+    CROWN.slice(1).forEach((s, i) => expect(CROWN[i]!.tone! - s.tone!).toBeGreaterThanOrEqual(4));
+    // Every link hangs under the one before.
     TASSEL.slice(1).forEach((l, i) => expect(l.z + l.h).toBeLessThan(TASSEL[i]!.z));
     const swing = tweensOf("universities").filter((t) => t.id === "tassel0");
     expect(swing.map((t) => t.to.rotationY)).toEqual([13, 0]);
-    expect(swing[0]!.from.rotationY).toBeLessThan(-45);
+    expect(swing[0]!.from.rotationY).toBeLessThan(-35);
     expect(swing[1]!.at).toBeCloseTo(swing[0]!.end, 9);
+  });
+
+  it("the cap's cord, button and tassel are the same lime from the first frame they show, forwards and back", () => {
+    const pieces = PIECES.universities;
+    const lime = pieces.flatMap((p, i) => (p.own ? [i] : []));
+    expect(lime.map((i) => pieces[i]!.kind)).toEqual(["cord", "button", ...TASSEL.map(() => "link")]);
+    // Lime is what they are made of, not a cover that lights up over a white piece.
+    for (const i of lime) expect(pieces[i]).not.toHaveProperty("lime");
+    expect(html.universities.match(/model-own/g)).toHaveLength(lime.length);
+    expect(html.universities).not.toContain('class="model-lime"');
+    expect(rules).toMatch(/\.model :is\(\.model-lime, \.model-own\) \.rp-prism \{\s*--rp-lit: var\(--color-accent\);/);
+    expect(rules).toMatch(/\.model-lime,\s*\.model-own \{\s*--model-tone-0: color-mix\(in srgb, var\(--color-ink\) [^;]*, var\(--color-accent\)\);/);
+    expect(bodyOf(".model-cord rect")).toContain("fill: var(--color-accent);");
+    // At any moment of the assembly each is there whole or not at all; none is among the lights, or breathes.
+    const tweens = tweensOf("universities");
+    for (const i of lime) {
+      const fade = tweens.filter((t) => t.id.startsWith(`slab${i} `));
+      expect(fade).toHaveLength(1);
+      expect(fade[0]!.to.duration).toBeLessThanOrEqual(0.001);
+    }
+    expect(tweens.filter((t) => /^(light|lime)/.test(t.id))).toHaveLength(1); // the board's top
+    expect(rules).not.toMatch(/model-own[^{]*\{\s*animation/);
   });
 
   it("the hall: three steps, six columns one after another, then the roof with its lime band under the beam", () => {
@@ -240,34 +312,44 @@ describe("the order each object is put together in", () => {
 });
 
 describe("the look they share", () => {
+  it("has one soft border round every face: ink, 14 to 20 percent, 1px, and no other dark line", () => {
+    expect(SECTOR_LOOK.base.border).toBeGreaterThanOrEqual(14);
+    expect(SECTOR_LOOK.base.border).toBeLessThanOrEqual(20);
+    for (const s of SECTORS) expect(SECTOR_LOOK[s]).not.toHaveProperty("border");
+    expect(bodyOf(".model-place")).toContain("--model-line: color-mix(in srgb, var(--color-ink) calc(var(--model-border) * 1%), transparent);");
+    expect(bodyOf(".model .rp-prism")).toContain("--rp-edge: var(--model-line);");
+    // Down a side's corners and round a top are the prism's own lines, along its top and foot this one.
+    expect(bodyOf(".model .rp-side")).toContain("border-block: 1px solid var(--rp-edge);");
+    expect(css).toMatch(/\.rp-side \{[^}]*border-inline: 1px solid var\(--rp-edge\);/);
+    expect(css).toMatch(/\.rp-top polygon \{[^}]*stroke: var\(--rp-edge\);\s*stroke-width: 1;\s*vector-effect: non-scaling-stroke;/);
+    // Every other line is lime: plain, or with a little ink in it.
+    const strokes = [...rules.matchAll(/(?:^|\s)(?:stroke|border[\w-]*|outline): ([^;]+);/g)].map((m) => m[1]!).filter((s) => s !== "1px solid var(--rp-edge)");
+    expect(strokes).toHaveLength(4);
+    for (const s of strokes) expect(s).toMatch(/^(var\(--color-accent\)|color-mix\(in srgb, var\(--color-ink\) calc\(var\(--model-(border|wire-edge)\) \* 1%\), var\(--color-accent\)\))$/);
+    expect(SECTOR_LOOK.base.wireEdge).toBeLessThanOrEqual(35);
+  });
+
   it("is one block, the bulb's values for all and a few of its own for each, and every number of it is used", () => {
     expect(SECTOR_LOOK.accelerators).toEqual({});
-    // The lightbulb as it was approved.
+    // The lightbulb's camera, arrival and drift, as approved.
     expect(lookOf("accelerators")).toMatchObject({
-      tilt: 24, turnFrom: 30, turn: 42, perspective: 1200, scale: 1.12, top: 54, side: 52, shadeLit: 9, shadeDark: 46, light: 52, sheen: 42, under: 9, ring: 12,
-      edge: 60, rim: 45, rimWidth: 3.5, inset: 2, tint: 9, wire: 38, halo: 38, shadow: 20, drop: 40, twist: 34, tip: 9, drift: 2, sway: 0.5, period: 6, phase: 0.3, breath: 8, breathPeriod: 4,
+      tilt: 24, turnFrom: 30, turn: 42, perspective: 1200, scale: 1.12, light: 52, shadow: 20, drop: 40, twist: 34, tip: 9, drift: 2, sway: 0.5, period: 6, phase: 0.3, breath: 8, breathPeriod: 4,
     });
     for (const s of SECTORS) {
       for (const n of Object.keys(SECTOR_LOOK[s])) expect(SECTOR_LOOK.base, n).toHaveProperty(n);
-      // Faces, edges, lime and the drift are the same for all.
+      // Faces, borders, lime and the drift are the same for all.
       expect(Object.keys(SECTOR_LOOK[s]).filter((n) => !/^(tilt|turnFrom|turn|scale|foot|twist|tip|shadow|shadowWidth|shadowDepth)$/.test(n))).toEqual([]);
       for (const [n, value] of Object.entries(lookOf(s))) expect(html[s]).toContain(`${nameOf(n)}:${value}`);
     }
     const used = new Set([...rules.matchAll(/var\((--model-[\w-]+)\)/g)].map((m) => m[1]));
-    const elsewhere = ["turnFrom", "drop", "twist", "tip", "inset", "light", "shadeLit", "shadeDark"]; // the motion's and the markup's
+    const elsewhere = ["turnFrom", "drop", "twist", "tip", "light", "shadeLit", "shadeDark"]; // the motion's and the markup's
     for (const n of Object.keys(SECTOR_LOOK.base)) expect(used.has(nameOf(n)), n).toBe(!elsewhere.includes(n));
     for (const n of ["turnFrom", "turn", "drop", "twist", "tip", "scale"]) expect(motion, n).toContain(`look.${n}`);
   });
 
-  it("takes every colour from a token, with no dark line anywhere", () => {
+  it("takes every colour from a token", () => {
     expect(rules).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
     expect([...new Set([...rules.matchAll(/var\((--color-[\w-]+)\)/g)].map((m) => m[1]))].sort()).toEqual(["--color-accent", "--color-canvas", "--color-ink"]);
-    expect(bodyOf(".model .rp-prism")).toMatch(/--rp-edge: color-mix\(in srgb, var\(--color-canvas\) [^;]*, transparent\);/);
-    expect(bodyOf(".model-place")).toMatch(/--model-line: color-mix\(in srgb, var\(--color-canvas\) calc\(var\(--model-edge\) \* 1%\), transparent\);/);
-    expect(bodyOf(".model .rp-side")).toMatch(/linear-gradient\(var\(--model-line\) 0 0\)/);
-    const strokes = [...rules.matchAll(/(?:^|\s)(?:stroke|border[\w-]*|outline): ([^;]+);/g)].map((m) => m[1]!);
-    expect(strokes).toHaveLength(3);
-    for (const s of strokes) expect(s).toMatch(/^(none|var\(--color-accent\)|color-mix\(in srgb, var\(--color-accent\) [^#]*, transparent\))$/);
   });
 
   it("is never drawn flat by Safari: nothing round a model clips, filters or fades it, and only the object is will-change", () => {
@@ -344,7 +426,7 @@ describe("the idle drift", () => {
     expect(outside).not.toMatch(/animation/);
     expect(rules.match(/animation: /g)).toHaveLength(2);
     expect(inside).toMatch(/^\s*\[data-model-idle\] \.model-place \{\s*animation: model-drift [^;]* infinite paused;\s*\}/);
-    expect(inside).toMatch(/:is\(\[data-model-idle="run"\], \[data-model-idle="pause"\]\) :is\(\.model-wire, \.model-rim, \.model-lime \.rp-face\) \{\s*animation: model-breath [^;]* infinite paused;\s*\}/);
+    expect(inside).toMatch(/:is\(\[data-model-idle="run"\], \[data-model-idle="pause"\]\) :is\(\.model-wire, \.model-halo, \.model-lit, \.model-lime \.rp-face\) \{\s*animation: model-breath [^;]* infinite paused;\s*\}/);
     expect(rules.match(/animation-play-state: running;/g)).toHaveLength(1);
     expect(inside).toMatch(/\[data-model-idle="run"\] :is\([^{]*\) \{\s*animation-play-state: running;/);
   });

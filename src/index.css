@@ -1245,7 +1245,11 @@
   .model-shadow {
     width: calc(var(--model-shadow-width) * var(--u));
     height: calc(var(--model-shadow-depth) * var(--u));
-    background: radial-gradient(closest-side, color-mix(in srgb, var(--color-ink) calc(var(--model-shadow) * 1%), transparent), color-mix(in srgb, var(--color-ink) calc(var(--model-shadow) * 0.35%), transparent) 45%, transparent);
+    /* Dark in the middle and soft outside: two plain cones, one in the other. As one gradient of three steps it
+       held the page up for a sixth of a second when first drawn. */
+    background:
+      radial-gradient(closest-side, color-mix(in srgb, var(--color-ink) calc(var(--model-shadow) * 0.36%), transparent), transparent) 50% 50% / 45% 45% no-repeat,
+      radial-gradient(closest-side, color-mix(in srgb, var(--color-ink) calc(var(--model-shadow) * 0.64%), transparent), transparent);
     translate: -50% -50%;
   }
 
@@ -1288,20 +1292,31 @@
 
   /* The colours of a piece's sides, worked out once for all of them (@property, below). */
   .model-place {
-    --ring: 0;
-    --model-line: color-mix(in srgb, var(--color-canvas) calc(var(--model-edge) * 1%), transparent);
+    --model-line: color-mix(in srgb, var(--color-ink) calc(var(--model-border) * 1%), transparent);
     --model-shine: color-mix(in srgb, var(--color-canvas) calc(var(--model-sheen) * 1%), transparent);
-    --model-tone-0: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--model-ink-0) + var(--ring) * var(--model-ring)) * 1%), var(--color-canvas)) calc(var(--model-side) * 1%), transparent);
-    --model-tone-1: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--model-ink-1) + var(--ring) * var(--model-ring)) * 1%), var(--color-canvas)) calc(var(--model-side) * 1%), transparent);
-    --model-tone-2: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--model-ink-2) + var(--ring) * var(--model-ring)) * 1%), var(--color-canvas)) calc(var(--model-side) * 1%), transparent);
-    --model-tone-3: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--model-ink-3) + var(--ring) * var(--model-ring)) * 1%), var(--color-canvas)) calc(var(--model-side) * 1%), transparent);
-    --model-tone-4: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--model-ink-4) + var(--ring) * var(--model-ring)) * 1%), var(--color-canvas)) calc(var(--model-side) * 1%), transparent);
-    --model-tone-5: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--model-ink-5) + var(--ring) * var(--model-ring)) * 1%), var(--color-canvas)) calc(var(--model-side) * 1%), transparent);
+    --model-tone-0: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--model-ink-0) + var(--tone)) * 1%), var(--color-canvas)) calc(var(--alpha) * 1%), transparent);
+    --model-tone-1: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--model-ink-1) + var(--tone)) * 1%), var(--color-canvas)) calc(var(--alpha) * 1%), transparent);
+    --model-tone-2: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--model-ink-2) + var(--tone)) * 1%), var(--color-canvas)) calc(var(--alpha) * 1%), transparent);
+    --model-tone-3: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--model-ink-3) + var(--tone)) * 1%), var(--color-canvas)) calc(var(--alpha) * 1%), transparent);
+    --model-tone-4: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--model-ink-4) + var(--tone)) * 1%), var(--color-canvas)) calc(var(--alpha) * 1%), transparent);
+    --model-tone-5: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--model-ink-5) + var(--tone)) * 1%), var(--color-canvas)) calc(var(--alpha) * 1%), transparent);
     transform: translate3d(calc(var(--x) * var(--u)), calc(var(--y) * var(--u)), calc(var(--z) * var(--u)));
   }
 
-  .model-ring {
-    --ring: 1;
+  .model-base {
+    --alpha: var(--model-alpha-base);
+  }
+
+  .model-body {
+    --alpha: var(--model-alpha-body);
+  }
+
+  .model-upper {
+    --alpha: var(--model-alpha-upper);
+  }
+
+  .model-glass {
+    --alpha: var(--model-alpha-glass);
   }
 
   .model-under {
@@ -1321,35 +1336,33 @@
   }
 
   .model .rp-prism {
-    --rp-edge: color-mix(in srgb, var(--color-canvas) calc(var(--model-edge) * 0.5%), transparent);
-    --rp-lit: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc(var(--ring) * var(--model-ring) * 1%), var(--color-canvas)) calc(var(--model-top) * 1%), transparent);
+    --rp-edge: var(--model-line);
+    --rp-lit: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--model-top-ink) + var(--tone)) * 1%), var(--color-canvas)) calc(var(--alpha) * 1%), transparent);
   }
 
-  /* The lime prism that lights up in a piece, or over it. */
-  .model-lime {
+  /* The lime prism that lights up over a piece; and a piece that is lime itself, from the first time it shows. */
+  .model-lime,
+  .model-own {
     --model-tone-0: color-mix(in srgb, var(--color-ink) calc(var(--model-ink-0) * var(--model-lime-shade) * 0.01%), var(--color-accent));
     --model-tone-1: color-mix(in srgb, var(--color-ink) calc(var(--model-ink-1) * var(--model-lime-shade) * 0.01%), var(--color-accent));
     --model-tone-2: color-mix(in srgb, var(--color-ink) calc(var(--model-ink-2) * var(--model-lime-shade) * 0.01%), var(--color-accent));
     --model-tone-3: color-mix(in srgb, var(--color-ink) calc(var(--model-ink-3) * var(--model-lime-shade) * 0.01%), var(--color-accent));
     --model-tone-4: color-mix(in srgb, var(--color-ink) calc(var(--model-ink-4) * var(--model-lime-shade) * 0.01%), var(--color-accent));
     --model-tone-5: color-mix(in srgb, var(--color-ink) calc(var(--model-ink-5) * var(--model-lime-shade) * 0.01%), var(--color-accent));
+  }
+
+  .model-lime {
     transform: translateZ(calc(var(--lift) * var(--u)));
   }
 
-  .model .model-lime .rp-prism {
+  .model :is(.model-lime, .model-own) .rp-prism {
     --rp-lit: var(--color-accent);
-  }
-
-  /* Its edge is the sides' upper one; a stroke here would be half hidden by them. */
-  .model .rp-top polygon {
-    stroke: none;
   }
 
   .model .rp-side {
     -webkit-backface-visibility: hidden;
-    background-image: linear-gradient(var(--model-line) 0 0), linear-gradient(var(--model-shine), transparent 70%);
-    background-repeat: no-repeat;
-    background-size: 100% 1px, 100% 100%;
+    border-block: 1px solid var(--rp-edge); /* with the prism's own down its corners: the soft border */
+    background-image: linear-gradient(var(--model-shine), transparent 70%);
   }
 
   .model .rp-side-0 {
@@ -1377,20 +1390,28 @@
   }
 
   /* A slab's piece of the bulb's filament: upright on the axis, facing the viewer. */
-  .model-wire {
+  .model-wire,
+  .model-halo {
     position: absolute;
     top: calc(var(--h) * var(--u) * -1);
-    left: calc(-50 * var(--u));
-    width: calc(100 * var(--u));
+    left: calc(-80 * var(--u));
+    width: calc(160 * var(--u));
     height: calc(var(--h) * var(--u));
     transform-origin: 50% 100%;
-    transform: rotate(calc(var(--model-turn) * -1deg)) rotateX(-90deg);
+    transform: rotate(calc(var(--model-turn) * -1deg)) translateY(calc(var(--model-wire-fore) * var(--u))) rotateX(-90deg);
+  }
+
+  /* And of its light, a soft lime disc just behind it. */
+  .model-halo {
+    --size: calc(var(--model-halo-size) * var(--u));
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--color-accent) calc(var(--model-halo) * 1%), transparent) 30%, transparent) 50% calc((var(--z) + var(--h) - var(--halo-z)) * var(--u) - var(--size)) / calc(var(--size) * 2) calc(var(--size) * 2) no-repeat;
+    transform: rotate(calc(var(--model-turn) * -1deg)) translateY(calc((var(--model-wire-fore) - 2) * var(--u))) rotateX(-90deg);
   }
 
   .model-wire path {
     fill: none;
     stroke: var(--color-accent);
-    stroke-width: 6px;
+    stroke-width: calc(var(--model-wire-width) * 1px);
     stroke-linecap: round;
     stroke-linejoin: round;
   }
@@ -1399,21 +1420,28 @@
     stroke-opacity: calc(var(--model-wire) * 1%);
   }
 
-  .model-wire .model-halo {
-    stroke-width: 13px;
-    stroke-opacity: calc(var(--model-halo) * 1%);
+  .model-wire .model-casing {
+    stroke: color-mix(in srgb, var(--color-ink) calc(var(--model-wire-edge) * 1%), var(--color-accent));
+    stroke-width: calc((var(--model-wire-width) + 9) * 1px);
   }
 
-  /* The rim light: a lime hexagon just over a slab's top (the next slab starts 1 unit up), and just inside its
-     edge: on the edge itself, where the faces meet, the line would come out broken. */
-  .model .model-rim {
-    transform: translateZ(calc((var(--h) + 0.8) * var(--u)));
+  /* The cap's cord, a strip of lime. */
+  .model-cord rect {
+    fill: var(--color-accent);
+    stroke: color-mix(in srgb, var(--color-ink) calc(var(--model-border) * 1%), var(--color-accent));
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
   }
 
-  .model .model-rim polygon {
-    fill: color-mix(in srgb, var(--color-accent) calc(var(--model-tint) * 1%), transparent);
-    stroke: color-mix(in srgb, var(--color-accent) calc(var(--model-rim) * 1%), transparent);
-    stroke-width: calc(var(--model-rim-width) * 1px);
+  /* A lit top: a solid face over the piece's own, with a soft lime edge. */
+  .model .model-lit {
+    transform: translateZ(calc((var(--h) + 0.6) * var(--u)));
+  }
+
+  .model .model-lit polygon {
+    fill: color-mix(in srgb, var(--color-accent) calc(var(--lit) * 1%), color-mix(in srgb, var(--color-ink) calc(var(--model-top-ink) * 1%), var(--color-canvas)));
+    stroke: color-mix(in srgb, var(--color-ink) calc(var(--model-border) * 1%), var(--color-accent));
+    stroke-width: 1.5;
   }
 
   /* How far a piece has grown: its own, so that nothing in it is worked out again. */
@@ -1486,11 +1514,11 @@
       animation: model-drift calc(var(--model-period) * 1s) calc(var(--i) * var(--model-phase) * 1s) infinite paused;
     }
 
-    :is([data-model-idle="run"], [data-model-idle="pause"]) :is(.model-wire, .model-rim, .model-lime .rp-face) {
+    :is([data-model-idle="run"], [data-model-idle="pause"]) :is(.model-wire, .model-halo, .model-lit, .model-lime .rp-face) {
       animation: model-breath calc(var(--model-breath-period) * 1s) ease-in-out infinite paused;
     }
 
-    [data-model-idle="run"] :is(.model-place, .model-wire, .model-rim, .model-lime .rp-face) {
+    [data-model-idle="run"] :is(.model-place, .model-wire, .model-halo, .model-lit, .model-lime .rp-face) {
       animation-play-state: running;
     }
   }
