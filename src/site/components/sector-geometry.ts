@@ -64,7 +64,34 @@ export const BULB_LOOK = {
   drop: 40,
   twist: 34,
   tip: 9,
+  // Once it is whole: each slab drifts up and down by this much (px either way) and turns by this much (degrees
+  // either way), a wave every `period` seconds, each slab `phase` seconds behind the one under it.
+  drift: 2,
+  sway: 0.5,
+  period: 6,
+  phase: 0.3,
+  // The filament and the rim light dim by this much (percent) and come back, every `breathPeriod` seconds.
+  breath: 8,
+  breathPeriod: 4,
 } as const;
+
+/** The sides of a slab that ever face the viewer: the other two stay behind, however far it is turned. */
+export const BULB_SIDES = [0, 1, 4, 5] as const;
+/** How much ink is in a side (percent), by how far it is turned from the light. */
+export const inkOf = (side: number): number => {
+  const { turn, light, shadeLit, shadeDark } = BULB_LOOK;
+  const away = Math.min(1, (1 - Math.cos(((side * 60 + turn - light) * Math.PI) / 180)) / 1.2);
+  return Math.round((shadeLit + (shadeDark - shadeLit) * away) * 10) / 10;
+};
+
+/**
+ * The lightbulb's scroll, in screens. It is put together from its card's top at `start` of the window's height,
+ * over `build` (2.5 times the 0.65 the other cards take), most of it with the card already held; then it stays
+ * whole for `hold` before the next card starts to cover it. The space that takes is .sector-slot:has(.bulb)::after
+ * in index.css and home-touch.css: build + hold, less the way up to the card's place (0.19 and 20px) and the
+ * 0.4 below every card.
+ */
+export const BULB_SCROLL = { start: 0.55, build: 1.6, hold: 1.25 } as const;
 
 /** The slabs, from the foot of the screw to the cap: radius and height, and where each stands. */
 export const BULB = (() => {

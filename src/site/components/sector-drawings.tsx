@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Prism } from "./roadmap";
 import { hexCorners } from "./roadmap-geometry";
-import { BOARD_POSES, BULB, BULB_LOOK, CAP, CELL, CELLS, FILAMENT_HALF, FILAMENT_PATH, HALL, TASSEL, VIEW, holdsFilament, pointsOf, slab, type Point } from "./sector-geometry";
+import { BOARD_POSES, BULB, BULB_LOOK, BULB_SIDES, CAP, CELL, CELLS, FILAMENT_HALF, FILAMENT_PATH, HALL, TASSEL, VIEW, holdsFilament, inkOf, pointsOf, slab, type Point } from "./sector-geometry";
 
 /**
  * The four sector cards' drawings, built by hand from the shapes in sector-geometry.ts: thin ink lines, lime
@@ -12,6 +12,8 @@ import { BOARD_POSES, BULB, BULB_LOOK, CAP, CELL, CELLS, FILAMENT_HALF, FILAMENT
  *
  * Approved exception: a very soft lime glow behind each drawing (pending Ebin). It is still, and lives in
  * index.css (.sector-glow).
+ * Approved exception: slow idle drift of the bulb layers (pending Ebin). CSS animations in index.css, only once
+ * the bulb is whole and while it is in view (data-bulb-idle, sector-motion.tsx).
  */
 export type Sector = "incubators" | "accelerators" | "universities" | "government";
 
@@ -41,8 +43,11 @@ function Incubators() {
   ));
 }
 
-/** BULB_LOOK for the styles: `shadeLit` is --bulb-shade-lit. */
-const LOOK = Object.fromEntries(Object.entries(BULB_LOOK).map(([name, value]) => [`--bulb-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`, value])) as CSSProperties;
+/** BULB_LOOK for the styles: `rimWidth` is --bulb-rim-width; and the ink of each side, --bulb-ink-0. */
+const LOOK = Object.fromEntries([
+  ...Object.entries(BULB_LOOK).map(([name, value]) => [`--bulb-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`, value]),
+  ...BULB_SIDES.map((k) => [`--bulb-ink-${k}`, inkOf(k)]),
+]) as CSSProperties;
 
 /** The lightbulb. Nothing round the model may clip, filter or fade it, or Safari draws it flat: its shadow is a
  *  sibling behind it, and only single faces ever fade. */
@@ -53,9 +58,9 @@ function Lightbulb() {
       <div className="bulb-camera">
         <div className="bulb-object" data-part="object">
           {BULB.map((s, i) => (
-            <div key={i} className={cn("bulb-place", `bulb-${s.part}`, (BULB[i + 1]?.r ?? 0) > s.r && "bulb-under")} style={{ ["--z" as string]: s.z, ["--r" as string]: s.r, ["--h" as string]: s.h } as CSSProperties}>
+            <div key={i} className={cn("bulb-place", `bulb-${s.part}`, (BULB[i + 1]?.r ?? 0) > s.r && "bulb-under")} style={{ ["--z" as string]: s.z, ["--r" as string]: s.r, ["--h" as string]: s.h, ["--i" as string]: i } as CSSProperties}>
               <div className="bulb-slab" data-part="slab">
-                <Prism r={s.r} h={s.h} />
+                <Prism r={s.r} h={s.h} sides={BULB_SIDES} />
                 {holdsFilament(s) && (
                   <svg className="rp-face bulb-wire" viewBox={`${-FILAMENT_HALF} ${-(s.z + s.h)} ${2 * FILAMENT_HALF} ${s.h}`}>
                     <path d={FILAMENT_PATH} className="bulb-coil" />

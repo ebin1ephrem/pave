@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Sector } from "@/site/components/sector-drawings";
-import { BOARD_POSES, BULB_LOOK, CELL, CELLS, HALL, TASSEL, VIEW, pointsOf } from "@/site/components/sector-geometry";
+import { BOARD_POSES, BULB_LOOK, BULB_SCROLL, CELL, CELLS, HALL, TASSEL, VIEW, pointsOf } from "@/site/components/sector-geometry";
 import type { GsapModules } from "./gsap-loader";
 import { loadGsap } from "./gsap-loader";
 import { usePinned } from "./grid-motion";
@@ -12,16 +12,22 @@ import { screenHeight } from "./stage";
  * - "pin" (motion allowed, on every device; stage.ts): the cards themselves are held
  *   by CSS (position: sticky). Here each card's drawing is put together by one timeline scrubbed to that card's
  *   own way up the window: from its top at START of the window's height until it is held, when it is finished.
+ *   The lightbulb takes longer, most of it while its card is held (BULB_SCROLL); then its slabs drift, a CSS
+ *   animation that is only started and paused here (IDLE_ATTR).
  * - "still" (reduced motion, a tiny window, or GSAP failed to load): nothing here runs; the drawings
  *   are finished.
  *
- * Only transforms and opacity move, with three exceptions inside the drawings: the points of the cap's board
- * (which tilts), the drawing-in of the pediment's line, and --twist on a falling slab of the lightbulb, from
- * which the styles shade its sides. Everything is reverted on unmount.
+ * Only transforms and opacity move, with two exceptions inside the drawings: the points of the cap's board
+ * (which tilts) and the drawing-in of the pediment's line. Everything is reverted on unmount.
  */
 
 /** Where a card's top is in the window when its drawing begins. */
 export const START = 0.84;
+/** On the lightbulb, from the first time it is whole: "run" while it is whole and in view, "pause" once the next
+ *  card has covered it or the tab is hidden, "wait" while it is being taken apart again (index.css). */
+export const IDLE_ATTR = "data-bulb-idle";
+export const idleFor = (at: { isActive: boolean; progress: number }, hidden: boolean): "run" | "pause" | "wait" =>
+  at.isActive ? (hidden ? "pause" : "run") : at.progress > 0 ? "pause" : "wait";
 
 type Timeline = ReturnType<GsapModules["gsap"]["timeline"]>;
 type Parts = (name: string) => SVGElement[];
@@ -48,21 +54,21 @@ export const BUILD: Record<Sector, (t: Timeline, parts: Parts) => void> = {
     });
     t.fromTo(parts("fill"), { opacity: 0 }, { opacity: 1, duration: 0.14 }, 0.84);
   },
-  // The slabs come down one on another, turning until they lie flat: the screw, the neck, the dome, the cap; then
-  // the filament lights. The whole object turns a little all the while.
+  // The slabs come down one on another, each settling flat as the next few follow: the screw, the neck, the dome,
+  // the cap; when the last lies still the filament lights. The whole object turns a little all the while.
   accelerators(t, parts) {
     const slabs = parts("slab");
     t.fromTo(parts("object"), { rotation: BULB_LOOK.turnFrom }, { rotation: BULB_LOOK.turn, duration: 1 }, 0);
     t.fromTo(parts("shadow"), { opacity: 0 }, { opacity: 1, duration: 0.5 }, 0.04);
     slabs.forEach((slab, i) => {
-      const at = (i * 0.68) / (slabs.length - 1);
+      const at = (i * 0.67) / (slabs.length - 1);
       const way = i % 2 ? -1 : 1;
       // Its single faces fade in, never the slab: Safari draws a faded 3D group flat.
-      t.fromTo(slab.querySelectorAll(".rp-face"), { opacity: 0 }, { opacity: 1, duration: 0.07 }, at);
-      t.fromTo(slab, { z: bulbPx(BULB_LOOK.drop) }, { z: 0, duration: 0.17, ease: "power2.in" }, at);
-      t.fromTo(slab, { rotation: way * BULB_LOOK.twist, rotationX: way * BULB_LOOK.tip, "--twist": way }, { rotation: 0, rotationX: 0, "--twist": 0, duration: 0.17, ease: "sine.out" }, at);
+      t.fromTo(slab.querySelectorAll(".rp-face"), { opacity: 0 }, { opacity: 1, duration: 0.045 }, at);
+      t.fromTo(slab, { z: bulbPx(BULB_LOOK.drop) }, { z: 0, duration: 0.16, ease: "power2.out" }, at);
+      t.fromTo(slab, { rotation: way * BULB_LOOK.twist, rotationX: way * BULB_LOOK.tip }, { rotation: 0, rotationX: 0, duration: 0.16, ease: "power2.out" }, at);
     });
-    t.fromTo(parts("light"), { opacity: 0 }, { opacity: 1, duration: 0.14, ease: "sine.inOut" }, 0.86);
+    t.fromTo(parts("light"), { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "sine.inOut" }, 0.85);
   },
   // The band, then the board tilts down onto it, then the tassel swings once and hangs.
   universities(t, parts) {
@@ -108,30 +114,44 @@ export function useSectorMotion() {
       .then(({ gsap, ScrollTrigger }) => {
         const el = root.current;
         if (cancelled || !el) return;
+        let onHidden: (() => void) | null = null;
         const media = gsap.context(() => {
           el.querySelectorAll<HTMLElement>("[data-sector-card]").forEach((card) => {
             const art = card.querySelector<HTMLElement>("[data-sector]")!;
             const held = () => parseFloat(getComputedStyle(card).top) || 0;
+            const bulb = art.querySelector(".bulb");
             const timeline = gsap.timeline({
               defaults: { ease: "none" },
               scrollTrigger: {
                 trigger: card.parentElement!.querySelector("[data-sector-mark]"),
-                start: () => `top ${Math.round(screenHeight() * START)}px`,
-                end: () => `top ${held()}px`,
+                start: () => `top ${Math.round(screenHeight() * (bulb ? BULB_SCROLL.start : START))}px`,
+                end: () => (bulb ? `+=${Math.round(screenHeight() * BULB_SCROLL.build)}` : `top ${held()}px`),
                 scrub: true,
                 invalidateOnRefresh: true,
               },
             });
             BUILD[art.dataset.sector as Sector](timeline, (name) => Array.from(art.querySelectorAll<SVGElement>(`[data-part="${name}"]`)));
             timeline.set({}, {}, 1);
-            // The model is many layers: it is not drawn while the next card, held over it, covers it whole.
-            const bulb = art.querySelector(".bulb");
             const next = card.parentElement!.nextElementSibling?.querySelector("[data-sector-mark]");
-            if (bulb && next) gsap.to(bulb, { visibility: "hidden", duration: 0, immediateRender: false, scrollTrigger: { trigger: next, start: () => `top ${held()}px`, toggleActions: "play none none reverse", invalidateOnRefresh: true } });
+            if (!bulb || !next) return;
+            // Its idle drift runs from the moment it is whole until the next card is held over it.
+            const tell = (at: { isActive: boolean; progress: number }) => {
+              const idle = idleFor(at, document.hidden);
+              if (idle !== "wait" || bulb.hasAttribute(IDLE_ATTR)) bulb.setAttribute(IDLE_ATTR, idle);
+            };
+            const whole = ScrollTrigger.create({ trigger: next, start: () => timeline.scrollTrigger!.end, end: () => `top ${held()}px`, invalidateOnRefresh: true, onToggle: tell, onLeaveBack: tell, onRefresh: tell });
+            onHidden = () => tell(whole);
+            document.addEventListener("visibilitychange", onHidden);
+            // The model is many layers: it is not drawn while the next card, held over it, covers it whole.
+            gsap.to(bulb, { visibility: "hidden", duration: 0, immediateRender: false, scrollTrigger: { trigger: next, start: () => `top ${held()}px`, toggleActions: "play none none reverse", invalidateOnRefresh: true } });
           });
         });
         ScrollTrigger.refresh();
-        undo = () => media.revert();
+        undo = () => {
+          if (onHidden) document.removeEventListener("visibilitychange", onHidden);
+          media.revert();
+          el.querySelector(".bulb")?.removeAttribute(IDLE_ATTR);
+        };
       })
       .catch(() => {
         if (!cancelled) fail();

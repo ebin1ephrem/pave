@@ -4,9 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import Home from "@/site/pages/home";
-import { BUILD } from "@/site/motion/sector-motion";
+import { BUILD, IDLE_ATTR, START, idleFor } from "@/site/motion/sector-motion";
 import { SectorDrawing, type Sector } from "./sector-drawings";
-import { BOARD_POSES, BULB, BULB_LOOK, CELLS, FILAMENT, HALL, holdsFilament } from "./sector-geometry";
+import { BOARD_POSES, BULB, BULB_LOOK, BULB_SCROLL, BULB_SIDES, CELLS, FILAMENT, HALL, holdsFilament, inkOf } from "./sector-geometry";
 
 const read = (...p: string[]) => readFileSync(join(__dirname, "..", "..", ...p), "utf8").replace(/\r\n/g, "\n");
 const css = read("index.css");
@@ -63,7 +63,6 @@ describe("the drawings", () => {
   it("have the parts their stories need", () => {
     expect(CELLS).toHaveLength(7);
     expect(new Set(CELLS.filter((c) => c.order).map((c) => c.from.map((n) => n.toFixed(2)).join())).size).toBe(6);
-
     expect(BOARD_POSES.at(-1)!.top[3]![1]).toBeGreaterThan(BOARD_POSES[0]!.top[3]![1]);
     expect([HALL.steps.length, HALL.columns.length]).toEqual([3, 5]);
   });
@@ -75,7 +74,7 @@ describe("the drawings", () => {
       const last = new Map<string, number>();
       const note = (target: unknown, to: Record<string, unknown>, at: number) => {
         ends.push(at + (to.duration as number));
-        for (const key of ["x", "y", "rotation", "strokeDashoffset", "z", "rotationX", "--twist"]) if (key in to) last.set(`${(target as { id: string }[])[0]?.id ?? (target as { id: string }).id}.${key}`, to[key] as number);
+        for (const key of ["x", "y", "rotation", "strokeDashoffset", "z", "rotationX"]) if (key in to) last.set(`${(target as { id: string }[])[0]?.id ?? (target as { id: string }).id}.${key}`, to[key] as number);
         if ("opacity" in to) expect(to.opacity, sector).toBe(1);
       };
       const timeline = { fromTo: (t: unknown, _: object, to: Record<string, unknown>, at: number) => note(t, to, at), to: (t: unknown, to: Record<string, unknown>, at: number) => note(t, to, at) };
@@ -93,11 +92,15 @@ describe("the Accelerators' lightbulb", () => {
   const html = renderToStaticMarkup(<SectorDrawing sector="accelerators" />);
   const rules = bulbCss.replace(/^[\s\S]*?\*\//, "").replace(/\/\*[\s\S]*?\*\//g, "");
   const bodyOf = (selector: string) => rules.split("}").find((r) => r.split("{")[0]!.trim() === selector)?.split("{")[1] ?? "";
+  const keyframes = (name: string) => rules.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?\\n {4}\\})\\s*\\n {2}\\}`))![1]!.replace(/\s+/g, " ").trim();
 
   it("is a stack of the roadmap's hexagonal prisms, at most 250 elements in all", () => {
     expect(html.match(/<(?!\/)/g)!.length).toBeLessThanOrEqual(250);
     expect(html.match(/class="rp-prism rp-solid"/g)).toHaveLength(BULB.length);
-    expect(html.match(/rp-side-\d/g)).toHaveLength(6 * BULB.length);
+    expect(html.match(/rp-side-\d/g)).toHaveLength(BULB_SIDES.length * BULB.length);
+    // The two sides left out face away from the viewer all the way, however far a slab is turned.
+    for (const k of [0, 1, 2, 3, 4, 5].filter((k) => !(BULB_SIDES as readonly number[]).includes(k)))
+      for (const turn of [BULB_LOOK.turnFrom, BULB_LOOK.turn]) for (const twist of [-1, 0, 1]) expect(Math.cos(((k * 60 + turn + twist * BULB_LOOK.twist) * Math.PI) / 180)).toBeLessThan(0);
     expect(html).not.toContain("NaN");
     expect(html.replace(/<[^>]+>/g, "")).toBe("");
   });
@@ -133,7 +136,15 @@ describe("the Accelerators' lightbulb", () => {
     expect([...new Set([...rules.matchAll(/var\((--color-[\w-]+)\)/g)].map((m) => m[1]))].sort()).toEqual(["--color-accent", "--color-canvas", "--color-ink"]);
     // An edge is white, see-through; a stroke is lime (the filament, the rim light) or none.
     expect(bodyOf(".bulb .rp-prism")).toMatch(/--rp-edge: color-mix\(in srgb, var\(--color-canvas\) [^;]*, transparent\);/);
-    expect(bodyOf(".bulb .rp-side")).toMatch(/linear-gradient\(color-mix\(in srgb, var\(--color-canvas\) calc\(var\(--bulb-edge\) \* 1%\), transparent\) 0 0\) top \/ 100% 1px no-repeat/);
+    expect(bodyOf(".bulb-place")).toMatch(/--bulb-line: color-mix\(in srgb, var\(--color-canvas\) calc\(var\(--bulb-edge\) \* 1%\), transparent\);/);
+    expect(bodyOf(".bulb .rp-side")).toMatch(/linear-gradient\(var\(--bulb-line\) 0 0\)/);
+    // Three tones for the three sides in view, from the light to the shade.
+    expect(inkOf(0)).toBeLessThan(inkOf(5));
+    expect(inkOf(5)).toBeLessThan(inkOf(4));
+    for (const k of BULB_SIDES) {
+      expect(inkOf(k)).toBeGreaterThanOrEqual(BULB_LOOK.shadeLit);
+      expect(inkOf(k)).toBeLessThanOrEqual(BULB_LOOK.shadeDark);
+    }
     const strokes = [...rules.matchAll(/(?:^|\s)(?:stroke|border[\w-]*|outline): ([^;]+);/g)].map((m) => m[1]!);
     expect(strokes).toHaveLength(3);
     for (const s of strokes) expect(s).toMatch(/^(none|var\(--color-accent\)|color-mix\(in srgb, var\(--color-accent\) [^#]*, transparent\))$/);
@@ -146,9 +157,11 @@ describe("the Accelerators' lightbulb", () => {
   it("has its whole look in BULB_LOOK, and every number of it is used", () => {
     const names = Object.keys(BULB_LOOK).map((n) => `--bulb-${n.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`);
     for (const name of names) expect(html, name).toContain(`${name}:`);
-    // Three more are the motion's alone, and one the markup's.
-    const styled = names.filter((n) => !/-(turn-from|drop|tip|inset)$/.test(n));
-    expect(new Set([...rules.matchAll(/var\((--bulb-[\w-]+)\)/g)].map((m) => m[1]))).toEqual(new Set(styled));
+    // The rest are the motion's, and the markup's (the rim's inset, and the light: --bulb-ink-*).
+    const styled = names.filter((n) => !/-(turn-from|drop|twist|tip|inset|light|shade-lit|shade-dark)$/.test(n));
+    const worked = ["unit", "line", "shine", ...BULB_SIDES.flatMap((k) => [`ink-${k}`, `tone-${k}`])].map((n) => `--bulb-${n}`);
+    expect(new Set([...rules.matchAll(/var\((--bulb-[\w-]+)\)/g)].map((m) => m[1]))).toEqual(new Set([...styled, ...worked]));
+    for (const k of BULB_SIDES) expect(html).toContain(`--bulb-ink-${k}:${inkOf(k)}`);
     const motion = read("site", "motion", "sector-motion.tsx");
     for (const n of ["turnFrom", "turn", "drop", "twist", "tip", "scale"]) expect(motion, n).toContain(`BULB_LOOK.${n}`);
     expect(BULB_LOOK).toMatchObject({ tilt: 24, turnFrom: 30, perspective: 1200 });
@@ -159,7 +172,9 @@ describe("the Accelerators' lightbulb", () => {
     expect(bodyOf(".sector-card:has(.bulb)")).toContain("overflow: visible;");
     // Nor does it fall flat where the card centres its drawing (a tablet held upright).
     expect(bodyOf('[data-sectors-mode="pin"] .sector-art:has(.bulb)')).toContain("align-self: stretch;");
-    expect(rules).not.toMatch(/[^-]opacity:/);
+    // The only opacity in its styles is the lights' slow breath, on the drawn lines themselves.
+    expect(rules.match(/[^-]opacity:/g)).toHaveLength(1);
+    expect(keyframes("bulb-breath")).toMatch(/^50% \{ opacity: calc\(1 - var\(--bulb-breath\) \/ 100\); \}$/);
     expect(rules.match(/will-change/g)).toHaveLength(1);
     expect(bodyOf(".bulb-object")).toContain("will-change: transform;");
     expect(rules).toMatch(/\.bulb-camera,\s*\.bulb-object,\s*\.bulb-place,\s*\.bulb-slab,\s*\.bulb \.rp-prism \{\s*-webkit-transform-style: preserve-3d;\s*transform-style: preserve-3d;\s*\}/);
@@ -168,8 +183,7 @@ describe("the Accelerators' lightbulb", () => {
 
   it("stands finished and lit without motion", () => {
     expect(bodyOf(".bulb-object")).toContain("transform: rotate(calc(var(--bulb-turn) * 1deg));");
-    expect(bodyOf(".bulb-slab")).toMatch(/^\s*--twist: 0;\s*$/);
-    expect(html).not.toMatch(/--twist:|opacity|visibility|transform/);
+    expect(html).not.toMatch(/opacity|visibility|transform|data-bulb-idle/);
     expect(html.match(/data-part="light"/g)).toHaveLength(BULB.filter((s) => /dome|cap/.test(s.part)).length + BULB.filter(holdsFilament).length);
     expect(page).toContain('data-sectors-mode="still"');
   });
@@ -185,17 +199,95 @@ describe("the Accelerators' lightbulb", () => {
     // From above: BULB_LOOK.drop units, as px of the size it is drawn at.
     const slab = { closest: () => ({ clientWidth: 960, clientHeight: 800 }) };
     for (const t of drops) expect([(t.from.z as (i: number, s: unknown) => number)(0, slab), t.to.z]).toEqual([BULB_LOOK.drop * BULB_LOOK.scale * 2, 0]);
-    const turns = tweens.filter((t) => "--twist" in t.to);
-    expect(turns).toHaveLength(BULB.length);
-    for (const { from, to } of turns) {
-      expect([from.rotation, from.rotationX]).toEqual([from["--twist"]! * BULB_LOOK.twist, from["--twist"]! * BULB_LOOK.tip]);
-      expect([to.rotation, to.rotationX, to["--twist"]]).toEqual([0, 0, 0]);
-    }
+    const turns = tweens.filter((t) => "rotationX" in t.to);
+    expect(turns.map((t) => t.id)).toEqual(BULB.map((_, i) => `slab${i}`));
+    turns.forEach(({ from, to }, i) => {
+      const way = i % 2 ? -1 : 1;
+      expect([from.rotation, from.rotationX]).toEqual([way * BULB_LOOK.twist, way * BULB_LOOK.tip]);
+      expect([to.rotation, to.rotationX]).toEqual([0, 0]);
+    });
+    // Each eases out into its place, several others already on their way.
+    for (const t of [...drops, ...turns]) expect((t.to as Record<string, unknown>).ease).toBe("power2.out");
     // What fades is a slab's single faces, the shadow and the lights; never a slab or the object.
     const faded = tweens.filter((t) => "opacity" in t.to).map((t) => t.id);
     expect(faded.filter((id) => !/^(shadow|light)\d/.test(id))).toEqual(BULB.map((_, i) => `slab${i} .rp-face`));
     const lit = tweens.find((t) => t.id.startsWith("light"))!;
     expect(lit.at).toBeGreaterThanOrEqual(Math.max(...drops.map((t) => t.at + t.to.duration!)) - 1e-9);
     expect(tweens.find((t) => t.id === "object0")).toMatchObject({ from: { rotation: BULB_LOOK.turnFrom }, to: { rotation: BULB_LOOK.turn, duration: 1 }, at: 0 });
+  });
+
+  // The other cards' way from START to their place, in screens (the place is 19% down and 20px).
+  const PLACE = { top: 0.19, more: 20, height: 0.62, below: 0.4 };
+
+  it("is put together over 2.5 times the scrolling the other drawings take", () => {
+    for (const screen of [800, 844]) {
+      const share = (BULB_SCROLL.build * screen) / ((START - PLACE.top) * screen - PLACE.more);
+      expect(share, String(screen)).toBeGreaterThan(2.4);
+      expect(share, String(screen)).toBeLessThan(2.65);
+    }
+    const motion = read("site", "motion", "sector-motion.tsx");
+    expect(motion).toContain("end: () => (bulb ? `+=${Math.round(screenHeight() * BULB_SCROLL.build)}` : `top ${held()}px`),");
+    expect(motion).toContain("(bulb ? BULB_SCROLL.start : START)");
+  });
+
+  it("then stays whole and held for at least 1.2 screens before the next card starts to cover it, this card only", () => {
+    const touch = read("site", "home-touch.css");
+    const extra = [
+      Number(bodyOf('[data-sectors-mode="pin"] .sector-slot:has(.bulb)::after').match(/height: calc\((\d+)svh \+ 20px\);/)![1]) / 100,
+      Number(touch.match(/\.site\[data-hold="sticky"\] \[data-sectors-mode="pin"\] \.sector-slot:has\(\.bulb\)::after \{\s*height: calc\(([\d.]+) \* var\(--screen\) \+ 20px\);/)![1]),
+    ];
+    expect(css).toContain("margin: 0 auto 40svh;");
+    for (const e of extra) {
+      // From its start to the next card's top at this one's foot, less the assembly.
+      const hold = BULB_SCROLL.start - PLACE.top + PLACE.below + e - BULB_SCROLL.build;
+      expect(hold).toBeGreaterThanOrEqual(1.2);
+      expect(hold).toBeCloseTo(BULB_SCROLL.hold, 5);
+    }
+    expect(css.match(/\.sector-slot[^{]*::after/g)).toEqual([".sector-slot:has(.bulb)::after"]);
+  });
+
+  it("drifts slab by slab only once it is whole and in view, and is paused off screen and in a hidden tab", () => {
+    expect(idleFor({ isActive: false, progress: 0 }, false)).toBe("wait");
+    expect(idleFor({ isActive: true, progress: 0.5 }, false)).toBe("run");
+    expect(idleFor({ isActive: true, progress: 0.5 }, true)).toBe("pause");
+    expect(idleFor({ isActive: false, progress: 1 }, false)).toBe("pause");
+    const motion = read("site", "motion", "sector-motion.tsx");
+    // From the end of the assembly until the next card is held over it; never set before the bulb was once whole.
+    expect(motion).toMatch(/trigger: next, start: \(\) => timeline\.scrollTrigger!\.end, end: \(\) => `top \$\{held\(\)\}px`, [^}]*onToggle: tell, onLeaveBack: tell, onRefresh: tell/);
+    expect(motion).toContain('if (idle !== "wait" || bulb.hasAttribute(IDLE_ATTR)) bulb.setAttribute(IDLE_ATTR, idle);');
+    expect([...motion.matchAll(/addEventListener\("(\w+)"/g)].map((m) => m[1])).toEqual(["visibilitychange"]);
+    expect(motion).not.toMatch(/requestAnimationFrame|setInterval|setTimeout|ticker|onUpdate|scrollY/);
+    expect(IDLE_ATTR).toBe("data-bulb-idle");
+
+    // Every animation is inside the motion query, needs the attribute, and is paused unless it says "run".
+    const [outside, inside] = rules.split("@media (prefers-reduced-motion: no-preference) {") as [string, string];
+    expect(outside).not.toMatch(/animation/);
+    expect(rules.match(/animation: /g)).toHaveLength(2);
+    expect(inside).toMatch(/^\s*\[data-bulb-idle\] \.bulb-place \{\s*animation: bulb-drift [^;]* infinite paused;\s*\}/);
+    expect(inside).toMatch(/:is\(\[data-bulb-idle="run"\], \[data-bulb-idle="pause"\]\) :is\(\.bulb-wire, \.bulb-rim\) \{\s*animation: bulb-breath [^;]* infinite paused;\s*\}/);
+    expect(rules.match(/animation-play-state: running;/g)).toHaveLength(1);
+    expect(inside).toMatch(/\[data-bulb-idle="run"\] :is\(\.bulb-place, \.bulb-wire, \.bulb-rim\) \{\s*animation-play-state: running;/);
+  });
+
+  it("drifts by a couple of px and half a degree, transform only, the wave going up from the foot", () => {
+    expect(BULB_LOOK.drift).toBeGreaterThanOrEqual(1.5);
+    expect(BULB_LOOK.drift).toBeLessThanOrEqual(2.5);
+    expect(BULB_LOOK.sway).toBe(0.5);
+    expect(BULB_LOOK.period).toBeGreaterThanOrEqual(5);
+    expect(BULB_LOOK.period).toBeLessThanOrEqual(7);
+    expect([BULB_LOOK.breath, BULB_LOOK.breathPeriod]).toEqual([8, 4]);
+    // One custom property sets each slab behind the one under it.
+    expect([...html.matchAll(/--i:(\d+)/g)].map((m) => Number(m[1]))).toEqual(BULB.map((_, i) => i));
+    expect(rules).toContain("calc(var(--i) * var(--bulb-phase) * 1s)");
+    expect(BULB_LOOK.phase).toBeGreaterThan(0);
+    expect((BULB.length - 1) * BULB_LOOK.phase).toBeLessThan(BULB_LOOK.period);
+    const drift = keyframes("bulb-drift");
+    expect([...new Set([...drift.matchAll(/([\w-]+): /g)].map((m) => m[1]))]).toEqual(["transform", "animation-timing-function"]);
+    // It sets out from rest, so nothing jumps when it starts.
+    expect(drift).toMatch(/^0%, 100% \{ transform: translateZ\(calc\(var\(--z\) \* var\(--u\)\)\);/);
+    // Two neighbours never close the gap between them (1 unit; 0.76px on a small phone).
+    expect(2 * BULB_LOOK.drift * Math.sin((Math.PI * BULB_LOOK.phase) / BULB_LOOK.period)).toBeLessThan(0.7);
+    expect(read("index.css").match(/Approved exception: slow idle drift of the bulb layers \(pending Ebin\)/g)).toHaveLength(1);
+    expect(read("site", "components", "sector-drawings.tsx")).toContain("Approved exception: slow idle drift of the bulb layers (pending Ebin)");
   });
 });

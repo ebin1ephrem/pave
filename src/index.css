@@ -1259,9 +1259,15 @@
   }
 
   /* The Accelerators' lightbulb: hexagonal prisms (the roadmap's, .rp-*) in CSS 3D. Its look is BULB_LOOK in
-     sector-geometry.ts, given as --bulb-*. What moves is the object's turn, each slab, and --twist on a slab
-     while it falls, from which its sides are shaded (sector-motion.tsx); here all is at rest, and lit. Nothing
-     above the model clips, filters or fades. */
+     sector-geometry.ts, given as --bulb-*. What moves is the object's turn and each slab (sector-motion.tsx);
+     here all is at rest, and lit. Nothing above the model clips, filters or fades. */
+  /* How much longer its card is held than the others: BULB_SCROLL, for the assembly and for a rest after it. */
+  [data-sectors-mode="pin"] .sector-slot:has(.bulb)::after {
+    display: block;
+    height: calc(209svh + 20px);
+    content: "";
+  }
+
   .sector-card:has(.bulb) {
     overflow: visible;
   }
@@ -1273,6 +1279,7 @@
 
   .bulb {
     position: relative;
+    pointer-events: none; /* the card is the link */
     width: 100%;
     max-height: 360px;
     aspect-ratio: 480 / 400;
@@ -1287,7 +1294,8 @@
 
   .bulb-shadow,
   .bulb-camera {
-    --u: calc(var(--bulb-scale) * min(100cqw / 480, 100cqh / 400));
+    --bulb-unit: calc(var(--bulb-scale) * min(100cqw / 480, 100cqh / 400));
+    --u: var(--bulb-unit);
     position: absolute;
     top: calc(50% + 136 * var(--u));
     left: 50%;
@@ -1329,9 +1337,15 @@
     height: 0;
   }
 
+  /* The colours of a slab's sides, worked out once for all of them (@property, below). */
   .bulb-place {
     --ring: 0;
-    --sheen: color-mix(in srgb, var(--color-canvas) calc(var(--bulb-sheen) * 1%), transparent);
+    --bulb-line: color-mix(in srgb, var(--color-canvas) calc(var(--bulb-edge) * 1%), transparent);
+    --bulb-shine: color-mix(in srgb, var(--color-canvas) calc(var(--bulb-sheen) * 1%), transparent);
+    --bulb-tone-0: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--bulb-ink-0) + var(--ring) * var(--bulb-ring)) * 1%), var(--color-canvas)) calc(var(--bulb-side) * 1%), transparent);
+    --bulb-tone-1: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--bulb-ink-1) + var(--ring) * var(--bulb-ring)) * 1%), var(--color-canvas)) calc(var(--bulb-side) * 1%), transparent);
+    --bulb-tone-4: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--bulb-ink-4) + var(--ring) * var(--bulb-ring)) * 1%), var(--color-canvas)) calc(var(--bulb-side) * 1%), transparent);
+    --bulb-tone-5: color-mix(in srgb, color-mix(in srgb, var(--color-ink) calc((var(--bulb-ink-5) + var(--ring) * var(--bulb-ring)) * 1%), var(--color-canvas)) calc(var(--bulb-side) * 1%), transparent);
     transform: translateZ(calc(var(--z) * var(--u)));
   }
 
@@ -1340,11 +1354,7 @@
   }
 
   .bulb-under {
-    --sheen: color-mix(in srgb, var(--color-ink) calc(var(--bulb-under) * 1%), transparent);
-  }
-
-  .bulb-slab {
-    --twist: 0;
+    --bulb-shine: color-mix(in srgb, var(--color-ink) calc(var(--bulb-under) * 1%), transparent);
   }
 
   .bulb .rp-prism {
@@ -1357,42 +1367,27 @@
     stroke: none;
   }
 
-  /* Each side's shade is how far it is turned from the light: 0 facing it, 1 facing away. */
   .bulb .rp-side {
-    --away: min(1, (1 - cos((var(--k) * 60 + var(--bulb-turn) + var(--twist) * var(--bulb-twist) - var(--bulb-light)) * 1deg)) / 1.2);
     -webkit-backface-visibility: hidden;
-    background:
-      linear-gradient(color-mix(in srgb, var(--color-canvas) calc(var(--bulb-edge) * 1%), transparent) 0 0) top / 100% 1px no-repeat,
-      linear-gradient(var(--sheen), transparent 70%),
-      color-mix(
-        in srgb,
-        color-mix(in srgb, var(--color-ink) calc((var(--bulb-shade-lit) + (var(--bulb-shade-dark) - var(--bulb-shade-lit)) * var(--away) + var(--ring) * var(--bulb-ring)) * 1%), var(--color-canvas)) calc(var(--bulb-side) * 1%),
-        transparent
-      );
+    background-image: linear-gradient(var(--bulb-line) 0 0), linear-gradient(var(--bulb-shine), transparent 70%);
+    background-repeat: no-repeat;
+    background-size: 100% 1px, 100% 100%;
   }
 
   .bulb .rp-side-0 {
-    --k: 0;
+    background-color: var(--bulb-tone-0);
   }
 
   .bulb .rp-side-1 {
-    --k: 1;
-  }
-
-  .bulb .rp-side-2 {
-    --k: 2;
-  }
-
-  .bulb .rp-side-3 {
-    --k: 3;
+    background-color: var(--bulb-tone-1);
   }
 
   .bulb .rp-side-4 {
-    --k: 4;
+    background-color: var(--bulb-tone-4);
   }
 
   .bulb .rp-side-5 {
-    --k: 5;
+    background-color: var(--bulb-tone-5);
   }
 
   /* A slab's piece of the filament: upright on the axis, facing the viewer. */
@@ -1433,6 +1428,91 @@
     fill: color-mix(in srgb, var(--color-accent) calc(var(--bulb-tint) * 1%), transparent);
     stroke: color-mix(in srgb, var(--color-accent) calc(var(--bulb-rim) * 1%), transparent);
     stroke-width: calc(var(--bulb-rim-width) * 1px);
+  }
+
+  /* Worked out once and handed down as they are: the faces restyle quickly as they fade in. */
+  @property --bulb-unit {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 1px;
+  }
+
+  @property --bulb-line {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: transparent;
+  }
+
+  @property --bulb-shine {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: transparent;
+  }
+
+  @property --bulb-tone-0 {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: transparent;
+  }
+
+  @property --bulb-tone-1 {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: transparent;
+  }
+
+  @property --bulb-tone-4 {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: transparent;
+  }
+
+  @property --bulb-tone-5 {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: transparent;
+  }
+
+  /* Approved exception: slow idle drift of the bulb layers (pending Ebin). Each slab floats and turns a little,
+     the wave going up from the foot, and the lights breathe. It starts from rest when the bulb is first whole;
+     when paused the slabs stay as they are, so nothing jumps (data-bulb-idle, sector-motion.tsx). */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-bulb-idle] .bulb-place {
+      animation: bulb-drift calc(var(--bulb-period) * 1s) calc(var(--i) * var(--bulb-phase) * 1s) infinite paused;
+    }
+
+    :is([data-bulb-idle="run"], [data-bulb-idle="pause"]) :is(.bulb-wire, .bulb-rim) {
+      animation: bulb-breath calc(var(--bulb-breath-period) * 1s) ease-in-out infinite paused;
+    }
+
+    [data-bulb-idle="run"] :is(.bulb-place, .bulb-wire, .bulb-rim) {
+      animation-play-state: running;
+    }
+  }
+
+  /* A sine wave, in quarters. */
+  @keyframes bulb-drift {
+    0%,
+    100% {
+      transform: translateZ(calc(var(--z) * var(--u)));
+      animation-timing-function: cubic-bezier(0.61, 1, 0.88, 1);
+    }
+
+    25% {
+      transform: translateZ(calc(var(--z) * var(--u) + var(--bulb-drift) * 1px)) rotate(calc(var(--bulb-sway) * 1deg));
+      animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+    }
+
+    75% {
+      transform: translateZ(calc(var(--z) * var(--u) - var(--bulb-drift) * 1px)) rotate(calc(var(--bulb-sway) * -1deg));
+      animation-timing-function: cubic-bezier(0.12, 0, 0.39, 0);
+    }
+  }
+
+  @keyframes bulb-breath {
+    50% {
+      opacity: calc(1 - var(--bulb-breath) / 100);
+    }
   }
 
   /* The home page's ending (src/site/components/closing.tsx), only when pinned: the stage is the whole window,

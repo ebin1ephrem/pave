@@ -69,6 +69,10 @@ html:has(.site[data-hold="sticky"]) {
   margin-bottom: calc(0.4 * var(--screen));
 }
 
+.site[data-hold="sticky"] [data-sectors-mode="pin"] .sector-slot:has(.bulb)::after {
+  height: calc(2.09 * var(--screen) + 20px);
+}
+
 /* The canvases, each on a layer of its own. The fixed one covers the large viewport and keeps that size. */
 .site[data-hold="sticky"] :is(.dot-layer, .hero-field) {
   transform: translateZ(0);
