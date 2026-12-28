@@ -108,9 +108,9 @@ export function ClimbStaircase({ ball = false, pinned = false }: { ball?: boolea
 function RowText({ band }: { band: BandIndex }) {
   return (
     <>
-      <span className="block text-[12.5px] tracking-[0.04em] tabular-nums">{bandRange(band)}</span>
+      <span className="climb-row-range block text-[12.5px] tracking-[0.04em] tabular-nums">{bandRange(band)}</span>
       <span className="mt-0.5 block font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">{CLIMB_BANDS[band].name}</span>
-      <span className="mt-1 block text-[14.5px] leading-relaxed">{CLIMB_BANDS[band].line}</span>
+      <span className="climb-row-line mt-1 block text-[14.5px] leading-relaxed">{CLIMB_BANDS[band].line}</span>
     </>
   );
 }

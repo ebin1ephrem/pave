@@ -204,7 +204,7 @@ export default function Home() {
             <>
               <SectionTitle eyebrow={COHORT_EYEBROW} title={COHORT_TITLE} />
               <p className="lede mt-5">{SITE.iptifNamed ? COHORT_LEDE_NAMED : COHORT_LEDE_UNNAMED}</p>
-              <p className="mt-5 text-[13px] leading-relaxed text-muted">{COHORT_SOURCE}</p>
+              <p className="cohort-source mt-5 text-[13px] leading-relaxed text-muted">{COHORT_SOURCE}</p>
             </>
           }
           rows={COHORT_GRID}

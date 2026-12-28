@@ -370,7 +370,7 @@ export function SiteLayout() {
   const { pathname } = useLocation();
   useReveal(siteRef, pathname);
   return (
-    <div ref={siteRef} className="site flex min-h-dvh flex-col">
+    <div ref={siteRef} className="site flex min-h-dvh flex-col" data-home={pathname === "/" ? "" : undefined}>
       <ScrollProgress barRef={progressRef} />
       <a
         href="#main"

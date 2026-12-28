@@ -3,6 +3,8 @@
    feature by deleting its file and its line here. */
 @import "./styles/interaction.css" layer(components);
 @import "./site/custom-cursor.css" layer(components);
+/* The home page on phones and touch screens. No layer: it wins over the utilities in the markup. */
+@import "./site/home-phone.css";
 
 /* The closing card's float: how far its wave is up, and how much of the wave is let through (0 to 1). */
 @property --closing-wave {
