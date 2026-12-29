@@ -101,8 +101,8 @@ describe("footer question form: three steps", () => {
     for (const n of [0, 1, 2]) {
       const html = render(true, n);
       expect(html).toMatch(new RegExp(`<p aria-live="polite" aria-atomic="true"[^>]*>Step ${n + 1} of 3<span class="sr-only">: ${FOOTER_STEPS[n]!.title}</span></p>`));
-      expect(html).toContain(`class="footer-progress-fill h-full rounded-full bg-accent" style="width:${stepProgress(n)}%"`);
-      expect(html).toMatch(/<div aria-hidden="true" class="mt-2 h-1 [^"]*bg-line"/);
+      expect(html).toContain(`class="footer-progress-fill h-full rounded-full bg-accent ring-1 ring-ink ring-inset" style="width:${stepProgress(n)}%"`);
+      expect(html).toMatch(/<div aria-hidden="true" class="mt-2 h-1\.5 [^"]*bg-line"/);
     }
     expect([0, 1, 2].map(stepProgress)).toEqual([33, 67, 100]);
     expect(stepAnnouncement(1)).toBe("Step 2 of 3: Who you are");

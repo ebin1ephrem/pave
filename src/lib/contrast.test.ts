@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CLIMB_FACES, CLIMB_ROW_TOKENS } from "@/site/components/climb";
 import { ROADMAP_TOKENS } from "@/site/components/roadmap";
@@ -40,6 +40,36 @@ function contrast(a: string, b: string): number {
 // Cards and fields are canvas (white); sections are canvas or subtle; dark panels and the footer are ink.
 const LIGHT = ["canvas", "subtle"] as const;
 const DARK = ["ink"] as const;
+
+const source = (path: string) => readFileSync(join(process.cwd(), "src", path), "utf8");
+
+describe("the lime", () => {
+  it("is written once for the screen (the token) and once for the PDFs (their own constant), and the two are the same", () => {
+    const files = (dir: string): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        const p = join(dir, name);
+        if (statSync(p).isDirectory()) return files(p);
+        return /\.(tsx?|css)$/.test(name) && !/\.test\./.test(name) ? [p] : [];
+      });
+    const root = join(process.cwd(), "src");
+    const written = files(root).flatMap((p) => (readFileSync(p, "utf8").match(/#b9ff5a|185\s*,\s*255\s*,\s*90/gi) ?? []).map(() => relative(root, p).replaceAll("\\", "/")));
+    // The development-only style guide prints the value beside its swatch.
+    expect(written.sort()).toEqual(["index.css", "pages/styleguide.tsx", "reports/pdf.ts"]);
+    expect(source("reports/pdf.ts").match(/^ {2}accent: "(#[0-9a-f]{6})",$/m)![1]).toBe(token("accent"));
+  });
+
+  it("is never the only sign on a light surface: the Scale bar, the form's progress and the cursor's ring have an ink edge", () => {
+    // Why: on its own it is far below 3:1 there.
+    for (const bg of LIGHT) expect(contrast(token("accent"), token(bg))).toBeLessThan(3);
+    expect(source("pages/founder/overview.tsx")).toContain('Scale: "bg-accent ring-1 ring-ink ring-inset"');
+    expect(source("site/components/footer-question.tsx")).toContain("footer-progress-fill h-full rounded-full bg-accent ring-1 ring-ink ring-inset");
+    expect(source("site/custom-cursor.css")).toContain("--cursor-ring-edge: 0 0 0 1px var(--color-ink);");
+    // The edge against what it stands on, the unfilled part of a bar, and the lime inside it.
+    for (const bg of [...LIGHT, "line", "accent"]) expect(contrast(token("ink"), token(bg)), `ink on ${bg}`).toBeGreaterThanOrEqual(3);
+    // On dark surfaces the cursor's lime itself shows.
+    for (const bg of DARK) expect(contrast(token("accent"), token(bg))).toBeGreaterThanOrEqual(3);
+  });
+});
 
 describe("contrast floors read from src/index.css", () => {
   it("computes WCAG ratios correctly", () => {

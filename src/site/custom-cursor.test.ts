@@ -161,14 +161,14 @@ describe("custom cursor: the ring", () => {
   const ring = declarationsOf(".site-cursor-ring");
   const on = declarationsOf('.site-cursor-ring[data-on="true"]');
 
-  it("is a 32px circle with a 1.5px accent border, centred on the dot, with a clear middle", () => {
-    for (const d of ["width: 32px;", "height: 32px;", "top: -16px;", "left: -16px;", "box-sizing: border-box;", "border: 1.5px solid var(--color-accent);", "border-radius: 50%;", "background: transparent;"]) {
+  it("is a 32px circle with a 2px accent border, centred on the dot, with a clear middle", () => {
+    for (const d of ["width: 32px;", "height: 32px;", "top: -16px;", "left: -16px;", "box-sizing: border-box;", "border: 2px solid var(--color-accent);", "border-radius: 50%;", "background: transparent;"]) {
       expect(ring).toContain(d);
     }
   });
 
   it("has at most one faint halo, in the accent, set by one variable that can be turned off", () => {
-    expect(ring).toContain("box-shadow: var(--cursor-ring-halo);");
+    expect(ring).toContain("box-shadow: var(--cursor-ring-edge), var(--cursor-ring-halo);");
     const halo = inside.match(/--cursor-ring-halo:\s*([^;]+);/)?.[1] ?? "";
     expect(halo).toMatch(/^0 0 (\d+)px color-mix\(in srgb, var\(--color-accent\) (\d+)%, transparent\)$/);
     const [, blur, alpha] = halo.match(/0 0 (\d+)px .* (\d+)%/) ?? [];
@@ -176,6 +176,10 @@ describe("custom cursor: the ring", () => {
     expect(Number(alpha)).toBeLessThanOrEqual(25);
     expect((rules.match(/box-shadow/g) ?? []).length).toBe(1);
     expect(rules).not.toMatch(/gradient|filter|blur\(|drop-shadow|text-shadow|@keyframes|animation|infinite/);
+  });
+
+  it("has a thin ink line around the lime, so it shows on light surfaces too", () => {
+    expect(inside).toContain("--cursor-ring-edge: 0 0 0 1px var(--color-ink);");
   });
 
   it("enters from 0.6 to 1 with a small overshoot, and leaves back to 0.6, never longer than 250ms", () => {

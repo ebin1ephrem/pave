@@ -14,7 +14,14 @@ describe("hover and focus states", () => {
   it("keeps the shared focus ring in index.css", () => {
     expect(index).toMatch(/:focus-visible \{\s*outline: 2px solid var\(--color-ink\);\s*outline-offset: 2px;/);
     expect(index).toMatch(/\.on-dark :focus-visible \{\s*outline-color: var\(--color-accent\);/);
-    expect(index).toMatch(/\.field:focus \{\s*outline: none;\s*border-color: var\(--color-ink\);\s*box-shadow: 0 0 0 3px rgba\(185, 255, 90, 0\.4\);/);
+    expect(index).toMatch(/\.field:focus \{\s*outline: none;\s*border-color: var\(--color-ink\);\s*box-shadow: 0 0 0 3px color-mix\(in srgb, var\(--color-accent\) 40%, transparent\);/);
+  });
+
+  it("shows what the keyboard reaches before the scroll has brought it in: the cohort grid and the closing card", () => {
+    expect(index).toMatch(/\.cohort-panel:has\(:focus-visible\) \{\s*opacity: 1 !important;/);
+    // The grid's frame clips, so its ring is drawn inside.
+    expect(index).toMatch(/\.cohort-frame \[role="region"\]:focus-visible \{\s*outline-offset: -2px;/);
+    expect(index).toMatch(/\.closing-card:has\(:focus-visible\),[^{]*\{\s*opacity: 1 !important;/);
   });
 
   it("adds hover only where there is a real hover, so touch keeps its press states", () => {

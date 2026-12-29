@@ -1050,6 +1050,16 @@
   }
 
   /* The grid until the scroll timeline sets it: it comes after the names have landed. */
+  /* The keyboard reaches the grid before the scroll has brought it in: then it is simply shown, with its focus ring. */
+  .cohort-panel:has(:focus-visible) {
+    opacity: 1 !important;
+  }
+
+  /* Inside its edge: the frame around it clips what stands outside. */
+  .cohort-frame [role="region"]:focus-visible {
+    outline-offset: -2px;
+  }
+
   [data-grid-mode="pin"] .cohort-panel {
     opacity: 0;
   }
