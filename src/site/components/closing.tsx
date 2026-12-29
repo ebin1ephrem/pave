@@ -10,10 +10,28 @@ import { useClosingMotion } from "@/site/motion/closing-motion";
  *   measure it), the turn in depth (scrolling), the hover's scale, and the float.
  * - Otherwise: the closing band as on every other page.
  *
+ * The card is frosted glass over a dark field, all of it inside the card's own shape (ClosingGlass): the page behind it
+ * is white, and see-through glass would put white words on white. The three layers at three depths, moved by the
+ * scroll, are the slabs seen through the frost.
+ *
  * Approved exceptions, both CSS animations in index.css: the held card floats a few px, and stops under the
  * mouse (pending Ebin); the footer's "Ask a question" bobs a few px, and stops under the mouse and with
  * keyboard focus (pending Ebin).
  */
+export function ClosingGlass() {
+  return (
+    <span aria-hidden="true" className="closing-glass">
+      <span className="closing-depth">
+        <span className="closing-layer" data-closing-layer="" />
+        <span className="closing-layer" data-closing-layer="" />
+        <span className="closing-layer" data-closing-layer="" />
+      </span>
+      <span className="closing-pane" />
+      <span className="closing-mesh" />
+    </span>
+  );
+}
+
 export function Closing({ band, words }: { band: ReactNode; words: ReactNode }) {
   const { section, stage, mode } = useClosingMotion();
   if (mode !== "pin") return <div data-closing-mode="still">{band}</div>;
@@ -22,13 +40,13 @@ export function Closing({ band, words }: { band: ReactNode; words: ReactNode }) 
       <div ref={stage} className="closing-stage" data-closing-stage="">
         <div className="closing-place" data-closing-place="">
           <div className="closing-turn" data-closing-turn="">
-            <span aria-hidden="true" className="closing-layer bg-accent" data-closing-layer="" />
-            <span aria-hidden="true" className="closing-layer bg-line-strong" data-closing-layer="" />
-            <span aria-hidden="true" className="closing-layer bg-ink-soft" data-closing-layer="" />
             <div className="closing-hover">
               <div className="closing-float">
                 <div className="closing-card on-dark bg-ink text-on-dark" data-closing-card="">
-                  <div data-closing-words="">{words}</div>
+                  <ClosingGlass />
+                  <div className="relative" data-closing-words="">
+                    {words}
+                  </div>
                 </div>
               </div>
             </div>

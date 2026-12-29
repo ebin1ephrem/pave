@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { closingLayer } from "@/site/motion/closing-dots";
-import { Closing } from "./closing";
+import { Closing, ClosingGlass } from "./closing";
 import { CARD_STEP, COVER, FIELD_COUNT, INSET, STAR, makeCardDots, makeField, makeTargets, zoomTo } from "./closing-geometry";
 import { CLOSING_START, CORNER, DEPTHS, PART, PERSPECTIVE, SCREENS, TILT, closing, leaning } from "./closing-passage";
 import { CtaBand, FOOTER, SiteFooter } from "./site-layout";
@@ -12,6 +12,8 @@ import { CtaBand, FOOTER, SiteFooter } from "./site-layout";
 const read = (...p: string[]) => readFileSync(join(__dirname, "..", "..", ...p), "utf8").replace(/\r\n/g, "\n");
 const css = read("index.css");
 const block = css.slice(css.indexOf("/* The home page's ending (src/site/components/closing.tsx)"), css.indexOf("/* The climb (src/site/components/climb.tsx)"));
+/** The rules of the card's surface (ClosingGlass). */
+const glass = block.slice(block.indexOf("/* The card's surface (ClosingGlass)"), block.indexOf("/* The keyboard reaches its links wherever the page is"));
 const motion = read("site", "motion", "closing-motion.tsx");
 const host = read("site", "components", "closing.tsx");
 const html = (node: React.ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
@@ -62,7 +64,8 @@ describe("the closing's order and length", () => {
   });
 
   it("goes straight from the dots to the card: no shape in between, in the code or the styles", () => {
-    const files = ["closing.tsx", "closing-passage.ts", "closing-geometry.ts", "closing.test.tsx"].map((f) => read("site", "components", f)).concat(motion, read("site", "motion", "closing-dots.ts"), block);
+    // All that plays the sequence; the card's surface has its own shapes (ClosingGlass, below).
+    const files = ["closing-passage.ts", "closing-geometry.ts"].map((f) => read("site", "components", f)).concat(motion, read("site", "motion", "closing-dots.ts"), block.replace(glass, ""));
     for (const file of files) expect(file).not.toMatch(new RegExp(["hexa" + "gon", "clip" + "Path", "clip" + "-path", "poly" + "gon"].join("|"), "i"));
   });
 
@@ -184,6 +187,91 @@ describe("the ending's dots", () => {
   });
 });
 
+describe("the closing card's surface", () => {
+  const rules = glass.replace(/\/\*[\s\S]*?\*\//g, "");
+  const [plain, frosted] = rules.split("@supports") as [string, string];
+  const bodyOf = (selector: string, from = rules) => from.slice(from.indexOf(`${selector} {`)).split("}")[0]!;
+  const percent = (body: string, pattern: RegExp) => Number(body.match(pattern)![1]);
+
+  it("is a dark field, three slabs at three depths, a pane and a mesh, under the words, the same with and without motion", () => {
+    const surface = html(<ClosingGlass />);
+    const names = [...surface.matchAll(/class="([\w-]+)"/g)].map((m) => m[1]);
+    expect(names).toEqual(["closing-glass", "closing-depth", "closing-layer", "closing-layer", "closing-layer", "closing-pane", "closing-mesh"]);
+    expect(surface).toMatch(/^<span aria-hidden="true"/);
+    expect(surface.match(/data-closing-layer=""/g)).toHaveLength(DEPTHS.length);
+    expect(text(surface)).toEqual([]);
+    expect(host).toMatch(/data-closing-card="">\s*<ClosingGlass \/>\s*<div className="relative" data-closing-words="">/);
+    // Without motion the home page's band has it too; the other pages' band is as it was.
+    expect(html(<CtaBand pathname="/" />)).toContain(surface);
+    expect(html(<CtaBand pathname="/pricing" />)).not.toContain("closing-glass");
+    // The words are the band's own, with nothing added.
+    expect(text(html(<CtaBand pathname="/" />))).toEqual(text(html(<CtaBand pathname="/pricing" />)));
+    // It never moves by itself, and the scroll moves only the slabs' depth.
+    expect(rules).not.toMatch(/animation|transition|will-change/);
+    expect(bodyOf(".closing-depth", plain)).toContain(`perspective: ${PERSPECTIVE}px;`);
+    expect(bodyOf(".closing-layer")).toContain("opacity: 1 !important;");
+  });
+
+  it("frosts by 14 to 20px, on the pane only, in both spellings; elsewhere it is plain dark glass", () => {
+    expect(plain).not.toMatch(/backdrop-filter|[^-]filter:/);
+    expect(bodyOf(".closing-depth", plain)).toContain("display: none;");
+    expect(frosted).toMatch(/^ \(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\) \{/);
+    expect(frosted).toMatch(/\.closing-depth \{\s*display: block;/);
+    const blurs = [...frosted.matchAll(/^\s+(-webkit-)?backdrop-filter: blur\((\d+)px\);/gm)];
+    expect(blurs.map((m) => m[1])).toEqual(["-webkit-", undefined]);
+    for (const m of blurs) expect(Number(m[2]) >= 14 && Number(m[2]) <= 20).toBe(true);
+    expect(rules).not.toMatch(/[^-]filter: blur/);
+    // Safari loses the frost inside a clipped box: neither the surface nor the home page's band clips.
+    expect(rules).not.toContain("overflow");
+    expect(bodyOf(".closing-depth", plain)).toContain("clip-path: inset(0 round 22px);");
+    expect(rules.match(/clip-path: inset/g)).toHaveLength(1);
+    // It frosts only what is inside the surface, not the white page at the corners.
+    expect(rules).toContain("opacity: 0.999;");
+    expect(html(<CtaBand pathname="/" />)).not.toContain("overflow-hidden");
+  });
+
+  it("has a 4 to 6 percent tint, a fine white edge, a brighter line along the top, and the marked rim light", () => {
+    const pane = bodyOf(".closing-pane", plain);
+    const tint = percent(pane, /no-repeat,\s*color-mix\(in srgb, var\(--color-canvas\) (\d+)%, transparent\);/);
+    expect(tint >= 4 && tint <= 6).toBe(true);
+    const edge = percent(pane, /inset 0 0 0 1px color-mix\(in srgb, var\(--color-canvas\) (\d+)%, transparent\)/);
+    expect(edge).toBe(14);
+    expect(percent(pane, /inset 0 1px 0 color-mix\(in srgb, var\(--color-canvas\) (\d+)%, transparent\)/)).toBeGreaterThan(edge * 2);
+    expect(glass.match(/Approved exception: [^(]*\(pending Ebin\)/g)).toEqual(["Approved exception: soft lime rim light on the closing card (pending Ebin)"]);
+    for (const m of pane.matchAll(/var\(--color-accent\) (\d+)%/g)) expect(Number(m[1])).toBeLessThanOrEqual(30);
+  });
+
+  it("has a honeycomb of 1px lines, cells of 28 to 36px and smaller on phones, faded out toward the words", () => {
+    const mesh = bodyOf(".closing-mesh", plain);
+    const white = percent(mesh, /background: color-mix\(in srgb, var\(--color-canvas\) (\d+)%, transparent\);/);
+    expect(white >= 3 && white <= 6).toBe(true);
+    const [wide, narrow] = [...rules.matchAll(/--cell: (\d+)px;/g)].map((m) => Number(m[1])) as [number, number];
+    expect(wide >= 28 && wide <= 36).toBe(true);
+    expect(narrow).toBeLessThan(wide);
+    expect(mesh).toContain("vector-effect='non-scaling-stroke'");
+    // Both masks at once: the lines, and only where the fade lets them through.
+    for (const name of ["-webkit-mask", "mask"]) expect(mesh).toMatch(new RegExp(`\\s${name}: var\\(--mesh\\) [^;]*, linear-gradient\\(100deg, transparent 5\\d%, black 9\\d%\\);`));
+    expect(mesh).toMatch(/-webkit-mask-composite: source-in;[\s\S]*mask-composite: intersect;/);
+  });
+
+  it("takes every colour from a token, and leaves the words 7 to 1 on it", () => {
+    expect(rules).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|\bwhite\b/i);
+    // Black is only ever a mask's.
+    for (const line of rules.split("\n").filter((l) => l.includes("black"))) expect(line).toMatch(/mask|--mesh/);
+    // Grey levels: the field is ink multiplied by itself for its share, then the pane's white over it.
+    const level = (name: string) => parseInt(css.match(new RegExp(`--color-${name}: #([0-9a-f]{2})`))![1]!, 16);
+    const share = percent(bodyOf(".closing-glass", rules.slice(rules.indexOf("--slab-size") - 40)) || rules, /var\(--color-ink\) (\d+)%, transparent\) 0 0\) var\(--color-ink\);/) / 100;
+    expect(rules).toContain("background-blend-mode: multiply;");
+    const ink = level("ink");
+    const field = ink * (1 - share) + ((ink * ink) / 255) * share;
+    const seen = field + (level("canvas") - field) * 0.05;
+    // As good as the dots' own ink, so nothing jumps where the card takes over from them.
+    expect(Math.abs(seen - ink)).toBeLessThan(2);
+    const light = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+    for (const name of ["on-dark", "on-dark-muted"]) expect((light(level(name)) + 0.05) / (light(seen) + 0.05), name).toBeGreaterThanOrEqual(7);
+  });
+});
+
 describe("the closing card and the footer", () => {
   it("without motion are the ordinary closing band and footer: no stage, no layers, no reserve", () => {
     const still = html(<Closing band={<CtaBand pathname="/" />} words={<p>words</p>} />);
@@ -191,7 +279,7 @@ describe("the closing card and the footer", () => {
   });
 
   it("float, bob and grow only as marked: slow, a few px, stopped when not held or on screen, and under the mouse", () => {
-    expect(block.match(/Approved exception: [^(]*\(pending Ebin\)/g)).toHaveLength(2);
+    expect(block.replace(glass, "").match(/Approved exception: [^(]*\(pending Ebin\)/g)).toHaveLength(2);
     expect(block.match(/animation:/g)).toHaveLength(2);
     expect(block.match(/@media \(prefers-reduced-motion: no-preference\) \{\s*(\.closing-float|\[data-on-screen\] \.footer-ask)/g)).toHaveLength(2);
     expect(block).toContain("animation: closing-wave 6s ease-in-out infinite paused;");
@@ -199,7 +287,7 @@ describe("the closing card and the footer", () => {
     expect(block).toMatch(/\[data-on-screen\] \.footer-ask > div > \[data-slot="button"\] \{\s*animation: footer-bob 2\.4s cubic-bezier\(0\.37, 0, 0\.63, 1\) -0\.6s infinite;/);
     expect(block).toMatch(/:is\(:hover, :focus-visible, \[aria-expanded="true"\]\) \{\s*animation-play-state: paused;/);
     expect(motion).not.toMatch(/setTimeout|setInterval|requestAnimationFrame|repeat:|yoyo/);
-    expect(block).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|gradient/i);
+    expect(block.replace(glass, "")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|gradient/i);
   });
 
   it("the footer's button is ink on lime with a white edge, at least 52px high, and bobs 4px in all", () => {

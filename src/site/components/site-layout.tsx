@@ -11,7 +11,7 @@ import { useStage } from "@/site/motion/stage";
 import { useReveal } from "@/site/reveal";
 import { placeOf, rememberPlace, restorePlace, takeOverRestoration } from "@/site/scroll-restore";
 import { goToAnchor } from "@/site/smooth-scroll";
-import { Closing } from "./closing";
+import { Closing, ClosingGlass } from "./closing";
 import { CookieNotice, openCookieSettings } from "./cookie-notice";
 import { FooterQuestionForm } from "./footer-question";
 import { Offices } from "./primitives";
@@ -356,8 +356,10 @@ export function CtaBand({ pathname = "/" }: { pathname?: string }) {
       <div className="page-shell">
         <div
           data-reveal={home ? "" : undefined}
-          className={cn("on-dark relative overflow-hidden rounded-[22px] bg-ink px-6 py-14 text-on-dark md:px-14 md:py-20", home && "[--reveal-duration:320ms]")}
+          className={cn("on-dark relative rounded-[22px] bg-ink px-6 py-14 text-on-dark md:px-14 md:py-20", home ? "[--reveal-duration:320ms]" : "overflow-hidden")}
         >
+          {/* The home page's card is glass, with or without motion (closing.tsx). */}
+          {home && <ClosingGlass />}
           <CtaWords framework={!onFramework} />
         </div>
       </div>

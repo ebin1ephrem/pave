@@ -1569,17 +1569,154 @@
     transform-style: preserve-3d;
   }
 
-  .closing-layer {
-    position: absolute;
-    inset: 0;
+  .closing-card {
+    position: relative;
+    padding: 80px 56px;
     border-radius: 22px;
     opacity: 0;
   }
 
-  .closing-card {
-    padding: 80px 56px;
+  /* The card's surface (ClosingGlass), pinned or not: a dark field, three slabs in it at three depths, the frosted
+     pane over them and a fine mesh in that. Only the slabs are clipped, to the card's shape: Safari can lose the frost
+     inside a box that clips. */
+  .closing-glass,
+  .closing-glass > * {
+    position: absolute;
+    inset: 0;
     border-radius: 22px;
-    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* The field is ink shaded with itself, so that under the pane's white tint it is ink again: the same as the dots
+     the card comes from and goes to. */
+  .closing-glass {
+    /* In the space beside the words, which end 580px in. */
+    --slab-size: clamp(180px, 0.64 * (100vw - 709px), 330px);
+    --cell: 32px;
+    /* Just under 1, so that the pane frosts only what is in here and never the white page at the card's corners. */
+    opacity: 0.999;
+    background: linear-gradient(color-mix(in srgb, var(--color-ink) 72%, transparent) 0 0) var(--color-ink);
+    background-blend-mode: multiply;
+  }
+
+  /* Where the browser cannot blur what is behind an element, the slabs stay out and the pane is plain dark glass. */
+  .closing-depth {
+    display: none;
+    clip-path: inset(0 round 22px);
+    perspective: 1300px;
+  }
+
+  /* The slabs: a lit face and, a little lower, the shade under it. closing-motion.tsx moves them in depth, and turns
+     off what used to stand behind the card once it is held; inside it they stay. */
+  .closing-layer {
+    position: absolute;
+    top: var(--slab-y);
+    right: var(--slab-x);
+    width: calc(var(--slab-size) * var(--slab-scale));
+    aspect-ratio: 1.1547;
+    opacity: 1 !important;
+  }
+
+  .closing-layer::before,
+  .closing-layer::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--slab) var(--slab-face), transparent) 12%, color-mix(in srgb, var(--slab) calc(var(--slab-face) * 0.12), transparent) 82%);
+    clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+    content: "";
+  }
+
+  .closing-layer::before {
+    background: linear-gradient(135deg, transparent 40%, color-mix(in srgb, var(--slab) calc(var(--slab-face) * 0.4), transparent));
+    translate: 0 9%;
+  }
+
+  .closing-layer:nth-child(1) {
+    --slab: var(--color-accent);
+    --slab-face: 46%;
+    --slab-scale: 0.8;
+    --slab-x: calc(0.22 * var(--slab-size));
+    --slab-y: 33%;
+  }
+
+  .closing-layer:nth-child(2) {
+    --slab: var(--color-line-strong);
+    --slab-face: 24%;
+    --slab-scale: 0.86;
+    --slab-x: calc(0.61 * var(--slab-size));
+    --slab-y: 8%;
+  }
+
+  .closing-layer:nth-child(3) {
+    --slab: var(--color-ink-soft);
+    --slab-face: 95%;
+    --slab-scale: 0.72;
+    --slab-x: calc(0.06 * var(--slab-size));
+    --slab-y: 5%;
+  }
+
+  /* Approved exception: soft lime rim light on the closing card (pending Ebin). Wide and faint, in the lower right
+     corner and along the two edges that meet there. The rest is the pane's tint, its fine edge, and the brighter line
+     along its top. */
+  .closing-pane {
+    background:
+      radial-gradient(farthest-side at 100% 100%, color-mix(in srgb, var(--color-accent) 11%, transparent), transparent) 100% 100% / 52% var(--rim, 90%) no-repeat,
+      color-mix(in srgb, var(--color-canvas) 5%, transparent);
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--color-canvas) 34%, transparent),
+      inset 0 0 0 1px color-mix(in srgb, var(--color-canvas) 14%, transparent),
+      inset -10px -14px 36px -22px color-mix(in srgb, var(--color-accent) 28%, transparent);
+  }
+
+  /* 1px lines, a honeycomb of cells --cell wide: white through a mask, which fades it out toward the words. */
+  .closing-mesh {
+    --mesh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 56'%3E%3Cpath d='M16 0 32 9.333V28L16 37.333 0 28V9.333ZM16 37.333V56' fill='none' stroke='black' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+    background: color-mix(in srgb, var(--color-canvas) 6%, transparent);
+    -webkit-mask: var(--mesh) 100% 0 / var(--cell) calc(var(--cell) * 1.75), linear-gradient(100deg, transparent 52%, black 92%);
+    -webkit-mask-composite: source-in;
+    mask: var(--mesh) 100% 0 / var(--cell) calc(var(--cell) * 1.75), linear-gradient(100deg, transparent 52%, black 92%);
+    mask-composite: intersect;
+  }
+
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .closing-depth {
+      display: block;
+    }
+
+    .closing-pane {
+      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(18px);
+    }
+  }
+
+  /* Narrow cards: the words take the whole width, so the slabs stand in the corners above and below them. */
+  @media (max-width: 999px) {
+    .closing-glass {
+      --slab-size: 190px;
+      --cell: 24px;
+      --rim: 44%;
+    }
+
+    .closing-layer:nth-child(1) {
+      --slab-x: 5%;
+      --slab-y: 65%;
+    }
+
+    .closing-layer:nth-child(2) {
+      --slab-scale: 0.5;
+      --slab-x: 5%;
+      --slab-y: 1.5%;
+    }
+
+    .closing-layer:nth-child(3) {
+      --slab-x: 40%;
+      --slab-y: 69%;
+    }
+
+    .closing-mesh {
+      -webkit-mask-image: var(--mesh), linear-gradient(165deg, transparent 55%, black 100%);
+      mask-image: var(--mesh), linear-gradient(165deg, transparent 55%, black 100%);
+    }
   }
 
   /* The keyboard reaches its links wherever the page is: then the card is simply shown. */
