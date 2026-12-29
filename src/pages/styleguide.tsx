@@ -510,7 +510,7 @@ export default function Styleguide() {
         </Block>
 
         {SampleProfileDownload ? (
-          <Block id="sample-profile" title="Sample profile (development only)" note="Builds the public sample profile PDF from the fixed sample answers. Every page is marked Sample data.">
+          <Block id="sample-profile" title="Sample profile (development only)" note="Builds the public sample profile PDF from the fixed sample answers. Every page is marked SAMPLE: fictional data.">
             <Suspense fallback={null}>
               <SampleProfileDownload />
             </Suspense>

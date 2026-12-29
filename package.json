@@ -11,7 +11,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "check:bundle": "bash scripts/check-bundle.sh"
+    "check:bundle": "bash scripts/check-bundle.sh",
+    "build:sample-profile": "node scripts/build-sample-profile.mjs",
+    "publish:sample-profile": "node scripts/publish-sample-profile.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.3",

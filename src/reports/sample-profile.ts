@@ -1,5 +1,5 @@
-// The sample Venture Progression Profile offered on the public site. Everything here is invented:
-// "Sample startup" in "Sample program" does not exist. Only the answers and proof below are fixed;
+// The sample Venture Progression Profile, for the public site once approved. Everything here is invented:
+// "Example Startup" in "Example Accelerator, Cohort 1" does not exist. Only the answers and proof below are fixed;
 // stages, rationale, evidence lists and next actions all come from the scoring engine and
 // startupProfile(), so the wording is the app's own.
 
@@ -7,55 +7,72 @@ import type { Checkpoint, CheckpointData, CheckpointType, EvidenceRow, ResponseR
 import { computeEnrollment } from "@/manager/compute";
 import type { StartupResult } from "@/manager/results";
 import type { DimensionCode } from "../../framework/schema";
-import { QUESTIONS } from "@/scoring/framework";
+import { FRAMEWORK_VERSION, QUESTIONS } from "@/scoring/framework";
 import { startupProfile, type StartupProfile } from "./content";
+import type { Meta } from "./pdf";
 
-export const SAMPLE_STARTUP = "Sample startup";
-export const SAMPLE_PROGRAM = "Sample program";
+export const SAMPLE_STARTUP = "Example Startup";
+export const SAMPLE_PROGRAM = "Example Accelerator, Cohort 1";
 /** The report code printed in the sample's footer. */
 export const SAMPLE_CODE = "SAMPLE-1";
 /** Fixed, so the file is the same every time it is built. */
 export const SAMPLE_GENERATED_AT = new Date("2026-12-01T09:00:00Z");
-export const SAMPLE_FILE_NAME = "pave-sample-profile-v1.pdf";
+export const SAMPLE_FILE_NAME = "pave-sample-profile-example-startup.pdf";
+
+/** What the renderer needs besides the profile. `sample` marks every page as fictional. */
+export const sampleMeta = (): Meta => ({
+  code: SAMPLE_CODE,
+  generatedAt: SAMPLE_GENERATED_AT,
+  frameworkVersion: FRAMEWORK_VERSION,
+  sample: true,
+});
 
 /**
- * One answer, and whether proof is attached: the question's first kind of evidence, accepted on
- * review. Unproven answers are claims only.
+ * One answer, and the proof attached to it, accepted on review: true for the question's first kind of
+ * evidence, or the kinds by name. Answers without proof are claims only.
  */
-type Answer = [questionId: string, optionId: string, proven?: true];
+type Answer = [questionId: string, optionId: string, proof?: true | string[]];
 
-/** Benchmark: early, mostly beliefs and first steps. */
+/** Benchmark: a working build and some customer conversations; the rest is early. */
 const BENCHMARK: Answer[] = [
-  ["cus.segment_clarity", "mixed_answers"],
-  ["cus.conversations", "a_few", true],
-  ["prd.what_exists", "first_build", true],
-  ["prd.testing_done", "informal"],
+  ["cus.segment_clarity", "one_group_named", true],
+  ["cus.conversations", "several", true],
+  ["prd.build_plan", "buildable_plan", true],
+  ["prd.what_exists", "works_in_own_tests", ["demo_media"]],
+  ["prd.testing_done", "measured", true],
   ["biz.who_pays", "written", true],
   ["mot.hard_to_copy", "not_written"],
+  ["mot.existing_check", "started", true],
   ["mot.ownership", "not_discussed"],
-  ["tea.core_team", "in_talks"],
+  ["tea.core_team", "core_team_partial", true],
   ["cap.runway_view", "budget", true],
   ["cap.pitch", "partial"],
 ];
 
-/** Endline: the same startup after the program, with more of its claims proven. */
+/**
+ * Endline: customers, product, model and team have moved. Moat has not: what is new is written down,
+ * but nobody has signed who owns it, so it is the bottleneck. Proof from Benchmark carries over.
+ */
 const ENDLINE: Answer[] = [
-  ["cus.segment_clarity", "confirmed_by_interviews", true],
-  ["cus.conversations", "many", true],
+  ["cus.segment_clarity", "confirmed_by_interviews"],
+  ["cus.conversations", "many"],
   ["cus.pattern", "pattern_logged", true],
-  ["prd.what_exists", "works_in_own_tests", true],
-  ["prd.testing_done", "measured", true],
-  ["prd.key_measure", "measured_own_tests", true],
-  ["biz.who_pays", "written", true],
+  ["cus.written_offer", "written_and_shared", true],
+  ["cus.user_testing", "feedback_changed_something", ["user_test_record", "change_record"]],
+  ["prd.what_exists", "works_near_real_use", ["field_trial_log"]],
+  ["prd.testing_done", "retested", true],
+  ["prd.iteration", "changed_and_retested"],
+  ["prd.environment", "external_site"],
+  ["biz.who_pays", "written"],
   ["biz.cost_and_price", "own_estimates", true],
-  ["biz.price_tested", "shared_no_change"],
-  ["mot.hard_to_copy", "not_written"],
-  ["mot.existing_check", "started", true],
+  ["biz.price_tested", "adjusted", ["price_discussion_record", "revised_model"]],
+  ["mot.hard_to_copy", "written", true],
+  ["mot.existing_check", "started"],
   ["mot.ownership", "verbal"],
-  ["tea.core_team", "core_team_partial", true],
-  ["tea.gaps", "informal"],
-  ["tea.rhythm", "unwritten"],
-  ["cap.runway_view", "budget", true],
+  ["tea.core_team", "roles_owned"],
+  ["tea.gaps", "written", true],
+  ["tea.rhythm", "weekly_recorded", true],
+  ["cap.runway_view", "budget"],
   ["cap.pitch", "complete", true],
   ["cap.milestones", "listed", true],
 ];
@@ -67,29 +84,31 @@ const checkpoint = (type: CheckpointType, submittedAt: string): Checkpoint => ({
   submitted_at: submittedAt,
 });
 
-function proofType(questionId: string): string {
-  const type = QUESTIONS.questions.find((q) => q.id === questionId)?.evidence_types[0];
-  if (!type) throw new Error(`No evidence type for ${questionId}`);
-  return type;
+/** The kinds of proof attached to an answer. Throws if the question does not take one of them. */
+function proofTypes(questionId: string, proof: true | string[]): string[] {
+  const allowed = QUESTIONS.questions.find((q) => q.id === questionId)?.evidence_types ?? [];
+  const types = proof === true ? allowed.slice(0, 1) : proof;
+  if (types.length === 0 || types.some((t) => !allowed.includes(t))) throw new Error(`No such evidence type for ${questionId}`);
+  return types;
 }
 
 function data(checkpointId: string, answers: Answer[]): CheckpointData {
   const responses: ResponseRow[] = answers.map(([question_id, option_id]) => ({ question_id, option_id, narrative: null, carry_status: null }));
-  const evidence: EvidenceRow[] = answers.flatMap(([question_id, , proven], i) =>
-    proven
-      ? [{
-          id: `${checkpointId}-proof-${i}`,
+  const evidence: EvidenceRow[] = answers.flatMap(([question_id, , proof]) =>
+    proof
+      ? proofTypes(question_id, proof).map((evidence_type) => ({
+          id: `${checkpointId}-${question_id}-${evidence_type}`,
           checkpoint_id: checkpointId,
           kind: "link" as const,
           url: "https://example.org/sample",
           storage_path: null,
           file_name: null,
-          evidence_type: proofType(question_id),
+          evidence_type,
           dimension: question_id.split(".")[0]!.toUpperCase() as DimensionCode,
           question_id,
           review_status: "accepted" as const,
           review_note: null,
-        }]
+        }))
       : [],
   );
   return { responses, evidence };

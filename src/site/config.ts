@@ -130,6 +130,15 @@ export const SHOW_INTRO = true;
  */
 export const SHOW_FOOTER_PROFILE = false;
 
+/**
+ * The link to the sample profile PDF (src/site/components/sample-profile-link.tsx), which no page uses yet.
+ * Off until Ebin confirms its words (src/site/data/sample-profile-copy.ts). A plain constant, fixed at build
+ * time, so the bundler drops the link. The PDF is kept in docs/samples/, which is not served; once approved,
+ * `npm run publish:sample-profile` copies it into public/. While this is false, scripts/check-bundle.sh fails
+ * if the link or any sample profile PDF is in the build.
+ */
+export const SHOW_SAMPLE_PROFILE = false;
+
 /** Shown in place of held-back scoring rules. */
 export const PROOF_ONLY_LINE = "Early stages are answered in writing. Later stages need attached proof that a program manager can open.";
 
