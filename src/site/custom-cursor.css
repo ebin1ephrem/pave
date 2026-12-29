@@ -8,7 +8,7 @@
      cursor. This is all there is if the script does not load, and until the first mouse move.
    - Drawn cursor (components/site-cursor.tsx, mounted only in SiteLayout): after the first mouse
      move it sets data-site-cursor="on" on <html>, the system cursor is hidden and the same dot is
-     drawn instead, with a thin accent ring over things to press. Fields keep the system cursor.
+     drawn instead, with a thin accent ring, edged in ink, over things to press. Fields keep the system cursor.
      It fades in and out with the pointer entering and leaving the window. pointer-events: none,
      never focusable.
    - Imported in src/index.css into the components layer. Remove: delete this file, site-cursor.tsx,
@@ -52,7 +52,10 @@
   }
 
   .site-cursor-anchor {
-    /* Remove the halo by setting this to none. Accent at 25%, 6px blur. */
+    /* A thin ink line around the lime ring: it shows on light surfaces, where lime alone is too light
+       to see (3:1 for graphics, WCAG 1.4.11); on dark ones the lime shows. */
+    --cursor-ring-edge: 0 0 0 1px var(--color-ink);
+    /* Remove the halo by setting this to 0 0 transparent. Accent at 25%, 6px blur. */
     --cursor-ring-halo: 0 0 6px color-mix(in srgb, var(--color-accent) 25%, transparent);
     position: fixed;
     top: 0;
@@ -91,10 +94,10 @@
     width: 32px;
     height: 32px;
     box-sizing: border-box;
-    border: 1.5px solid var(--color-accent);
+    border: 2px solid var(--color-accent);
     border-radius: 50%;
     background: transparent;
-    box-shadow: var(--cursor-ring-halo);
+    box-shadow: var(--cursor-ring-edge), var(--cursor-ring-halo);
     pointer-events: none;
     opacity: 0;
     transform: scale(0.6);

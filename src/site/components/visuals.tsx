@@ -177,7 +177,7 @@ export function ProfileChart({
       })}
       <polygon points={poly(benchmark)} fill="none" stroke="var(--color-muted)" strokeWidth="1.5" strokeDasharray="4 3" />
       {endline ? (
-        <polygon points={poly(endline)} fill="rgba(185,255,90,0.45)" stroke="var(--color-ink)" strokeWidth="1.75" strokeLinejoin="round" />
+        <polygon points={poly(endline)} fill="var(--color-accent)" fillOpacity="0.45" stroke="var(--color-ink)" strokeWidth="1.75" strokeLinejoin="round" />
       ) : null}
       {(endline ?? benchmark).map((v, i) => {
         const [x, y] = point(i, v);

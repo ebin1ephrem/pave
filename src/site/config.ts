@@ -123,6 +123,13 @@ export const SHOW_COHORT_RESULTS = true;
  */
 export const SHOW_INTRO = true;
 
+/**
+ * The home page's footer: "who are you", and a profile the visitor can draw (src/site/components/footer-start.tsx).
+ * Off until Ebin confirms its words (src/site/data/footer-copy.ts) and its numbers-only stages. A plain constant,
+ * fixed at build time, so the bundler drops all of it from the published JavaScript.
+ */
+export const SHOW_FOOTER_PROFILE = false;
+
 /** Shown in place of held-back scoring rules. */
 export const PROOF_ONLY_LINE = "Early stages are answered in writing. Later stages need attached proof that a program manager can open.";
 

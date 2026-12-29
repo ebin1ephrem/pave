@@ -64,8 +64,10 @@ describe("the closing's order and length", () => {
   });
 
   it("goes straight from the dots to the card: no shape in between, in the code or the styles", () => {
-    // All that plays the sequence; the card's surface has its own shapes (ClosingGlass, below).
-    const files = ["closing-passage.ts", "closing-geometry.ts"].map((f) => read("site", "components", f)).concat(motion, read("site", "motion", "closing-dots.ts"), block.replace(glass, ""));
+    // All that plays the sequence; the card's surface has its own shapes (ClosingGlass, below), and so has the footer.
+    const sequence = block.slice(0, block.indexOf("/* The home page's footer: its start"));
+    expect(sequence.length).toBeGreaterThan(1000);
+    const files = ["closing-passage.ts", "closing-geometry.ts"].map((f) => read("site", "components", f)).concat(motion, read("site", "motion", "closing-dots.ts"), sequence.replace(glass, ""));
     for (const file of files) expect(file).not.toMatch(new RegExp(["hexa" + "gon", "clip" + "Path", "clip" + "-path", "poly" + "gon"].join("|"), "i"));
   });
 
@@ -279,24 +281,25 @@ describe("the closing card and the footer", () => {
   });
 
   it("float, bob and grow only as marked: slow, a few px, stopped when not held or on screen, and under the mouse", () => {
-    expect(block.replace(glass, "").match(/Approved exception: [^(]*\(pending Ebin\)/g)).toHaveLength(2);
-    expect(block.match(/animation:/g)).toHaveLength(2);
-    expect(block.match(/@media \(prefers-reduced-motion: no-preference\) \{\s*(\.closing-float|\[data-on-screen\] \.footer-ask)/g)).toHaveLength(2);
+    expect(block.replace(glass, "").match(/Approved exception: [^(]*\(pending Ebin\)/g)).toHaveLength(3);
+    expect(block.match(/animation:/g)).toHaveLength(3); // the third is the last tile's pulse (footer-start.test.tsx)
+    expect(block.match(/@media \(prefers-reduced-motion: no-preference\) \{\s*(\.closing-float|\[data-on-screen\] :is\(\.footer-actions)/g)).toHaveLength(2);
     expect(block).toContain("animation: closing-wave 6s ease-in-out infinite paused;");
     expect(block).toMatch(/\[data-closing-held\] \.closing-hover:hover > \.closing-float \{\s*scale: 1\.03;\s*animation-play-state: paused;/);
-    expect(block).toMatch(/\[data-on-screen\] \.footer-ask > div > \[data-slot="button"\] \{\s*animation: footer-bob 2\.4s cubic-bezier\(0\.37, 0, 0\.63, 1\) -0\.6s infinite;/);
-    expect(block).toMatch(/:is\(:hover, :focus-visible, \[aria-expanded="true"\]\) \{\s*animation-play-state: paused;/);
+    expect(block).toMatch(/\[data-on-screen\] :is\(\.footer-actions, \.footer-actions > div\) > \[data-slot="button"\] \{\s*animation: footer-bob 2\.4s cubic-bezier\(0\.37, 0, 0\.63, 1\) -0\.6s infinite;/);
+    // Either button stops both, so they never fall out of step.
+    expect(block).toMatch(/\.footer-actions:has\(> a:is\(:hover, :focus-visible\), > div > button:is\(:hover, :focus-visible, \[aria-expanded="true"\]\)\) \[data-slot="button"\] \{\s*animation-play-state: paused;/);
     expect(motion).not.toMatch(/setTimeout|setInterval|requestAnimationFrame|repeat:|yoyo/);
     expect(block.replace(glass, "")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|gradient/i);
   });
 
-  it("the footer's button is ink on lime with a white edge, at least 52px high, and bobs 4px in all", () => {
+  it("the footer's two buttons are ink on lime with a white edge, at least 52px high, and bobs 4px in all", () => {
     const rule = (selector: string) => {
       const at = block.indexOf(`\n  ${selector} {`);
       expect(at, selector).toBeGreaterThan(-1);
       return block.slice(at, block.indexOf("}", at));
     };
-    const button = '.footer-ask > div > [data-slot="button"]';
+    const button = ':is(.footer-actions, .footer-actions > div) > [data-slot="button"]';
     const look = rule(button);
     expect(look).toContain("background: var(--color-accent);");
     expect(look).toContain("color: var(--color-ink);");
@@ -318,13 +321,13 @@ describe("the closing card and the footer", () => {
     expect(block).toContain("Approved exception: footer button bob (pending Ebin). 2px up and 2px down, 2.4s a wave");
   });
 
-  it("the home footer has every detail of the footer, once, with the button first, and adds nothing", () => {
+  it("the home footer has every detail of the footer, once, with the buttons first, and adds only \"Book a demo\"", () => {
     const [home, other] = [html(<SiteFooter home />), html(<SiteFooter />)];
-    expect(text(home).sort()).toEqual(text(other).sort());
-    expect(text(home)[0]).toBe("Ask a question");
+    expect(text(home).map((t) => t.trim()).sort()).toEqual([...text(other), "Book a demo"].map((t) => t.trim()).sort());
+    expect(text(home).slice(0, 2).map((t) => t.trim())).toEqual(["Book a demo", "Ask a question"]);
     expect(text(home).filter((t) => t === "Ask a question")).toHaveLength(1);
     for (const l of FOOTER.flatMap((c) => c.links)) expect(home).toContain(`href="${l.to}"`);
     expect(home).toContain("© 2026 Merstra Foundation");
-    expect(other).not.toMatch(/home-footer|footer-ask|data-home-footer/);
+    expect(other).not.toMatch(/home-footer|footer-ask|footer-start|footer-tile|data-home-footer/);
   });
 });

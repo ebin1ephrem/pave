@@ -275,7 +275,7 @@
   .field:focus {
     outline: none;
     border-color: var(--color-ink);
-    box-shadow: 0 0 0 3px rgba(185, 255, 90, 0.4);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 40%, transparent);
   }
 
   .field[aria-invalid="true"] {
@@ -1753,7 +1753,7 @@
     }
   }
 
-  /* The home page's footer: "Ask a question" in the middle, every detail beneath it. */
+  /* The home page's footer: its start (footer-start.tsx) in the middle, every detail beneath it. */
   .footer-ask {
     display: grid;
     padding-top: 96px;
@@ -1761,18 +1761,140 @@
     place-items: center;
   }
 
-  .footer-ask > div {
-    width: min(100%, 560px);
-    margin: 0;
-    text-align: center;
+  /* The footer's start: nine tiles, the two buttons, and behind its switch the chooser and the profile. */
+  .footer-start {
+    display: grid;
+    width: min(100%, 900px);
+    justify-items: center;
+    gap: 36px;
   }
 
-  .footer-ask [aria-expanded="true"] ~ div {
+  /* Phones: five tiles over four, and clear of the back-to-top button in the window's corner. */
+  .footer-tiles {
+    --tile: 45px;
+    display: flex;
+    width: calc(5 * var(--tile) + 4 * 6px);
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .footer-tile {
+    display: block;
+    width: var(--tile);
+  }
+
+  .footer-hex {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+
+  .footer-hex-line {
+    fill: none;
+    stroke: color-mix(in srgb, var(--color-on-dark) 45%, transparent);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .footer-hex-fill {
+    fill: var(--color-accent);
+    transform-origin: center;
+    transform-box: fill-box;
+  }
+
+  .footer-tile-open .footer-hex-line {
+    stroke: var(--color-on-dark);
+  }
+
+  .footer-tile-open .footer-hex-fill {
+    opacity: 0;
+  }
+
+  .footer-tile-open:is(:hover, :focus-visible) .footer-hex-line {
+    stroke: var(--color-accent);
+    stroke-width: 2px;
+  }
+
+  .footer-tile-open:focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 4px;
+  }
+
+  @media (min-width: 720px) {
+    .footer-tiles {
+      --tile: 60px;
+      width: auto;
+      flex-wrap: nowrap;
+      gap: 10px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .footer-tiles {
+      --tile: 68px;
+      gap: 12px;
+    }
+  }
+
+  /* From the left, 120ms apart, once: when the row is first seen, which is after the zoom has landed. */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .footer-tile:not(.footer-tile-open) .footer-hex-fill {
+      transition:
+        transform 420ms var(--ease-out) calc(var(--i) * 120ms),
+        opacity 240ms var(--ease-out) calc(var(--i) * 120ms);
+    }
+
+    .footer-tiles:not([data-arrived]) .footer-hex-fill {
+      opacity: 0;
+      transform: scale(0.3);
+    }
+
+    /* Approved exception: pulse on the last footer tile (pending Ebin). About 3s, soft; it starts once the eight
+       are in, and only while the row is on screen. */
+    [data-arrived][data-seen] .footer-tile-open .footer-hex-fill {
+      animation: footer-pulse 3s ease-in-out 1.4s infinite;
+    }
+  }
+
+  @keyframes footer-pulse {
+    50% {
+      opacity: 0.26;
+    }
+  }
+
+  /* The question form's own box lends its button to the group; its panel opens under both. */
+  .footer-actions {
+    display: flex;
+    width: min(100%, 560px);
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .footer-actions > div {
+    display: contents;
+  }
+
+  .footer-actions [aria-expanded="true"] ~ div {
+    align-self: stretch;
     text-align: left;
   }
 
-  /* Its button, on this footer only: ink on lime with a white edge, 1.2 times the usual size. */
-  .footer-ask > div > [data-slot="button"] {
+  @media (min-width: 640px) {
+    .footer-actions {
+      flex-flow: row wrap;
+      justify-content: center;
+    }
+
+    .footer-actions [aria-expanded="true"] ~ div {
+      flex: 0 0 100%;
+    }
+  }
+
+  /* The two buttons, on this footer only: ink on lime with a white edge, 1.2 times the usual size. */
+  :is(.footer-actions, .footer-actions > div) > [data-slot="button"] {
+    width: 196px;
     height: 56px;
     padding-inline: 24px;
     border: 2px solid var(--color-canvas);
@@ -1781,14 +1903,184 @@
     font-size: 17.5px;
   }
 
-  .footer-ask > div > [data-slot="button"]:hover {
+  :is(.footer-actions, .footer-actions > div) > [data-slot="button"]:hover {
     background: var(--color-accent-hover);
   }
 
+  /* Once a role is chosen, the button that is not its own is outlined. */
+  :is([data-primary="ask"] .footer-actions, [data-primary="book"] .footer-actions > div) > [data-slot="button"],
+  :is([data-primary="ask"] .footer-actions, [data-primary="book"] .footer-actions > div) > [data-slot="button"]:hover {
+    background: transparent;
+    color: var(--color-on-dark);
+  }
+
+  :is([data-primary="ask"] .footer-actions, [data-primary="book"] .footer-actions > div) > [data-slot="button"]:hover {
+    background: color-mix(in srgb, var(--color-on-dark) 10%, transparent);
+  }
+
   /* The lime ring stands clear of the white edge, on the footer's ink. */
-  .footer-ask > div > [data-slot="button"]:focus-visible {
+  :is(.footer-actions, .footer-actions > div) > [data-slot="button"]:focus-visible {
     outline: 3px solid var(--color-accent);
     outline-offset: 4px;
+  }
+
+  /* Who are you, and a profile of one's own: only with SHOW_FOOTER_PROFILE. */
+  .footer-chooser {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .footer-chip {
+    position: relative;
+    display: grid;
+    min-height: 44px;
+    padding-inline: 20px;
+    border: 1px solid color-mix(in srgb, var(--color-on-dark) 45%, transparent);
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 15px;
+    place-items: center;
+  }
+
+  .footer-chip:hover {
+    border-color: var(--color-on-dark);
+  }
+
+  .footer-chip:has(:checked) {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-ink);
+  }
+
+  :is(.footer-chip, .footer-pip):has(:focus-visible) {
+    outline: 3px solid var(--color-on-dark);
+    outline-offset: 2px;
+  }
+
+  .footer-profile {
+    display: grid;
+    width: 100%;
+    align-items: center;
+    justify-items: center;
+    gap: 24px;
+  }
+
+  .footer-chart {
+    position: relative;
+    width: min(100%, 340px);
+    aspect-ratio: 1;
+  }
+
+  .footer-chart-fill {
+    position: absolute;
+    inset: 0;
+    background: var(--color-accent);
+  }
+
+  .footer-chart svg {
+    position: relative;
+    display: block;
+    width: 100%;
+    overflow: visible;
+    fill: none;
+    stroke: color-mix(in srgb, var(--color-on-dark) 32%, transparent);
+  }
+
+  .footer-chart text {
+    fill: var(--color-on-dark-muted);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    stroke: none;
+  }
+
+  .footer-rows {
+    display: grid;
+    width: 100%;
+    gap: 16px;
+    text-align: left;
+  }
+
+  .footer-row-name {
+    font-size: 16px;
+  }
+
+  .footer-pips {
+    display: flex;
+    max-width: 220px;
+    flex-wrap: wrap;
+  }
+
+  .footer-pip {
+    position: relative;
+    display: grid;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    place-items: center;
+  }
+
+  .footer-pip > * {
+    grid-area: 1 / 1;
+  }
+
+  .footer-pip .footer-hex {
+    width: 34px;
+  }
+
+  .footer-pip > span {
+    position: relative;
+  }
+
+  .footer-pip:hover .footer-hex-line {
+    stroke: var(--color-on-dark);
+  }
+
+  .footer-pip[data-on] {
+    color: var(--color-ink);
+  }
+
+  .footer-pip[data-on] .footer-hex-line {
+    fill: var(--color-accent);
+    stroke: var(--color-accent);
+  }
+
+  @media (min-width: 560px) {
+    .footer-rows {
+      width: auto;
+      gap: 4px;
+    }
+
+    .footer-row {
+      display: grid;
+      grid-template-columns: 124px auto;
+      align-items: center;
+    }
+  }
+
+  /* From these widths on the ninth pip is clear of the back-to-top button. */
+  @media (min-width: 720px) {
+    .footer-pips {
+      max-width: none;
+      flex-wrap: nowrap;
+    }
+  }
+
+  @media (min-width: 1000px) {
+    .footer-profile {
+      grid-template-columns: 300px auto;
+      gap: 24px;
+    }
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .footer-chart-fill {
+      transition: clip-path 480ms var(--ease-out);
+    }
   }
 
   @media (min-width: 1024px) and (min-height: 700px) {
@@ -1813,15 +2105,15 @@
   }
 
   /* Approved exception: footer button bob (pending Ebin). 2px up and 2px down, 2.4s a wave, on a sine curve;
-     it starts a quarter of the way in, at the button's own place. Only
-     while the footer is on screen (data-on-screen, closing-motion.tsx), and not under the mouse, with keyboard
-     focus or with its form open. */
+     it starts a quarter of the way in, at the buttons' own place. The two go up and down as one, and stop as one:
+     only while the footer is on screen (data-on-screen, closing-motion.tsx), and not with either under the mouse
+     or with keyboard focus, or with the form open. */
   @media (prefers-reduced-motion: no-preference) {
-    [data-on-screen] .footer-ask > div > [data-slot="button"] {
+    [data-on-screen] :is(.footer-actions, .footer-actions > div) > [data-slot="button"] {
       animation: footer-bob 2.4s cubic-bezier(0.37, 0, 0.63, 1) -0.6s infinite;
     }
 
-    [data-on-screen] .footer-ask > div > [data-slot="button"]:is(:hover, :focus-visible, [aria-expanded="true"]) {
+    [data-on-screen] .footer-actions:has(> a:is(:hover, :focus-visible), > div > button:is(:hover, :focus-visible, [aria-expanded="true"])) [data-slot="button"] {
       animation-play-state: paused;
     }
   }

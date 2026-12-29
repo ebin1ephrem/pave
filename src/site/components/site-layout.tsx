@@ -14,6 +14,7 @@ import { goToAnchor } from "@/site/smooth-scroll";
 import { Closing, ClosingGlass } from "./closing";
 import { CookieNotice, openCookieSettings } from "./cookie-notice";
 import { FooterQuestionForm } from "./footer-question";
+import { FooterStart } from "./footer-start";
 import { Offices } from "./primitives";
 import { BackToTop, ScrollProgress, useInert, useScrollChrome } from "./scroll-chrome";
 import { SiteAnalytics } from "./site-analytics";
@@ -251,14 +252,15 @@ function SiteHeader({ floating }: { floating: boolean }) {
   );
 }
 
-/** The footer. On the home page the same details stand under "Ask a question", which has the middle to itself. */
+/** The footer. On the home page the same details stand under a start of their own (footer-start.tsx), which has
+ *  "Ask a question" in it. */
 export function SiteFooter({ home = false }: { home?: boolean }) {
   const email = contactFor("general");
   return (
     <footer className={cn("on-dark bg-ink text-on-dark", home && "home-footer")} data-home-footer={home ? "" : undefined}>
       {home ? (
         <div className="footer-ask page-shell">
-          <FooterQuestionForm />
+          <FooterStart />
         </div>
       ) : null}
       <div className="page-shell py-16 md:py-20">

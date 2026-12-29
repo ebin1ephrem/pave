@@ -28,7 +28,8 @@ import { useEnrollment } from "@/founder/use-enrollment";
 
 const DIMENSION_NAME = new Map(DIMENSIONS.map((d) => [d.code, d.name]));
 const CONFIDENCE_TEXT = { HIGH: "High confidence", MEDIUM: "Medium confidence", LOW: "Low confidence" } as const;
-const BAND_BAR = { Explore: "bg-faint", Validate: "bg-ink", Scale: "bg-accent" } as const;
+// Lime alone is too light to see on white: the Scale bar has an ink edge (3:1 for graphics, WCAG 1.4.11).
+const BAND_BAR = { Explore: "bg-faint", Validate: "bg-ink", Scale: "bg-accent ring-1 ring-ink ring-inset" } as const;
 
 export default function FounderOverview() {
   const { label: cpLabel } = useCheckpoints();

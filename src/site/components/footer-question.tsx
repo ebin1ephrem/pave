@@ -207,8 +207,9 @@ function QuestionPanel({ id, onClose, defaultStep = 0 }: { id: string; onClose: 
               {stepLabel(step)}
               <span className="sr-only">: {current.title}</span>
             </p>
-            <div aria-hidden="true" className="mt-2 h-1 overflow-hidden rounded-full bg-line">
-              <div className="footer-progress-fill h-full rounded-full bg-accent" style={{ width: `${stepProgress(step)}%` }} />
+            {/* The ink edge shows how far it is; lime alone is too light to see on white. */}
+            <div aria-hidden="true" className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
+              <div className="footer-progress-fill h-full rounded-full bg-accent ring-1 ring-ink ring-inset" style={{ width: `${stepProgress(step)}%` }} />
             </div>
           </div>
 
