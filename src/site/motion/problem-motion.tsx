@@ -113,8 +113,10 @@ export function useProblemMotion() {
           part("a", { ...climbEnds, endTrigger: root, end: `top ${PROBLEM_TOP}px` });
           part("b", { trigger: root, start: () => `bottom ${screenHeight()}px`, endTrigger: roadmap, end: () => roadmapStarts() });
           part("c", { trigger: roadmap, start: () => roadmapStarts(), end: modelStands });
-          const tell = (self: { isActive: boolean }) => {
-            state.active = self.isActive;
+          // By `progress`, as closing-motion.tsx: right after a refresh `isActive` can still say what was so in the
+          // middle of it.
+          const tell = (self: { progress: number }) => {
+            state.active = self.progress > 0 && self.progress < 1;
             state.onActive?.();
           };
           links.push(ScrollTrigger.create({ ...climbEnds, endTrigger: roadmap, end: modelStands, onToggle: tell, onRefresh: tell }));

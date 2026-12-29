@@ -225,7 +225,7 @@ export default function Home() {
       <Section>
         <div data-questions="" className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
           <div data-reveal className={SEAM}>
-            <h3 className="font-display text-[26px] leading-tight font-medium tracking-[-0.03em]">What programs ask first.</h3>
+            <h2 className="font-display text-[26px] leading-tight font-medium tracking-[-0.03em]">What programs ask first.</h2>
             <Button asChild variant="secondary" className="mt-8">
               <Link to="/faq">
                 <FileStack className="size-4" aria-hidden="true" /> All questions

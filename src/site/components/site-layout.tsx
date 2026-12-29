@@ -145,6 +145,12 @@ function SiteHeader({ floating }: { floating: boolean }) {
         if (e.key === "Escape" && open) close(true);
       }}
     >
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-[8px] bg-ink px-4 py-2 text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Skip to content
+      </a>
       <div aria-hidden="true" className="site-header-bar site-glass absolute inset-0 border-b border-line" />
       <div className="site-header-row page-shell relative h-16">
         <div
@@ -370,7 +376,7 @@ export function CtaBand({ pathname = "/" }: { pathname?: string }) {
 }
 
 export function SiteLayout() {
-  const { progressRef, floating, pastScreen } = useScrollChrome();
+  const { progressRef, floating, pastScreen, restRef } = useScrollChrome();
   const siteRef = useRef<HTMLDivElement>(null);
   const { pathname } = useLocation();
   // How the home page's pinned sections stand in this window (home-touch.css).
@@ -387,12 +393,6 @@ export function SiteLayout() {
       style={held && stage.touch ? ({ "--screen-h": `${stage.height}px`, "--screen-full": `${stage.full}px` } as CSSProperties) : undefined}
     >
       <ScrollProgress barRef={progressRef} />
-      <a
-        href="#main"
-        className="sr-only z-50 rounded-[8px] bg-ink px-4 py-2 text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
-      >
-        Skip to content
-      </a>
       <ScrollManager />
       <SiteHeader floating={floating} />
       <main id="main" className="flex-1">
@@ -402,7 +402,7 @@ export function SiteLayout() {
         </PageTransition>
       </main>
       <SiteFooter home={pathname === "/"} />
-      <BackToTop shown={pastScreen} focusId={HOME_LINK_ID} />
+      <BackToTop shown={pastScreen} focusId={HOME_LINK_ID} restRef={restRef} />
       <CookieNotice />
       <SiteAnalytics />
       <SiteCursor />

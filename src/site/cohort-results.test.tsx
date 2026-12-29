@@ -89,9 +89,21 @@ describe("the home page's sections", () => {
       "Programs collect plenty of data. Very little of it shows progress.",
       "From invitation to report in five steps.",
       "For the people who run and fund startup support.",
+      "What programs ask first.",
     ]);
     // The stat strip and the program managers' block are gone.
     for (const text of ["dimensions assessed", "stages per dimension", "For program managers", "See what is proven", "Evidence gaps"]) expect(html, text).not.toContain(text);
+  });
+
+  it("has one h1, and no heading level is skipped", async () => {
+    for (const cohort of [true, false]) {
+      const { html } = await renderHome({ cohort });
+      const levels = [...html.matchAll(/<h([1-6])[ >]/g)].map((m) => Number(m[1]));
+      expect(levels.length).toBeGreaterThan(8);
+      expect(levels[0]).toBe(1);
+      expect(levels.filter((l) => l === 1)).toHaveLength(1);
+      levels.forEach((l, i) => i && expect(l - levels[i - 1]!, `heading ${i + 1}`).toBeLessThanOrEqual(1));
+    }
   });
 
   it("the audiences are four cards that link to their own places, and the questions one real list, once, under their own heading", async () => {
@@ -100,7 +112,7 @@ describe("the home page's sections", () => {
     const audiences = html.slice(html.lastIndexOf("<section", html.indexOf("For the people who run and fund startup support.")), html.lastIndexOf("<section"));
     expect([...audiences.matchAll(/href="\/who-its-for#(\w+)"/g)].map((m) => m[1])).toEqual(["incubators", "accelerators", "universities", "government"]);
     expect(last).not.toContain("/who-its-for");
-    expect(last).toMatch(/<h3[^>]*>What programs ask first\.<\/h3>/);
+    expect(last).toMatch(/<h2[^>]*>What programs ask first\.<\/h2>/);
     expect(last).toContain('href="/faq"');
     expect(html.match(/<details/g)).toHaveLength(3);
     for (const q of ["What if a founder has no evidence?", "Can a score go down?", "Is PAVE an investment rating?"]) {

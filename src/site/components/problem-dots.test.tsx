@@ -440,3 +440,9 @@ describe("the problem section (home page)", () => {
     expect(dots.STILLS).toEqual([0.5, 1.5, 3]);
   });
 });
+
+it("the dots' layer is switched by its trigger's progress, never by isActive, which a refresh can leave behind", () => {
+  expect(MOTION.replace(/\/\/.*/g, "")).not.toContain("isActive");
+  expect(MOTION).toMatch(/const tell = \(self: \{ progress: number \}\) => \{\s*state\.active = self\.progress > 0 && self\.progress < 1;\s*state\.onActive\?\.\(\);/);
+  expect(MOTION).toContain("onToggle: tell, onRefresh: tell");
+});
