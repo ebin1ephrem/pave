@@ -9,6 +9,8 @@
  * - Under reduced motion it draws one still picture: no loop and no pointer listener.
  * - On touch screens the slabs drift, and no pointer listener is added.
  * - Colours are the theme's own tokens, read once when it starts.
+ * - Its band mode draws the slim band behind the other public pages' titles (src/site/components/slab-band.tsx):
+ *   fewer slabs, no cone, and never a pointer listener.
  */
 import {
   DEPTH,
@@ -20,10 +22,13 @@ import {
   MAX_STEP_S,
   QUIET,
   attract,
+  bandCount,
+  bandPlace,
   between,
   drift,
   facingCap,
   flow,
+  inBand,
   inkAt,
   isStray,
   linePairs,
@@ -84,10 +89,21 @@ function boxesOf(el: Element): DOMRect[] {
   return boxes;
 }
 
-export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, options: { motion: boolean; pointer: boolean }): () => void {
+/** `band`: draw the band instead of the hero; `words` is the element its words are in, which is not the band. */
+export interface HeroFlowOptions {
+  motion: boolean;
+  pointer: boolean;
+  band?: { words: HTMLElement };
+}
+
+export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, options: HeroFlowOptions): () => void {
   const context = canvas.getContext("2d");
   if (!context) return () => undefined;
   const ctx = context;
+  const { band } = options;
+  const wordsIn = band?.words ?? hero;
+  const answers = options.pointer && !band;
+  const place = band ? bandPlace : placeOf;
   const paper = readToken(ctx, "--color-canvas");
   const ink = readToken(ctx, "--color-ink");
   const lime = readToken(ctx, "--color-accent");
@@ -129,13 +145,13 @@ export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, opti
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    words = Array.from(hero.querySelectorAll("[data-hero-words] > :not(div), [data-hero-words] > div > *"))
+    words = Array.from(wordsIn.querySelectorAll("[data-hero-words] > :not(div), [data-hero-words] > div > *"))
       .flatMap(boxesOf)
       .map((r) => ({ left: r.left - box.left, right: r.right - box.left, top: r.top - box.top, bottom: r.bottom - box.top }));
-    const wanted = slabCount(width, !options.pointer);
+    const wanted = band ? bandCount(width, currentStage().touch) : slabCount(width, !options.pointer);
     if (wanted === count) return;
     count = wanted;
-    slabs = [...makeSlabs(count), ...makeStragglers(strayCount(width, !options.pointer))];
+    slabs = band ? makeSlabs(count).map(inBand) : [...makeSlabs(count), ...makeStragglers(strayCount(width, !options.pointer))];
   }
 
   function paintSlab(slab: Slab, at: Point) {
@@ -230,11 +246,12 @@ export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, opti
       // Scrolled away from under a pointer that has not moved.
       if (over.x < 0 || over.x > width || over.y < 0 || over.y > height) over = null;
     }
-    slabs = slabs.map((slab) => attract(isStray(slab) ? drift(slab, seconds, width, height) : flow(slab, seconds), over, seconds, width, height));
+    if (band) slabs = slabs.map((slab) => inBand(flow(slab, seconds)));
+    else slabs = slabs.map((slab) => attract(isStray(slab) ? drift(slab, seconds, width, height) : flow(slab, seconds), over, seconds, width, height));
     ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, width, height);
     const ordered = paintOrder(slabs);
-    const places = ordered.map((slab) => ({ ...placeOf(slab, width, height), lift: slab.lift }));
+    const places = ordered.map((slab) => ({ ...place(slab, width, height), lift: slab.lift }));
     // They fade with the slabs' lift, so they also let go gently.
     for (const [a, b] of linePairs(places)) {
       const [p, q] = [places[a]!, places[b]!];
@@ -258,7 +275,7 @@ export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, opti
     paint(0);
   });
   resize.observe(hero);
-  hero.querySelectorAll("[data-hero-words]").forEach((el) => resize.observe(el));
+  wordsIn.querySelectorAll("[data-hero-words]").forEach((el) => resize.observe(el));
 
   // Reduced motion: that one still picture, drawn again only when the size changes.
   if (!options.motion) return () => resize.disconnect();
@@ -298,7 +315,7 @@ export function startHeroFlow(canvas: HTMLCanvasElement, hero: HTMLElement, opti
   const leave = () => {
     pointer = null;
   };
-  if (options.pointer) {
+  if (answers) {
     hero.addEventListener("pointermove", move, { passive: true });
     hero.addEventListener("pointerleave", leave);
   }

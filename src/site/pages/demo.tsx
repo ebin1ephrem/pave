@@ -4,7 +4,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { SITE, contactFor } from "@/site/config";
-import { Offices, PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
+import { PageHero } from "@/site/components/page-hero";
+import { Offices, Pending, Section, usePageMeta } from "@/site/components/primitives";
 import { TurnstileWidget } from "@/site/components/turnstile-widget";
 import { turnstileSiteKey } from "@/site/turnstile";
 import {

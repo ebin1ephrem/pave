@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import { type FaqItem, visibleFaq } from "@/site/content";
-import { PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
+import { PageHero } from "@/site/components/page-hero";
+import { Pending, Section, usePageMeta } from "@/site/components/primitives";
 
 /** `arrive`: the questions rise in one after another (src/site/reveal.ts). */
 export function FaqList({ items, arrive = false }: { items: FaqItem[]; arrive?: boolean }) {

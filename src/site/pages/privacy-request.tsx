@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { PRIVACY_REQUEST } from "@/content/consent";
-import { PageHero, Section, usePageMeta } from "@/site/components/primitives";
+import { PageHero } from "@/site/components/page-hero";
+import { Section, usePageMeta } from "@/site/components/primitives";
 import { TurnstileWidget } from "@/site/components/turnstile-widget";
 import { privacyContact } from "@/site/config";
 import { failureMessage, HONEYPOT_FIELD, leadHost } from "@/site/demo-request";
@@ -115,7 +116,7 @@ export default function PrivacyRequestPage() {
 
   return (
     <>
-      <PageHero
+      <PageHero band="legal"
         eyebrow="Privacy"
         title="Privacy request"
         lede="Ask to see, correct, download or delete your data in PAVE, or to withdraw your consent. We reply by email within 14 days."

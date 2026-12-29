@@ -1,7 +1,10 @@
 import { Building2, GraduationCap, Landmark, Lightbulb, Rocket } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { PageHero, Section, usePageMeta } from "@/site/components/primitives";
+import { AudienceShapes } from "@/site/components/audience-shapes";
+import { PageHero } from "@/site/components/page-hero";
+import { Section, usePageMeta } from "@/site/components/primitives";
+import { ScrollRefresh } from "@/site/motion/scroll-refresh";
 
 const SEGMENTS = [
   {
@@ -42,30 +45,24 @@ export default function WhoItsFor() {
       <PageHero title="One measure for every kind of startup program." />
 
       <Section>
-        <div data-reveal="row" className="grid gap-4">
-          {SEGMENTS.map(({ id, icon: Icon, title, problem, pave }) => (
-            <article
-              key={id}
-              id={id}
-              className="grid scroll-mt-24 gap-6 rounded-[16px] border border-line p-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.1fr)] md:gap-10 md:p-8"
-            >
-              <div>
+        <ScrollRefresh />
+        <AudienceShapes
+          audiences={SEGMENTS.map(({ id, icon: Icon, title, problem, pave }) => ({
+            id,
+            text: (
+              <>
                 <span className="grid size-10 place-items-center rounded-[8px] bg-subtle">
                   <Icon className="size-[18px]" strokeWidth={1.7} aria-hidden="true" />
                 </span>
-                <h2 className="mt-5 text-[24px] leading-[1.15] tracking-[-0.03em]">{title}</h2>
-              </div>
-              <div>
-                <p className="eyebrow">The problem</p>
-                <p className="mt-2.5 text-[15.5px] leading-relaxed text-muted">{problem}</p>
-              </div>
-              <div>
-                <p className="eyebrow text-ink">With PAVE</p>
-                <p className="mt-2.5 text-[15.5px] leading-relaxed">{pave}</p>
-              </div>
-            </article>
-          ))}
-        </div>
+                <h2 className="mt-5 text-[28px] leading-[1.12] tracking-[-0.03em] lg:text-[34px]">{title}</h2>
+                <p className="eyebrow mt-6 text-[12px] text-ink-soft">The problem</p>
+                <p className="mt-2 text-[16px] leading-relaxed text-ink-soft">{problem}</p>
+                <p className="eyebrow mt-5 text-[12px] text-ink">With PAVE</p>
+                <p className="mt-2 text-[16px] leading-relaxed">{pave}</p>
+              </>
+            ),
+          }))}
+        />
       </Section>
 
       <Section id="founders" tone="subtle">

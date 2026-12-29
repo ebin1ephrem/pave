@@ -193,6 +193,17 @@ export function drift(slab: Straggler, seconds: number, width: number, height: n
 /** A slab's place without the pointer. */
 export const restOf = (slab: Slab, width: number, height: number): Point => (isStray(slab) ? strayAt(slab, width, height) : centreOf(slab, width, height));
 
+// The band ------------------------------------------------------------------------------------------
+// The same slabs behind the other public pages' titles (src/site/components/slab-band.tsx): fewer, over the
+// band's whole height, with no cone and no stragglers.
+
+export const BAND_COUNT = { wide: 60, small: 36 } as const;
+export const bandCount = (width: number, touch: boolean) => (slabCount(width, touch) === COUNT.wide ? BAND_COUNT.wide : BAND_COUNT.small);
+/** Every sixth is lime, for good: with so few, leaving it to chance would often show none. */
+export const inBand = (slab: Slab): Slab => ({ ...slab, lime: slab.id % 6 === 3 });
+/** Where the flow has a slab in the band. */
+export const bandPlace = (slab: Pick<Slab, "x" | "y">, width: number, height: number): Point => ({ x: slab.x * (width + 2 * MARGIN) - MARGIN, y: slab.y * height });
+
 // The pointer and the text ------------------------------------------------------------------------
 
 /** `share`: the most of the way to the pointer a slab goes. `gap`: px kept between the two. `in` and `out`:

@@ -351,7 +351,14 @@ describe("motion rules", () => {
         if (statSync(p).isDirectory()) return users(p);
         return /\.tsx?$/.test(n) && !/\.test\./.test(n) && /<(LineReveal|ScrollRefresh|HeroField)\b/.test(read(p)) ? [rel(p)] : [];
       });
-    expect(users(SRC).sort()).toEqual(["src/site/pages/home.tsx"]);
+    // The pages with a scene of their own (page-scenes.css) also keep it measured, and use nothing else of these.
+    const scenes = ["framework", "pricing", "product", "who"].map((n) => `src/site/pages/${n}.tsx`);
+    expect(users(SRC).sort()).toEqual(["src/site/pages/home.tsx", ...scenes].sort());
+    for (const p of scenes) {
+      const page = read(join(SRC, "..", p));
+      expect(page.match(/<ScrollRefresh \/>/g), p).toHaveLength(1);
+      expect(page, p).not.toMatch(/<(LineReveal|HeroField)\b/);
+    }
     expect(home.match(/<ScrollRefresh \/>/g)).toHaveLength(1);
     expect(home.match(/<HeroField \/>/g)).toHaveLength(1);
   });
@@ -474,7 +481,7 @@ describe("GSAP stays on the public site and out of the app", () => {
   });
 
   it("starts loading GSAP only from inside an effect that runs with motion on", () => {
-    for (const name of ["scroll-refresh.tsx", "line-reveal.tsx", "climb-motion.tsx", "roadmap-motion.tsx", "problem-motion.tsx", "grid-motion.tsx", "sector-motion.tsx", "closing-motion.tsx"]) {
+    for (const name of ["scroll-refresh.tsx", "line-reveal.tsx", "climb-motion.tsx", "roadmap-motion.tsx", "problem-motion.tsx", "grid-motion.tsx", "sector-motion.tsx", "closing-motion.tsx", "screens-motion.tsx", "prism-motion.tsx", "shapes-motion.tsx", "plates-motion.tsx"]) {
       const src = read(join(MOTION_DIR, name));
       expect(src, name).toMatch(/useEffect\(\(\) => \{\s*if \(!enabled\) return;[\s\S]*?loadGsap\(\)/);
       expect(src.match(/loadGsap\(\)/g), name).toHaveLength(1);

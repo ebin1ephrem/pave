@@ -106,6 +106,9 @@ function ScrollManager() {
       const el = document.getElementById(decodeURIComponent(hash.slice(1)));
       if (el) {
         goToAnchor(el, { smooth: samePage });
+        // A page that has just opened gets its held scenes' full height (page-scenes.css) in the same update, but
+        // after this: once more when that is done, before anything is drawn.
+        if (!samePage) queueMicrotask(() => el.isConnected && goToAnchor(el, { smooth: false }));
         return;
       }
     }

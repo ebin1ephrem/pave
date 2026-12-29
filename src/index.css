@@ -5,6 +5,7 @@
 @import "./site/custom-cursor.css" layer(components);
 /* The home page on phones and touch screens. No layer: it wins over the utilities in the markup. */
 @import "./site/home-phone.css";
+@import "./site/page-scenes.css";
 /* The home page's pinned sections on touch and in portrait. */
 @import "./site/home-touch.css";
 
@@ -540,10 +541,15 @@
 
   .site-header-pill {
     opacity: 0;
-    transform: scale(1.03, 1.2);
+    transform: scale(var(--pill-from, 1.03), 1.2);
     transition:
       opacity var(--motion-base) var(--ease-site),
       transform var(--motion-base) var(--ease-site);
+  }
+
+  /* Unseen at the top of the page, but 3% wider it reached past a tablet's edge and let the page scroll sideways. */
+  .site:not([data-home]) {
+    --pill-from: 1;
   }
 
   .site-header[data-floating="true"] .site-header-bar {
@@ -844,6 +850,31 @@
   @keyframes hero-field-in {
     from {
       opacity: 0;
+    }
+  }
+
+  /* Slab band (src/site/components/slab-band.tsx): the same canvas in a slim band behind the title of every
+     other public page, as wide as the window and level with the title, fading out at its top and foot. */
+  .slab-band {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: -1;
+    width: 100vw;
+    height: 140px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, black 30%, black 70%, transparent);
+    mask-image: linear-gradient(to bottom, transparent, black 30%, black 70%, transparent);
+  }
+
+  .slab-band[data-slab-band="legal"] {
+    height: 120px;
+  }
+
+  @media (min-width: 768px) {
+    .slab-band[data-slab-band="page"] {
+      height: 220px;
     }
   }
 

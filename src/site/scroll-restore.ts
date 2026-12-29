@@ -26,7 +26,7 @@ export function takeOverRestoration(history: Pick<History, "scrollRestoration">)
 }
 
 /** Sections whose stage is pinned while scrolling. */
-export const PINNED = ["climb", "problem", "roadmap", "grid", "closing"].map((name) => `[data-${name}-mode="pin"]`).join(", ");
+export const PINNED = ["climb", "problem", "roadmap", "grid", "closing", "screens", "prism", "shapes", "plates"].map((name) => `[data-${name}-mode="pin"]`).join(", ");
 
 interface PageLike {
   fonts?: { status: string };

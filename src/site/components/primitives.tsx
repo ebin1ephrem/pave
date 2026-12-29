@@ -91,33 +91,6 @@ export function SectionTitle({
   );
 }
 
-/** Page hero for inner pages. */
-export function PageHero({
-  eyebrow,
-  title,
-  lede,
-  actions,
-  children,
-}: {
-  eyebrow?: string;
-  title: ReactNode;
-  lede?: ReactNode;
-  actions?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <header className="relative overflow-hidden border-b border-line">
-      <div className="page-shell relative pt-14 pb-16 md:pt-20 md:pb-20">
-        {eyebrow ? <Eyebrow>{eyebrow}</Eyebrow> : null}
-        <h1 className={cn("display-lg max-w-[18ch]", eyebrow && "mt-3")}>{title}</h1>
-        {lede ? <p className="lede mt-5 max-w-[60ch]">{lede}</p> : null}
-        {actions ? <div className="mt-8 flex flex-wrap gap-3">{actions}</div> : null}
-        {children}
-      </div>
-    </header>
-  );
-}
-
 /** The office list: separated by commas on one line, one office per line on small screens. */
 export function Offices({ offices }: { offices: readonly string[] }) {
   return (

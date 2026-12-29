@@ -1,4 +1,5 @@
-import { PageHero, Section, usePageMeta } from "@/site/components/primitives";
+import { PageHero } from "@/site/components/page-hero";
+import { Section, usePageMeta } from "@/site/components/primitives";
 import { SITE } from "@/site/config";
 
 /** The date of this statement. Change it whenever the statement is reviewed. */
@@ -29,7 +30,7 @@ export default function Accessibility() {
 
   return (
     <>
-      <PageHero eyebrow="Accessibility" title="Accessibility statement" />
+      <PageHero band="legal" eyebrow="Accessibility" title="Accessibility statement" />
       <Section>
         <div className="grid max-w-[64ch] gap-10 text-[16px] leading-relaxed">
           <section aria-labelledby="a11y-aim">

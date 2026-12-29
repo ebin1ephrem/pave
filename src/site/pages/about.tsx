@@ -1,4 +1,5 @@
-import { Eyebrow, PageHero, Section, usePageMeta } from "@/site/components/primitives";
+import { PageHero } from "@/site/components/page-hero";
+import { Eyebrow, Section, usePageMeta } from "@/site/components/primitives";
 import { SITE } from "@/site/config";
 
 const BELIEFS = [

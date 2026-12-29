@@ -4,8 +4,11 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PROOF_ONLY_LINE, SHOW_STAGE_DETAIL } from "@/site/config";
-import { CheckList, PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
+import { PageHero } from "@/site/components/page-hero";
+import { Screens } from "@/site/components/screens";
+import { CheckList, Pending, Section, usePageMeta } from "@/site/components/primitives";
 import { CohortGridPreview, ProfilePreview, QuestionPreview } from "@/site/components/visuals";
+import { ScrollRefresh } from "@/site/motion/scroll-refresh";
 import { PRODUCT_SCORING_RULES } from "@/site/stage-detail-content";
 
 function Block({
@@ -90,6 +93,9 @@ export default function Product() {
           ))}
         </nav>
       </PageHero>
+
+      <ScrollRefresh />
+      <Screens />
 
       <Block id="founder-assessment" index={1} title="A form founders can finish." visual={<QuestionPreview />}>
         <CheckList

@@ -1,7 +1,8 @@
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { SITE } from "@/site/config";
-import { PageHero, Section, usePageMeta } from "@/site/components/primitives";
+import { PageHero } from "@/site/components/page-hero";
+import { Section, usePageMeta } from "@/site/components/primitives";
 import { LEGAL_UPDATED, PRIVACY, TERMS, type LegalBlock, type LegalDocument } from "@/site/legal-content";
 
 const LINK = "underline underline-offset-2 hover:text-ink";
@@ -66,7 +67,7 @@ function Block({ block }: { block: LegalBlock }) {
 /** A whole document: the "Last updated" line, then each numbered section. */
 export function LegalBody({ doc, idPrefix }: { doc: LegalDocument; idPrefix: string }) {
   return (
-    <div className="grid max-w-[72ch] gap-10 text-[16px] leading-relaxed">
+    <div className="grid max-w-[72ch] grid-cols-[minmax(0,1fr)] gap-10 text-[16px] leading-relaxed">
       <p>
         <strong className="font-semibold">Last updated:</strong> {LEGAL_UPDATED}
       </p>
@@ -89,7 +90,7 @@ export default function Legal({ kind }: { kind: "privacy" | "terms" }) {
 
   return (
     <>
-      <PageHero eyebrow="Legal" title={doc.title} />
+      <PageHero band="legal" eyebrow="Legal" title={doc.title} />
       <Section>
         <LegalBody doc={doc} idPrefix={kind} />
       </Section>

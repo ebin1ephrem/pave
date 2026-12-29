@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Notice } from "@/components/patterns/notice";
 import { Button } from "@/components/ui/button";
-import { PageHero, Section, usePageMeta } from "@/site/components/primitives";
+import { PageHero } from "@/site/components/page-hero";
+import { Section, usePageMeta } from "@/site/components/primitives";
 import { NO_TOKEN_TEXT, stopReminders, tokenFrom, UNSUBSCRIBED_TEXT } from "@/site/unsubscribe";
 
 type Status = "ready" | "sending" | "done" | "failed";

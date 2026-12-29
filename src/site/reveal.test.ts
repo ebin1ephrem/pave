@@ -270,7 +270,6 @@ describe("no reveal state in the markup", () => {
       "pages/home.tsx: div", // the questions' title
       "pages/product.tsx: div", // each walkthrough block's visual
       "pages/framework.tsx: div", // the nine-stage chart
-      "pages/who.tsx: div row", // the program cards
     ]);
   });
 });

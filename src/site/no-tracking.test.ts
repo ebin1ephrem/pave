@@ -38,6 +38,9 @@ describe("no pointer, mouse or scroll tracking", () => {
   const DOTS = "src/site/motion/problem-dots-loop.ts";
   /** Approved exception, the sector drawings only (pending Ebin): a still, very soft lime glow behind each. */
   const GLOW = "src/site/components/sector-drawings.tsx";
+  /** Approved exception, behind the other public pages' titles only (pending Ebin): the hero's slabs in a slim
+   * band. The hero's file draws it, in a mode that never listens to the pointer. */
+  const BAND = "src/site/components/slab-band.tsx";
   /** Approved exceptions, the home page's ending only (pending Ebin): the closing card's float and the footer
    * button's bob (CSS animations), and the drift of the dots behind the questions and of the card's dots. */
   const ENDING = "src/site/components/closing.tsx";
@@ -65,7 +68,7 @@ describe("no pointer, mouse or scroll tracking", () => {
 
   it("keeps the hero's exception to one marked file: a pointer over the hero, kept in one local variable for drawing", () => {
     const flow = files.find((f) => f.path === FLOW)!.text;
-    expect(hits(/Approved exception/)).toEqual([ENDING, GLOW, ENDING_DOTS, FLOW, DOTS]);
+    expect(hits(/Approved exception/)).toEqual([ENDING, GLOW, BAND, ENDING_DOTS, FLOW, DOTS]);
     expect(flow).toContain("Approved exception: hero only (pending Ebin's confirmation)");
     expect(flow.match(/\bclient[XY]\b/g)).toEqual(["clientX", "clientY"]);
     expect(flow).toContain("pointer = { x: e.clientX, y: e.clientY };");
@@ -75,6 +78,17 @@ describe("no pointer, mouse or scroll tracking", () => {
     expect(flow).not.toMatch(/fetch|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie|console\.|analytics|gtag|dataLayer|postMessage|dispatchEvent|dataset|import\(/i);
     // It imports nothing but the hero's own geometry and the canvas's sharpness.
     expect([...flow.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["@/site/components/hero-field-geometry", "./stage"]);
+  });
+
+  it("keeps the slab band's exception to one marked file: no listener, no loop of its own, and the pointer always off", () => {
+    const band = files.find((f) => f.path === BAND)!.text;
+    expect(band).toContain("Approved exception: drifting slabs behind page titles (pending Ebin)");
+    expect(band).toContain("startHeroFlow(el, band, { motion, pointer: false, band: { words } })");
+    expect(band).not.toMatch(/addEventListener|requestAnimationFrame|matchMedia|mouse|wheel|touch|scroll(X|Y|Top|Left)|(client|page|screen)[XY]|on(Mouse|Pointer|Touch)/i);
+    expect(band).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie|console\.|analytics|gtag|dataLayer|postMessage|dispatchEvent|dataset/i);
+    // And in the drawing itself, a band never gets the pointer even if it were asked to.
+    expect(files.find((f) => f.path === FLOW)!.text).toContain("const answers = options.pointer && !band;");
+    expect(hits(/<SlabBand\b/)).toEqual(["src/site/components/page-hero.tsx"]);
   });
 
   it("keeps the problem section's exception to one marked file: a frame loop, with no pointer, mouse, touch or scroll listener", () => {
@@ -141,11 +155,16 @@ describe("no pointer, mouse or scroll tracking", () => {
       INTRO_PLAY,
       "src/site/motion/intro-thread.ts",
       "src/site/motion/line-reveal.tsx",
+      "src/site/motion/plates-motion.tsx",
+      "src/site/motion/prism-motion.tsx",
       DOTS,
       "src/site/motion/problem-motion.tsx",
       "src/site/motion/roadmap-motion.tsx",
+      "src/site/motion/screens-motion.tsx",
       "src/site/motion/scroll-refresh.tsx",
       "src/site/motion/sector-motion.tsx",
+      "src/site/motion/shape-dots.ts",
+      "src/site/motion/shapes-motion.tsx",
       "src/site/motion/stage.ts",
       "src/site/motion/use-motion.ts",
     ]);

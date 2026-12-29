@@ -5,8 +5,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PROOF_ONLY_LINE, SHOW_STAGE_DETAIL, SITE } from "@/site/config";
 import { BANDS, DIMENSION_DETAILS } from "@/site/content";
+import { ScrollRefresh } from "@/site/motion/scroll-refresh";
 import { CHECKPOINT_RULES, SCORING_RULES, STAGE_EXAMPLES, TYPICAL_EVIDENCE } from "@/site/stage-detail-content";
-import { PageHero, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
+import { DimensionPrism } from "@/site/components/dimension-prism";
+import { PageHero } from "@/site/components/page-hero";
+import { Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 
 const BAND_FILL = {
   Explore: "bg-subtle border-line",
@@ -111,14 +114,15 @@ export default function Framework() {
               : "Full stage detail published after independent review."
           }
         />
-        <div className="mt-12 grid gap-x-10 gap-y-10 md:grid-cols-2">
+        <ScrollRefresh />
+        <DimensionPrism names={DIMENSION_DETAILS.map((d) => d.name)}>
           {DIMENSION_DETAILS.map((d) => (
-            <article key={d.code} id={d.name.toLowerCase().replace(/\s+/g, "-")} className="scroll-mt-24 border-t border-line pt-6">
+            <article key={d.code} data-scene-text="" id={d.name.toLowerCase().replace(/\s+/g, "-")} className="scroll-mt-24 border-t border-line pt-6">
               <div className="flex items-baseline justify-between gap-4">
                 <h3 className="text-[22px] tracking-[-0.03em]">{d.name}</h3>
                 <span className="font-display text-[12px] tracking-[0.08em] text-faint">{d.code}</span>
               </div>
-              <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{d.summary}</p>
+              <p className="mt-2 text-[16px] leading-relaxed text-muted">{d.summary}</p>
               {SHOW_STAGE_DETAIL ? (
                 <>
                   <ol className="mt-6 grid gap-3 border-t border-line pt-5">
@@ -137,7 +141,7 @@ export default function Framework() {
               ) : null}
             </article>
           ))}
-        </div>
+        </DimensionPrism>
       </Section>
 
       {SHOW_STAGE_DETAIL ? (
