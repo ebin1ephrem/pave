@@ -272,8 +272,8 @@ Use test accounts and a test inbox only.
 2. **Founder flow:**
    1. Invite the test founder. The invitation arrives from `EMAIL_FROM`, replies go to `hello@getpave.si`, and Show original has no List-Unsubscribe header. The Resend dashboard (Emails) lists it as delivered.
    2. They sign in and see the data notice; Continue records consent.
-   3. They fill part of the Benchmark (Saved appears), add one evidence link, submit and see their results.
-   4. `/account/privacy` shows the notice and both choices; toggle research on, then off.
+   3. They answer every question of the Benchmark (Saved appears; the Submit button stays grey and shows "N questions left" until all 50 are answered), attach one evidence link, then submit and see their results.
+   4. `/account/privacy` shows the data notice and the "Download my data" button. Research use is set per program, so the page has no switch for it.
    5. On the same page, "Download my data" saves `pave-my-data-<date>.json` holding only the test founder's data.
 3. **Manager flow:** on the cohort dashboard:
    1. Open the test startup.

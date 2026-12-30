@@ -13,7 +13,9 @@ import { AppShell, PageBody, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Hint, Input, Label, Select, Textarea } from "@/components/ui/input";
+import { SUBMIT_GATE } from "@/content/app-copy";
 import { SubmitConfirm } from "@/founder/submit-confirm";
+import { questionsLeft, submitGate } from "@/founder/submit-gate";
 import { createAutosave, makeResponseSaver, prepareSubmit, shouldWarnOnLeave, statusText, submitBlockReason } from "@/founder/autosave";
 import { formAccess } from "@/founder/form-access";
 import { computeProgress, detailLabelNote, isAnswered, NO_DETAIL_HINT, noDetailLine } from "@/founder/progress";
@@ -36,7 +38,7 @@ const REVIEW_BADGE = {
 
 const blank = (questionId: string): ResponseRow => ({ question_id: questionId, option_id: null, narrative: null, carry_status: null });
 
-/** Shown under Submit while nothing is answered. */
+/** Shown to a manager under Submit while nothing is answered. A founder sees how many questions are left. */
 export const NOTHING_ANSWERED = "Answer at least one question to submit.";
 
 /** The six-step assessment. A manager can open it for any startup they manage and fill it in on the founder's behalf. */
@@ -192,6 +194,17 @@ export default function FounderForm({
     [responses, evidence, previous],
   );
 
+  // Founders answer every question before submitting; a manager may submit a partial set (submit-gate.ts).
+  const gate = submitGate({ asManager, progress });
+  /** Unanswered questions are marked only once the founder has tried to submit or asked for the first one. */
+  const [marking, setMarking] = useState(false);
+  /** Read out by screen readers after either of those. */
+  const [announcement, setAnnouncement] = useState("");
+  // An answer cleared while "Submit and lock?" is open takes the question back.
+  useEffect(() => {
+    if (gate.left > 0) setConfirming(false);
+  }, [gate.left]);
+
   // After jumping to a question from the "Before you submit" list: scroll to it and move focus to
   // its heading, so keyboard and screen-reader users land on it too.
   useEffect(() => {
@@ -269,11 +282,26 @@ export default function FounderForm({
     setFocusQuestion(questionId);
   };
 
+  const onSubmitPressed = () => {
+    if (gate.left === 0) return setConfirming(true);
+    setMarking(true);
+    setAnnouncement(`${questionsLeft(gate.left)}. ${SUBMIT_GATE.marked}`);
+  };
+  const goToFirstUnanswered = () => {
+    if (!gate.first) return;
+    setMarking(true);
+    setAnnouncement(`${gate.first.dimensionName}, question ${gate.first.number}. ${SUBMIT_GATE.mark}.`);
+    goToQuestion(gate.first.id, gate.first.step);
+  };
+
   const onSubmit = async () => {
     setSubmitError(null);
     try {
       // Every answer must be saved before the checkpoint locks. Failed saves block submitting.
       if (await prepareSubmit(queue)) return setConfirming(false);
+      // Checked again on the answers as they are now: one may have been cleared while saving.
+      const now = computeProgress({ responses: latest.current, evidence, previousEvidence: previous?.evidence ?? null });
+      if (submitGate({ asManager, progress: now }).left > 0) return setConfirming(false);
       await submitCheckpoint(checkpoint.id);
       navigate(home, { state: { submitted: checkpointType } });
     } catch (e) {
@@ -360,6 +388,7 @@ export default function FounderForm({
               previous={previous ? { response: previous.responses[q.id], evidence: previous.evidence.filter((e) => e.question_id === q.id), label: priorCheckpoint ? cpLabel(priorCheckpoint.type) : "previous checkpoint" } : null}
               locked={locked}
               noDetail={!locked && progress.noDetailIds.includes(q.id)}
+              unanswered={marking && !locked && !isAnswered(responses[q.id])}
               canResubmit={submitted && !asManager}
               enrollment={enrollment}
               checkpointId={checkpoint.id}
@@ -437,8 +466,9 @@ export default function FounderForm({
               </div>
             ) : null}
             <Hint className="mt-3">
-              Unanswered questions are recorded as unanswered. An answer without proof counts for less. Submitting locks this
-              checkpoint; only your program manager can reopen it.
+              {asManager
+                ? "Unanswered questions are recorded as unanswered. An answer without proof counts for less. Submitting locks this checkpoint; only your program manager can reopen it."
+                : SUBMIT_GATE.rule}
             </Hint>
             {submitError ? <p role="alert" className="mt-3 text-[13px] text-danger">{submitError}</p> : null}
           </section>
@@ -464,18 +494,36 @@ export default function FounderForm({
               noDetail={progress.noDetail}
             />
           ) : (
-            <Button ref={submitButton} variant="accent" disabled={nothingAnswered} aria-describedby={nothingAnswered || blockReason ? "submit-reasons" : undefined} onClick={() => setConfirming(true)}>
+            // For a founder with questions left it is aria-disabled, not disabled: it stays reachable by keyboard,
+            // says why, and pressing it marks what is missing instead of submitting.
+            <Button
+              ref={submitButton}
+              variant="accent"
+              disabled={asManager && nothingAnswered}
+              aria-disabled={gate.left > 0 || undefined}
+              aria-describedby={gate.left > 0 ? "submit-left" : nothingAnswered || blockReason ? "submit-reasons" : undefined}
+              className={gate.left > 0 ? "cursor-not-allowed opacity-50" : undefined}
+              onClick={onSubmitPressed}
+            >
               Submit {cpLabel(checkpointType)}
             </Button>
           )}
         </div>
-        {isLast && !locked && (nothingAnswered || blockReason) ? (
+        {isLast && !locked && (gate.left > 0 || nothingAnswered || blockReason) ? (
           // Why Submit is disabled or will not go ahead, right under the button.
           <div id="submit-reasons" className="mt-2 grid justify-items-end gap-1 text-right text-[13px]">
-            {nothingAnswered ? <p className="text-muted">{NOTHING_ANSWERED}</p> : null}
+            {asManager && nothingAnswered ? <p className="text-muted">{NOTHING_ANSWERED}</p> : null}
+            {gate.left > 0 ? (
+              <>
+                <p id="submit-left" className="text-muted tabular-nums">{questionsLeft(gate.left)}</p>
+                <Button size="sm" variant="secondary" className="max-sm:min-h-11" onClick={goToFirstUnanswered}>{SUBMIT_GATE.jump}</Button>
+              </>
+            ) : null}
             {blockReason ? <p role="alert" className="text-danger">{blockReason}</p> : null}
           </div>
         ) : null}
+        {/* Always on the page, so a change in it is read out whichever step is showing. */}
+        <p id="submit-announce" role="status" className="sr-only">{announcement}</p>
       </PageBody>
     </AppShell>
   );
@@ -489,6 +537,7 @@ function QuestionCard({
   previous,
   locked,
   noDetail,
+  unanswered,
   canResubmit,
   enrollment,
   checkpointId,
@@ -505,6 +554,8 @@ function QuestionCard({
   locked: boolean;
   /** A Stage 2 or 3 answer that would not count as it stands (progress.noDetailIds); false once locked. */
   noDetail: boolean;
+  /** Mark it as not answered yet: only once the founder has tried to submit or asked for the first one. */
+  unanswered: boolean;
   canResubmit: boolean;
   enrollment: Enrollment;
   checkpointId: string;
@@ -536,7 +587,7 @@ function QuestionCard({
   };
 
   return (
-    <article className="rounded-[12px] border border-line bg-canvas p-4 sm:p-5" aria-labelledby={`${name}-label`}>
+    <article className={cn("rounded-[12px] border bg-canvas p-4 sm:p-5", unanswered ? "border-warn" : "border-line")} aria-labelledby={`${name}-label`}>
       <div className="flex flex-wrap items-start gap-2">
         <p className="mr-auto font-display text-[12px] font-medium text-muted tabular-nums">{String(index).padStart(2, "0")}</p>
         {response?.entered_by_manager ? <Badge>Entered by manager</Badge> : null}
@@ -549,7 +600,13 @@ function QuestionCard({
         ) : null}
       </div>
       {/* Focusable from script only, so "Before you submit" can bring a question into view. */}
-      <h3 id={`${name}-label`} tabIndex={-1} className="mt-1.5 scroll-mt-24 text-[17px] leading-[1.3] font-medium tracking-[-0.02em]">{question.text}</h3>
+      <h3 id={`${name}-label`} tabIndex={-1} aria-describedby={unanswered ? `${name}-unanswered` : undefined} className="mt-1.5 scroll-mt-24 text-[17px] leading-[1.3] font-medium tracking-[-0.02em]">{question.text}</h3>
+      {unanswered ? (
+        <p id={`${name}-unanswered`} className="mt-1.5 flex items-start gap-1.5 text-[13px] font-medium text-warn">
+          <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          {carry === "lost" ? SUBMIT_GATE.markLost : SUBMIT_GATE.mark}
+        </p>
+      ) : null}
       {question.why ? <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{question.why}</p> : null}
 
       {priorOption ? (

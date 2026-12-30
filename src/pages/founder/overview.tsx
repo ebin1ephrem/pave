@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Checkpoint } from "@/founder/api";
 import { overviewState } from "@/founder/overview-state";
+import { shownRationale } from "@/lib/evidence-wording";
 import { cn } from "@/lib/utils";
 import { listComments, type Comment } from "@/manager/collab";
 import { latestSubmitted, type StoredOverride } from "@/manager/compute";
@@ -65,7 +66,7 @@ export default function FounderOverview() {
           latest?.dims
             ? {
                 checkpoint: latest.checkpoint,
-                scores: Object.values(latest.dims).map((d) => ({ ...d.system, stage: d.finalStage, override: d.override })),
+                scores: Object.values(latest.dims).map((d) => ({ ...d.system, rationale: shownRationale(d.system.rationale, d.evidence), stage: d.finalStage, override: d.override })),
               }
             : null,
         );

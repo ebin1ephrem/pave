@@ -583,7 +583,7 @@ export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promi
       l.y += 2.5;
     };
     block("Why this stage", d.rationale, "No rationale recorded.");
-    block("Evidence relied on", d.reliedOn, "No evidence was relied on at this stage.");
+    block("Evidence relied on", d.reliedOn, d.noneReliedOn);
     block("Evidence missing", d.missing, "Nothing missing for the stages claimed.");
     block("Suggested next actions", d.nextActions, "None.", true);
   });

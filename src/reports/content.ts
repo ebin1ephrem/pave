@@ -1,5 +1,6 @@
 import { DIMENSIONS, STAGES, type DimensionCode } from "../../framework/schema";
 import { CHECKPOINT_ORDER, checkpointLabel, reportsChange, type CheckpointType } from "@/founder/api";
+import { attachedNotReliedOn, NONE_RELIED_ON, shownRationale } from "@/lib/evidence-wording";
 import type { Plan } from "@/manager/collab";
 import { averageStage, bottleneckOf, type DimensionResult } from "@/manager/compute";
 import type { StartupResult } from "@/manager/results";
@@ -20,6 +21,8 @@ export interface DimensionSection {
   adjusted: boolean;
   rationale: string[];
   reliedOn: string[];
+  /** Printed under "Evidence relied on" when that list is empty. */
+  noneReliedOn: string;
   missing: string[];
   nextActions: string[];
 }
@@ -54,10 +57,13 @@ export function sentences(text: string): string[] {
 
 /**
  * Three or four next actions, no dates. A manager's plan for this dimension comes first; any
- * remaining places are filled with the proof the next stages still need.
+ * remaining places are filled with the proof the next stages still need. No line appears twice: a
+ * drafted plan (src/manager/plan.ts) has one action per piece of proof, all worded as the stage, so a
+ * stage that needs two pieces repeats its sentence.
  */
 export function nextActions(d: DimensionResult, plan: Plan | null): string[] {
-  const out = (plan?.actions ?? []).filter((a) => a.dimension === d.dimension && a.status === "open").map((a) => a.action.trim());
+  const planned = (plan?.actions ?? []).filter((a) => a.dimension === d.dimension && a.status === "open").map((a) => a.action.trim());
+  const out = [...new Set(planned)];
   const held = new Set(
     d.evidence.filter((e) => e.row.review_status === "accepted" || e.row.review_status === "pending").map((e) => e.row.evidence_type),
   );
@@ -75,7 +81,7 @@ export function nextActions(d: DimensionResult, plan: Plan | null): string[] {
 }
 
 export function dimensionSection(d: DimensionResult, plan: Plan | null): DimensionSection {
-  const rationale = sentences(d.system.rationale);
+  const rationale = sentences(shownRationale(d.system.rationale, d.evidence));
   if (d.override) rationale.unshift(`Adjusted by the program manager from Stage ${d.system.stage} to Stage ${d.finalStage}: ${d.override.justification.trim()}`);
   for (const c of d.system.contradictions) rationale.push(`Not counted because two answers disagree: ${c}`);
   const relied = d.evidence
@@ -90,6 +96,7 @@ export function dimensionSection(d: DimensionResult, plan: Plan | null): Dimensi
     adjusted: !!d.override,
     rationale,
     reliedOn: [...new Set(relied)],
+    noneReliedOn: attachedNotReliedOn(d.evidence, d.finalStage) ?? NONE_RELIED_ON,
     // Proof for the stages above, then what each unproven lower stage still needs (rule 12).
     missing: [...d.system.evidenceMissing, ...d.system.unprovenNeeds.map((u) => `For Stage ${u.stage}: ${u.needs.join("; ")}`)],
     nextActions: nextActions(d, plan),

@@ -42,7 +42,9 @@ describe("contact email", () => {
     // The server functions (which cannot import the site's config) and the docs may name it.
     const address = (SITE.contactEmail ?? "").toLowerCase();
     const found = inFiles(["src", "public", "index.html"], (text) => text.toLowerCase().includes(address));
-    expect(found).toEqual(["src/site/config.test.ts", "src/site/config.ts"]);
+    // The server's error pages stand alone, so they carry it too; error-pages.test.ts holds them to the config.
+    const standalone = ["403", "500", "503"].map((c) => `public/errors/${c}.html`);
+    expect(found.sort()).toEqual([...standalone, "src/site/config.test.ts", "src/site/config.ts"]);
   });
 
   it("replaces the old addresses everywhere: no personal address and no Merstra mailbox is published", () => {

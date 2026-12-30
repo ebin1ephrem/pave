@@ -85,7 +85,10 @@ describe("the confirmation and the form", () => {
     expect(form).toContain("Will not count yet: ");
     expect(form).toContain("noDetail={progress.noDetail}");
     // The Submit button and the save block do not look at the hint.
-    expect(form).toMatch(/<Button ref=\{submitButton\} variant="accent" disabled=\{nothingAnswered\}/);
+    const submit = /<Button\s+ref=\{submitButton\}[\s\S]*?onClick=\{onSubmitPressed\}/.exec(form)![0];
+    expect(submit).toContain("disabled={asManager && nothingAnswered}");
+    expect(submit).not.toMatch(/noDetail/);
+    expect(readFileSync("src/founder/submit-gate.ts", "utf8")).not.toMatch(/noDetail/);
     expect(readFileSync("src/founder/autosave.ts", "utf8")).not.toMatch(/noDetail/);
     expect(NO_DETAIL_HINT).toBe("Add a sentence about this in Add detail, or this answer will not count.");
   });
