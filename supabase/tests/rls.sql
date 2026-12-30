@@ -1094,9 +1094,12 @@ begin
     where not exists (select 1 from public.consent_events e where e.user_id = c.user_id and e.purpose = 'essential' and e.text_version = c.version)
        or (c.research_version is not null
            and not exists (select 1 from public.consent_events e where e.user_id = c.user_id and e.purpose = 'research' and e.text_version = c.research_version));
-    select count(*) into n2 from public.consents where research_version is null and accepted_at < now() - interval '1 minute';
-    names := names || 'consent backfill: every earlier consent record has its notice and research answer in the history'::text;
-    oks := oks || (n = 0 and n2 = 0); notes := notes || ('records missing history: ' || n || ', earlier records without a research answer: ' || n2);
+    -- Research is no longer asked since 23 December 2026, so a record without a research answer is expected.
+    select count(*) into n2 from public.consents c
+    where c.research_version is null
+      and exists (select 1 from public.consent_events e where e.user_id = c.user_id and e.purpose = 'research');
+    names := names || 'consent backfill: every consent record has its notice in the history, and none lacks a research answer that the history holds'::text;
+    oks := oks || (n = 0 and n2 = 0); notes := notes || ('records missing history: ' || n || ', records missing a research answer that is in the history: ' || n2);
 
     insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
     select u, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
