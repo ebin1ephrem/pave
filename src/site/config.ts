@@ -24,8 +24,8 @@ export const SITE = {
    */
   privacyEmail: "hello@getpave.si" as string | null,
 
-  /** Confirmed: the two offices. */
-  offices: "Kochi, India · Stockholm, Sweden",
+  /** Confirmed: the two offices, one entry each (shown with <Offices>). */
+  offices: ["Kochi, India", "Stockholm, Sweden"] as readonly string[],
   officesConfirmed: true,
 
   /** Confirmed: IPTIF's written permission to be named and to publish the figures. */
@@ -115,6 +115,29 @@ export const SHOW_STAGE_DETAIL = false;
  * drops the figures and scripts/check-bundle.sh checks they are gone.
  */
 export const SHOW_COHORT_RESULTS = true;
+
+/**
+ * The landing intro: each time the home page is loaded or refreshed, a thread traces the wordmark, which
+ * then travels to the header (src/site/motion/intro-boot.ts). Not when coming to the home page from
+ * another page of the site, and never under reduced motion.
+ */
+export const SHOW_INTRO = true;
+
+/**
+ * The home page's footer: "who are you", and a profile the visitor can draw (src/site/components/footer-start.tsx).
+ * Off until Ebin confirms its words (src/site/data/footer-copy.ts) and its numbers-only stages. A plain constant,
+ * fixed at build time, so the bundler drops all of it from the published JavaScript.
+ */
+export const SHOW_FOOTER_PROFILE = false;
+
+/**
+ * The link to the sample profile PDF (src/site/components/sample-profile-link.tsx), which no page uses yet.
+ * Off until Ebin confirms its words (src/site/data/sample-profile-copy.ts). A plain constant, fixed at build
+ * time, so the bundler drops the link. The PDF is kept in docs/samples/, which is not served; once approved,
+ * `npm run publish:sample-profile` copies it into public/. While this is false, scripts/check-bundle.sh fails
+ * if the link or any sample profile PDF is in the build.
+ */
+export const SHOW_SAMPLE_PROFILE = false;
 
 /** Shown in place of held-back scoring rules. */
 export const PROOF_ONLY_LINE = "Early stages are answered in writing. Later stages need attached proof that a program manager can open.";

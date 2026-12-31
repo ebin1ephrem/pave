@@ -5,8 +5,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PROOF_ONLY_LINE, SHOW_STAGE_DETAIL, SITE } from "@/site/config";
 import { BANDS, DIMENSION_DETAILS } from "@/site/content";
+import { ScrollRefresh } from "@/site/motion/scroll-refresh";
 import { CHECKPOINT_RULES, SCORING_RULES, STAGE_EXAMPLES, TYPICAL_EVIDENCE } from "@/site/stage-detail-content";
-import { Eyebrow, PageHero, Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
+import { DimensionPrism } from "@/site/components/dimension-prism";
+import { PageHero } from "@/site/components/page-hero";
+import { Pending, Section, SectionTitle, usePageMeta } from "@/site/components/primitives";
 
 const BAND_FILL = {
   Explore: "bg-subtle border-line",
@@ -20,7 +23,6 @@ export default function Framework() {
   return (
     <>
       <PageHero
-        eyebrow="The framework"
         title="The Venture Progression Assessment Framework."
         lede="A way to say, with evidence, how far a venture has come and what stands between it and the next stage."
         actions={
@@ -50,7 +52,7 @@ export default function Framework() {
       {/* Origin */}
       <Section>
         <div className="grid gap-8 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
-          <SectionTitle eyebrow="Where it comes from" title="Developed in the room with founders." />
+          <SectionTitle title="Developed in the room with founders." />
           <Pending note="Final wording after the IP review of the framework text" block>
             <p className="lede lg:pt-8">
               Merstra developed the framework through its assessment work with startup cohorts, refining the stage tests and
@@ -62,9 +64,9 @@ export default function Framework() {
 
       {/* Shape */}
       <Section id="stages" tone="subtle">
-        <SectionTitle eyebrow="The shape" title="Six dimensions, nine stages, three bands." />
+        <SectionTitle title="Six dimensions, nine stages, three bands." />
 
-        <div className="mt-12" aria-hidden="true">
+        <div data-reveal className="mt-12" aria-hidden="true">
           <div className="grid grid-cols-9 gap-1.5">
             {Array.from({ length: 9 }, (_, i) => i + 1).map((s) => {
               const band = s <= 3 ? "Explore" : s <= 6 ? "Validate" : "Scale";
@@ -85,9 +87,9 @@ export default function Framework() {
           </div>
         </div>
 
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
+        <div className="mt-10 grid gap-8 md:grid-cols-3 md:gap-10">
           {BANDS.map((b) => (
-            <div key={b.name} className="rounded-[12px] border border-line bg-canvas p-6">
+            <div key={b.name} className="border-t border-line-strong pt-5">
               <div className="flex items-center justify-between gap-3">
                 <BandBadge band={b.name} />
                 <span className="text-[12.5px] text-muted">{b.range}</span>
@@ -105,7 +107,6 @@ export default function Framework() {
       {/* Dimensions */}
       <Section id="dimensions">
         <SectionTitle
-          eyebrow="The six dimensions"
           title="What each dimension tracks."
           lede={
             SHOW_STAGE_DETAIL
@@ -113,14 +114,15 @@ export default function Framework() {
               : "Full stage detail published after independent review."
           }
         />
-        <div className="mt-12 grid gap-4 md:grid-cols-2">
+        <ScrollRefresh />
+        <DimensionPrism names={DIMENSION_DETAILS.map((d) => d.name)}>
           {DIMENSION_DETAILS.map((d) => (
-            <article key={d.code} id={d.name.toLowerCase().replace(/\s+/g, "-")} className="scroll-mt-24 rounded-[16px] border border-line p-6 md:p-7">
+            <article key={d.code} data-scene-text="" id={d.name.toLowerCase().replace(/\s+/g, "-")} className="scroll-mt-24 border-t border-line pt-6">
               <div className="flex items-baseline justify-between gap-4">
                 <h3 className="text-[22px] tracking-[-0.03em]">{d.name}</h3>
                 <span className="font-display text-[12px] tracking-[0.08em] text-faint">{d.code}</span>
               </div>
-              <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{d.summary}</p>
+              <p className="mt-2 text-[16px] leading-relaxed text-muted">{d.summary}</p>
               {SHOW_STAGE_DETAIL ? (
                 <>
                   <ol className="mt-6 grid gap-3 border-t border-line pt-5">
@@ -139,7 +141,7 @@ export default function Framework() {
               ) : null}
             </article>
           ))}
-        </div>
+        </DimensionPrism>
       </Section>
 
       {SHOW_STAGE_DETAIL ? (
@@ -147,7 +149,7 @@ export default function Framework() {
           {/* Scoring */}
           <Section id="scoring" tone="subtle">
             <div className="grid gap-12 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
-              <SectionTitle eyebrow="Scoring rules" title="How a stage is awarded." />
+              <SectionTitle title="How a stage is awarded." />
               <ol className="grid gap-px overflow-hidden rounded-[12px] border border-line bg-line">
                 {SCORING_RULES.map((rule, i) => (
                   <li key={rule} className="flex items-baseline gap-5 bg-canvas px-6 py-5">
@@ -182,7 +184,7 @@ export default function Framework() {
         /* Held back until the independent review: one sentence in place of the scoring and checkpoint rules. */
         <Section id="scoring" tone="subtle">
           <div className="grid gap-12 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
-            <SectionTitle eyebrow="Scoring" title="How a stage is awarded." />
+            <SectionTitle title="How a stage is awarded." />
             <div className="grid gap-3">
               <p className="lede">{PROOF_ONLY_LINE} The full scoring rules will be published after independent review.</p>
               <div className="on-dark rounded-[12px] bg-ink p-6 text-on-dark">
@@ -198,17 +200,14 @@ export default function Framework() {
       {/* What it is not. Without the held-back sections it follows a subtle one, so it stays white. */}
       <Section tone={SHOW_STAGE_DETAIL ? "subtle" : "default"}>
         <div className="grid gap-10 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
-          <div>
-            <Eyebrow>Limits</Eyebrow>
-            <h2 className="display-md mt-2.5">What the framework is not.</h2>
-          </div>
-          <ul className="grid gap-3">
+          <h2 className="display-md">What the framework is not.</h2>
+          <ul className="grid gap-6">
             {[
               ["Not a valuation or an investment recommendation.", null],
               ["Not a ranking of founders.", null],
               ["Not a pass/fail gate.", "A low stage describes where a venture is, not what it is worth."],
             ].map(([title, note]) => (
-              <li key={title} className="rounded-[12px] border border-line bg-canvas px-6 py-5">
+              <li key={title} className="border-t border-line pt-5">
                 <p className="text-[16px] font-medium tracking-[-0.01em]">{title}</p>
                 {note ? <p className="mt-1 text-[14.5px] text-muted">{note}</p> : null}
               </li>

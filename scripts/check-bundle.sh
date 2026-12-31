@@ -69,3 +69,28 @@ if search -q '^export const SHOW_COHORT_RESULTS = false;' src/site/config.ts; th
   [ "$found" -eq 0 ] || exit 1
   echo "Bundle holds back the cohort results (SHOW_COHORT_RESULTS is false)."
 fi
+
+# The link to the sample profile (src/site/components/sample-profile-link.tsx). While SHOW_SAMPLE_PROFILE is
+# false in src/site/config.ts, neither its words nor its address may reach the published files, and no sample
+# profile PDF may be published (it waits in docs/samples/; npm run publish:sample-profile puts it in public/).
+if search -q '^export const SHOW_SAMPLE_PROFILE = false;' src/site/config.ts; then
+  held_back=(
+    "See a sample profile (PDF)"
+    "pave-sample-profile-example-startup.pdf"
+  )
+  found=0
+  for text in "${held_back[@]}"; do
+    if search -rlF --include='*.js' --include='*.css' --include='*.html' --include='*.json' --include='*.txt' "$text" dist; then
+      echo "Held-back sample profile link found in the built bundle: \"$text\"" >&2
+      found=1
+    fi
+  done
+  # A find that fails must not pass as "no PDF": set -e stops the check here.
+  pdfs=$(find dist -type f -iname '*sample-profile*.pdf')
+  if [ -n "$pdfs" ]; then
+    echo "Sample profile PDF found in the build while SHOW_SAMPLE_PROFILE is false: $pdfs" >&2
+    found=1
+  fi
+  [ "$found" -eq 0 ] || exit 1
+  echo "Bundle holds back the sample profile link and PDF (SHOW_SAMPLE_PROFILE is false)."
+fi

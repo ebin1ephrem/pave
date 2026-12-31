@@ -17,7 +17,10 @@ export function openCookieSettings() {
 }
 
 /** The three choices share one look: same size, same style, none filled or highlighted. */
-export const CHOICE_BUTTON = "min-w-[96px] flex-1 max-sm:min-h-11 sm:flex-none";
+export const CHOICE_BUTTON = "min-w-[96px] flex-1 max-sm:min-h-11 max-sm:min-w-0 max-sm:px-2 max-sm:text-[14px] max-sm:leading-normal sm:flex-none";
+
+/** On a phone the choices stay in view at the notice's foot while its text scrolls under them. */
+const CHOICE_ROW = "mt-3 flex flex-wrap gap-2 max-sm:sticky max-sm:-bottom-3 max-sm:-mb-3 max-sm:bg-canvas max-sm:py-2.5";
 
 /**
  * Consent notice for the public site. Asks until a choice is made, and again once it is older
@@ -96,7 +99,7 @@ export function CookieNotice() {
       ref={region}
       role="region"
       aria-label="Cookie notice"
-      className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-[560px] rounded-[12px] border border-line bg-canvas p-4 shadow-[var(--shadow-lifted)] sm:inset-x-6 sm:bottom-6"
+      className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-[560px] rounded-[12px] border border-line bg-canvas p-4 shadow-[var(--shadow-lifted)] max-sm:max-h-[35svh] max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-3.5 max-sm:py-3 sm:inset-x-6 sm:bottom-6"
       onKeyDown={(e) => {
         if (e.key === "Escape" && state.view === "settings") {
           e.stopPropagation();
@@ -106,12 +109,12 @@ export function CookieNotice() {
     >
       {state.view === "banner" ? (
         <>
-          <p className="text-[13.5px] leading-relaxed text-ink">
+          <p className="text-[13.5px] leading-relaxed text-ink max-sm:text-[16px] max-sm:leading-normal">
             This site uses the storage it needs to work. If you accept, we also use Google Analytics to count visits to
             these public pages. It sets cookies that last up to 2 years, and the data goes to Google in the United States.
             Nothing runs unless you accept.
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className={CHOICE_ROW}>
             <Button size="sm" variant="secondary" className={CHOICE_BUTTON} onClick={() => decide(true)}>
               Accept
             </Button>
@@ -188,7 +191,7 @@ export function SettingsPanel({
           onToggle={onToggle}
         />
       </ul>
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className={cn(CHOICE_ROW, "sm:mt-4")}>
         <Button size="sm" variant="secondary" className={CHOICE_BUTTON} onClick={() => onDecide(true)}>
           Accept
         </Button>
@@ -224,10 +227,10 @@ function Purpose({
   return (
     <li className="flex items-start justify-between gap-4">
       <div>
-        <p id={`${id}-label`} className="text-[13.5px] font-medium">
+        <p id={`${id}-label`} className="text-[13.5px] font-medium max-sm:text-[16px]">
           {title}
         </p>
-        <p id={`${id}-body`} className="mt-0.5 text-[12.5px] leading-relaxed text-muted">
+        <p id={`${id}-body`} className="mt-0.5 text-[12.5px] leading-relaxed text-muted max-sm:text-[14px] max-sm:leading-normal">
           {body}
         </p>
       </div>

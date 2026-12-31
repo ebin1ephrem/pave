@@ -15,7 +15,7 @@ export function Brand({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2 text-[15px] font-medium tracking-[-0.02em]", className)}>
       <BrandMark />
-      PAVE
+      <span data-wordmark="">PAVE</span>
     </span>
   );
 }

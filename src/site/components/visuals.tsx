@@ -17,7 +17,7 @@ const SAMPLE_COHORT: Row[] = [
   { name: "Startup E", sector: "Edtech", stages: [[7, "HIGH"], [5, "HIGH"], [5, "HIGH"], [2, "MEDIUM"], [4, "HIGH"], [5, "MEDIUM"]] },
 ];
 
-function SampleTag({ dark = false }: { dark?: boolean }) {
+export function SampleTag({ dark = false }: { dark?: boolean }) {
   return (
     <span
       className={cn(
@@ -31,7 +31,7 @@ function SampleTag({ dark = false }: { dark?: boolean }) {
 }
 
 /** Window chrome used to frame product previews. */
-export function ProductFrame({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
+export function ProductFrame({ title, children, className, sample = true }: { title: string; children: React.ReactNode; className?: string; /** Whether what it shows is sample data. */ sample?: boolean }) {
   return (
     <figure className={cn("overflow-hidden rounded-[16px] border border-line bg-canvas shadow-[var(--shadow-showcase)]", className)}>
       <figcaption className="flex items-center justify-between gap-3 border-b border-line bg-subtle px-4 py-2.5">
@@ -41,7 +41,7 @@ export function ProductFrame({ title, children, className }: { title: string; ch
           <span className="size-2.5 rounded-full bg-line-strong" />
         </span>
         <span className="truncate text-[12px] text-muted">{title}</span>
-        <SampleTag />
+        {sample ? <SampleTag /> : null}
       </figcaption>
       {children}
     </figure>
@@ -92,6 +92,53 @@ export function CohortGridPreview({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/**
+ * The same grid from Benchmark to Endline: in each cell the stage at Benchmark, an arrow, and the stage at
+ * Endline. Under a mouse only the ovals of that one cell light up (index.css, .cohort-cell).
+ */
+export function CohortChangeGrid({ rows, sample }: { rows: readonly { name: string; benchmark: readonly number[]; endline: readonly number[] }[]; sample: boolean }) {
+  return (
+    <ProductFrame title="Cohort grid · Benchmark to Endline" sample={sample} className="cohort-frame">
+      {/* Scrolls sideways on narrow screens, so it must be reachable by keyboard (WCAG 2.1.1). */}
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Cohort grid, scrolls sideways">
+        <table className="cohort-table">
+          <caption className="sr-only">Cohort grid showing stage by dimension from Benchmark to Endline</caption>
+          <thead>
+            <tr>
+              <th scope="col">Startup</th>
+              {DIMENSIONS.map((d) => (
+                <th key={d.code} scope="col">
+                  <span data-grid-head="">{d.name}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.name}>
+                <th scope="row">{row.name}</th>
+                {DIMENSIONS.map((d, i) => (
+                  <td key={d.code} className="cohort-cell">
+                    <span className="cohort-move">
+                      <span className="pill cohort-from">
+                        <span className="sr-only">Stage </span>
+                        {row.benchmark[i]}
+                      </span>
+                      <span aria-hidden="true" className="cohort-arrow">→</span>
+                      <span className="sr-only"> to </span>
+                      <StageBadge stage={row.endline[i]!} wordClassName="cohort-stage-word" />
+                    </span>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </ProductFrame>
+  );
+}
+
 /** Hexagonal six-dimension profile chart, Benchmark against Endline. */
 export function ProfileChart({
   benchmark,
@@ -130,7 +177,7 @@ export function ProfileChart({
       })}
       <polygon points={poly(benchmark)} fill="none" stroke="var(--color-muted)" strokeWidth="1.5" strokeDasharray="4 3" />
       {endline ? (
-        <polygon points={poly(endline)} fill="rgba(185,255,90,0.45)" stroke="var(--color-ink)" strokeWidth="1.75" strokeLinejoin="round" />
+        <polygon points={poly(endline)} fill="var(--color-accent)" fillOpacity="0.45" stroke="var(--color-ink)" strokeWidth="1.75" strokeLinejoin="round" />
       ) : null}
       {(endline ?? benchmark).map((v, i) => {
         const [x, y] = point(i, v);
@@ -160,6 +207,11 @@ export function ProfileChart({
 const SAMPLE_BENCH = [2, 3, 2, 1, 2, 2];
 const SAMPLE_END = [4, 4, 3, 2, 3, 3];
 
+/** The profile chart with the sample startup's Benchmark and Endline. */
+export function SampleProfileChart() {
+  return <ProfileChart benchmark={SAMPLE_BENCH} endline={SAMPLE_END} />;
+}
+
 /** A page from a sample Venture Progression Profile. */
 export function ProfilePreview() {
   return (
@@ -176,7 +228,7 @@ export function ProfilePreview() {
           <SampleTag />
         </div>
         <div className="mx-auto mt-2 max-w-[300px]">
-          <ProfileChart benchmark={SAMPLE_BENCH} endline={SAMPLE_END} />
+          <SampleProfileChart />
         </div>
         <div className="flex justify-center gap-5 text-[11.5px] text-muted">
           <span className="inline-flex items-center gap-1.5">
@@ -212,33 +264,6 @@ export function ProfilePreview() {
         </div>
       </div>
     </figure>
-  );
-}
-
-/** Evidence-gap list with confidence and a request action. */
-export function EvidenceGapPreview() {
-  const gaps = [
-    { startup: "Startup B", dim: "Customer", claim: "Paying customers in two districts", status: "No proof" },
-    { startup: "Startup D", dim: "Capital", claim: "Twelve months of runway", status: "Weak proof" },
-    { startup: "Startup A", dim: "Moat", claim: "Design registration filed", status: "No proof" },
-  ];
-  return (
-    <ProductFrame title="Evidence gaps · 3 open">
-      <ul className="divide-y divide-line">
-        {gaps.map((g) => (
-          <li key={g.claim} className="flex items-center justify-between gap-4 px-4 py-3.5">
-            <div className="min-w-0">
-              <p className="truncate text-[13px] font-medium">{g.claim}</p>
-              <p className="text-[11.5px] text-muted">
-                {g.startup} · {g.dim} ·{" "}
-                <span className={g.status === "No proof" ? "text-danger" : "text-warn"}>{g.status}</span>
-              </p>
-            </div>
-            <span className="shrink-0 rounded-[6px] border border-line px-2.5 py-1 text-[11.5px] font-medium">Request evidence</span>
-          </li>
-        ))}
-      </ul>
-    </ProductFrame>
   );
 }
 

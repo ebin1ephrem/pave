@@ -1,0 +1,498 @@
+/* The home page's pinned sections where CSS holds their stages: on touch, and in every window too narrow or
+   too short for the side-by-side stages (src/site/motion/stage.ts sets data-hold and data-stage on .site, and
+   --screen-h on touch). A desktop window has data-hold="gsap" and data-stage="side", so nothing here reaches it.
+   Not in a layer, so it wins over index.css and the utilities in the markup. */
+
+/* Held by CSS --------------------------------------------------------------------------------------- */
+.site[data-hold="sticky"] {
+  /* The small viewport: on touch a number measured once (stage.ts), so the address bar never changes it. */
+  --screen: var(--screen-h, 100svh);
+  --stage-top: 88px;
+  --stage: calc(var(--screen) - var(--stage-top));
+}
+
+/* No rubber band at the page's ends: at the foot it would show the page's white behind the ink footer. */
+html:has(.site[data-hold="sticky"]) {
+  overscroll-behavior-y: none;
+}
+
+.site[data-hold="sticky"] :is([data-climb-mode="pin"] > .climb-stage, [data-problem-mode="pin"] > .problem-stage, [data-roadmap-mode="pin"] > .roadmap-stage, [data-grid-mode="pin"] > .cohort-stage) {
+  position: sticky;
+  top: var(--stage-top);
+  height: var(--stage);
+  max-height: none;
+}
+
+.site[data-hold="sticky"] .closing-stage {
+  position: sticky;
+  top: 0;
+  height: var(--screen);
+}
+
+/* A finger on a held stage scrolls the page up or down, or zooms it; never sideways. */
+.site[data-hold="sticky"] :is(.climb-stage, .problem-stage, .roadmap-stage, .cohort-stage, .sector-card, .closing-stage) {
+  touch-action: pan-y pinch-zoom;
+}
+
+/* How long each is held, in screens, as on a desktop. */
+.site[data-hold="sticky"] [data-climb-reserve] {
+  height: calc(4 * var(--screen));
+}
+
+.site[data-hold="sticky"] [data-problem-reserve] {
+  height: calc(3 * var(--screen));
+}
+
+.site[data-hold="sticky"] [data-roadmap-reserve] {
+  height: calc(12 * var(--screen));
+}
+
+.site[data-hold="sticky"] [data-grid-reserve] {
+  height: var(--screen);
+}
+
+.site[data-hold="sticky"] [data-closing-reserve] {
+  height: calc(1.6 * var(--screen));
+}
+
+.site[data-hold="sticky"] [data-sectors-mode="pin"] {
+  margin-bottom: calc(-0.4 * var(--screen));
+}
+
+.site[data-hold="sticky"] [data-sectors-mode="pin"]::after {
+  height: calc(0.4 * var(--screen));
+}
+
+.site[data-hold="sticky"] [data-sectors-mode="pin"] .sector-card {
+  top: calc(0.19 * var(--screen) + 20px);
+  height: calc(0.62 * var(--screen));
+  margin-bottom: calc(0.4 * var(--screen));
+}
+
+.site[data-hold="sticky"] [data-sectors-mode="pin"] .sector-slot::after {
+  height: calc(0.765 * var(--screen) + 20px);
+}
+
+/* The canvases, each on a layer of its own. The fixed one covers the large viewport and keeps that size. */
+.site[data-hold="sticky"] :is(.dot-layer, .hero-field) {
+  transform: translateZ(0);
+}
+
+.site[data-hold="sticky"] .dot-layer {
+  height: var(--screen-full, 100%);
+}
+
+/* The ovals and the arrow in a cell light up while it is pressed. */
+@media not ((hover: hover) and (pointer: fine)) {
+  .cohort-cell:active .pill {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-ink);
+  }
+
+  .cohort-cell:active .cohort-arrow {
+    color: var(--color-ink);
+  }
+}
+
+/* Clear of a phone's home bar. */
+.site[data-hold="sticky"] .home-footer {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* A tablet on its side: beside the words, with the text at its size for touch, six columns fit without the
+   word in every cell ("3 → 5"; it is still read aloud). */
+.site[data-hold="sticky"][data-stage="side"] [data-grid-mode="pin"] .cohort-stage-word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.site[data-hold="sticky"][data-stage="side"] [data-grid-mode="pin"] .cohort-table {
+  min-width: 0;
+}
+
+.site[data-hold="sticky"][data-stage="side"] [data-grid-mode="pin"] :is(.cohort-table thead th, .cohort-name) {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Portrait: the scene on top, its text below ------------------------------------------------------- */
+.site[data-stage="portrait"] {
+  /* sceneHeight in stage.ts. */
+  --scene: max(0.44 * var(--stage), min(0.55 * var(--stage), var(--stage) - 285px));
+}
+
+/* The climb: the words scroll by; then the staircase over the three groups, whose lines take turns. */
+.site[data-stage="portrait"] [data-climb-mode="pin"] [data-stage-intro] {
+  padding-block: 64px 24px;
+}
+
+.site[data-stage="portrait"] [data-climb-mode="pin"] > .climb-stage {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0;
+  padding-block: 0;
+}
+
+.site[data-stage="portrait"] .climb-shift {
+  width: 100%;
+  height: var(--scene);
+  align-items: center;
+  transform: none;
+}
+
+.site[data-stage="portrait"] [data-climb-mode="pin"] .climb-scene {
+  max-width: calc(var(--scene) * 720 / 680);
+}
+
+.site[data-stage="portrait"] [data-climb-mode="pin"] .climb-words {
+  width: 100%;
+  order: 1;
+}
+
+.site[data-stage="portrait"] [data-climb-mode="pin"] [data-climb-rows] {
+  position: relative;
+  display: grid;
+  max-width: none;
+  margin-top: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* The three ranges and names side by side, each with its rule; every line in the one place below them. */
+.site[data-stage="portrait"] [data-climb-mode="pin"] .climb-row {
+  border: 0;
+}
+
+.site[data-stage="portrait"] [data-climb-mode="pin"] .climb-row::before {
+  top: 2px;
+  bottom: 2px;
+}
+
+.site[data-stage="portrait"] [data-climb-mode="pin"] .climb-row > div {
+  padding: 0 0 0 12px;
+}
+
+.site[data-stage="portrait"] [data-climb-mode="pin"] .climb-row-line {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 300%;
+  margin: 0;
+  padding: 12px 0 0 12px;
+}
+
+.site[data-stage="portrait"] [data-climb-mode="pin"] .climb-row:nth-child(2) .climb-row-line {
+  left: -100%;
+}
+
+.site[data-stage="portrait"] [data-climb-mode="pin"] .climb-row:nth-child(3) .climb-row-line {
+  left: -200%;
+}
+
+/* The problem: each item in the same place below its shape. */
+.site[data-stage="portrait"] [data-problem-mode="pin"] .problem-items {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.site[data-stage="portrait"] [data-problem-mode="pin"] .problem-item[data-problem-item] {
+  grid-column: 1;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: calc(var(--scene) + 12px);
+}
+
+.site[data-stage="portrait"] [data-problem-mode="pin"] .problem-text {
+  width: 100%;
+}
+
+.site[data-stage="portrait"] .problem-ticks {
+  bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+/* The roadmap: the heading scrolls by; the model, then the chart, over the block that is on. */
+.site[data-stage="portrait"] [data-roadmap-mode="pin"] [data-stage-intro] {
+  padding-block: 64px 24px;
+}
+
+.site[data-stage="portrait"] [data-roadmap-mode="pin"] .roadmap-head {
+  flex-wrap: wrap;
+}
+
+.site[data-stage="portrait"] [data-roadmap-mode="pin"] .roadmap-heading {
+  font-size: var(--text-display-2);
+  white-space: normal;
+}
+
+.site[data-stage="portrait"] [data-roadmap-mode="pin"] > .roadmap-stage {
+  padding-block: 0;
+}
+
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-body {
+  margin-top: 0;
+}
+
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-object {
+  inset: 0 0 auto;
+  height: var(--scene);
+}
+
+/* PORTRAIT_BOX in roadmap-geometry.ts. */
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] .rp-view {
+  --u: min(100cqw / 620, 100cqh / 550);
+}
+
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-block[data-roadmap-block] {
+  top: calc(var(--scene) + 10px);
+  right: 0;
+  left: 0;
+  width: min(100%, 480px);
+  margin-inline: auto;
+  transform: none;
+}
+
+/* The chart over the base's top in portrait's profile pose (chartBox of PORTRAIT_PROFILE). */
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-chart {
+  --u: min(100cqw / 620, var(--scene) / 550);
+  top: calc(var(--scene) / 2 - 269.1 * var(--u));
+  left: calc(50% - 269.1 * var(--u));
+  width: calc(538.2 * var(--u));
+}
+
+/* The names stand over the model here and there, as they do on a desktop: a halo keeps them readable. */
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] :is(.rp-mark, .rp-tiername) {
+  font-size: 13px;
+  text-shadow:
+    0 0 2px var(--color-canvas),
+    0 0 3px var(--color-canvas),
+    0 0 4px var(--color-canvas),
+    0 0 5px var(--color-canvas);
+}
+
+/* The cells' numbers keep a readable size on the shortest phones. */
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] .rp-numeral {
+  font-size: max(14px, calc(24 * var(--u)));
+}
+
+/* The highest name stands lower than the others, clear of the header. */
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] [data-rp-note="2"] .rp-tiername {
+  margin-bottom: 4px;
+}
+
+/* The tag stands at the page's edge, clear of the name at the chart's top. */
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-chart-note {
+  left: calc(269.1 * var(--u) - 50cqw);
+}
+
+/* In the drawing's units, 300 across: at least 13px as seen, on a phone (270px wide or more) and a tablet. */
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-chart text {
+  font-size: 14.5px;
+}
+
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-chart svg {
+  overflow: visible;
+}
+
+/* By the stage's own size, which the address bar never changes. */
+@container (min-width: 560px) and (min-height: 700px) {
+  .site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-chart text {
+    font-size: 11px;
+  }
+}
+
+@container (max-height: 535px) {
+  .site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-chart text {
+    font-size: 20px;
+  }
+}
+
+@container (max-height: 450px) {
+  .site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-chart text {
+    font-size: 24px;
+  }
+}
+
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-report .roadmap-closing .roadmap-copy {
+  font-size: 16px;
+}
+
+/* The one name of two lines, clear of its corner's dot. */
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-chart text:nth-of-type(3) {
+  translate: 9px 5px;
+}
+
+/* In line with the words above them, which the stage has just let go. */
+.site[data-stage="portrait"] .roadmap-after {
+  padding-block: 8px 32px;
+}
+
+/* The closing block's three parts, in one place. */
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-items > li {
+  grid-area: 1 / 1;
+}
+
+.site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-items > li:not(:first-child) {
+  opacity: 0;
+}
+
+/* The cohort grid: six columns and nine rows in the window's width, the names on up to two lines. Held a
+   little longer than on a desktop, because its words scroll by first: the balls land once it stands. */
+.site[data-stage="portrait"] [data-grid-reserve] {
+  height: calc(1.7 * var(--screen));
+}
+
+.site[data-stage="portrait"] .cohort-after {
+  padding-bottom: 32px;
+}
+
+.site[data-stage="portrait"] [data-grid-mode="pin"] [data-stage-intro] {
+  padding-bottom: 32px;
+}
+
+.site[data-stage="portrait"] [data-grid-mode="pin"] > .cohort-stage {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  padding: 0 8px 12px;
+}
+
+/* A cell is its two stages, "3 → 5"; the word is still read aloud. */
+.site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-stage-word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-frame > div {
+  overflow: visible;
+}
+
+.site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-table {
+  min-width: 0;
+  font-size: 13px;
+  table-layout: auto;
+}
+
+.site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-table tbody tr {
+  height: clamp(30px, calc((var(--stage) - 150px) / 9), 52px);
+}
+
+.site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-table :is(th, td) {
+  padding-inline: 1px;
+  text-align: center;
+}
+
+.site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-table tr > :first-child {
+  padding-left: 8px;
+  font-size: 12px;
+  text-align: left;
+}
+
+.site[data-stage="portrait"] [data-grid-mode="pin"] :is(.cohort-table thead th, .cohort-name) {
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  text-transform: none;
+}
+
+/* The names the balls turn into, on the same two lines. */
+.site[data-stage="portrait"] .cohort-name {
+  width: min-content;
+  text-align: center;
+  white-space: normal;
+}
+
+.site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-table thead th {
+  vertical-align: bottom;
+  white-space: normal;
+}
+
+.site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-move {
+  gap: 0;
+}
+
+.site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-cell .pill {
+  height: 24px;
+  padding-inline: 3px;
+  font-size: 13px;
+}
+
+/* On the narrowest phones the startups' names take two lines too. */
+@media (max-width: 379.98px) {
+  .site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-table tr > :first-child {
+    line-height: 1.2;
+    white-space: normal;
+  }
+}
+
+.site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-arrow {
+  font-size: 12px;
+}
+
+/* The smallest windows of all. */
+@media (max-width: 345px) {
+  .site[data-stage="portrait"] [data-grid-mode="pin"] > .cohort-stage {
+    padding-inline: 4px;
+  }
+
+  .site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-table :is(th, td) {
+    padding-inline: 0;
+  }
+
+  .site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-table tr > :first-child {
+    padding-left: 6px;
+  }
+
+  .site[data-stage="portrait"] [data-grid-mode="pin"] .cohort-cell .pill {
+    padding-inline: 1px;
+    font-size: 12px;
+  }
+
+  .site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-report > .roadmap-closing[data-roadmap-block] {
+    top: calc(var(--scene) - 24px);
+  }
+
+  .site[data-stage="portrait"] [data-roadmap-layout="pin"] .roadmap-report .roadmap-caption {
+    font-size: 20px;
+  }
+}
+
+/* The sector cards: the drawing over the words. */
+.site[data-stage="portrait"] [data-sectors-mode="pin"] .sector-card {
+  width: 92vw;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.site[data-stage="portrait"] [data-sectors-mode="pin"] .sector-words {
+  order: 1;
+  padding: 0 24px 24px;
+}
+
+.site[data-stage="portrait"] [data-sectors-mode="pin"] .sector-copy {
+  max-width: 32em;
+  margin-top: 10px;
+}
+
+.site[data-stage="portrait"] [data-sectors-mode="pin"] .sector-art {
+  height: auto;
+  padding: 24px 24px 12px;
+}
+
+/* The closing card and the footer. */
+.site[data-stage="portrait"] .closing-place {
+  width: min(100% - 40px, 640px);
+}
+
+.site[data-stage="portrait"] .closing-card {
+  padding: clamp(24px, 0.2 * (var(--screen) - 440px), 48px) 28px;
+}
+
+.site[data-stage="portrait"] .footer-ask {
+  min-height: 60svh;
+  align-content: center;
+}

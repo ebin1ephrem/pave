@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ROLE_HOME, ROLE_LABEL, useSession } from "@/auth/session";
 import { usePageTitle } from "@/lib/page-title";
+import { PageTransition } from "@/lib/page-transition";
 import { cn } from "@/lib/utils";
 import { Brand } from "./brand";
 import { NAV } from "./nav";
@@ -117,7 +118,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ProgramSwitcher />
           <span className="pill hidden sm:inline-flex">{ROLE_LABEL[role]}</span>
         </div>
-        <main>{children}</main>
+        <main>
+          <PageTransition>{children}</PageTransition>
+        </main>
       </div>
     </div>
   );

@@ -20,11 +20,13 @@ import { Card } from "@/components/ui/card";
 import { Hint, Label, Select, Textarea } from "@/components/ui/input";
 import { CHECKPOINT_ORDER, checkpointLabel, enabledCheckpoints, evidenceHref, type CheckpointType, type EvidenceRow } from "@/founder/api";
 import { useCheckpoints } from "@/lib/checkpoints";
+import { shownRationale } from "@/lib/evidence-wording";
 import { useLoad } from "@/lib/use-load";
 import { useModal } from "@/lib/modal";
 import { cn } from "@/lib/utils";
 import { averageStage, bottleneckOf, latestSubmitted, type DimensionResult, type Gap } from "@/manager/compute";
 import { listComments, loadPlans, type Comment, type Plan } from "@/manager/collab";
+import { overrideHint } from "@/manager/override-hint";
 import { addOverride, loadResults, markReviewed, requestEvidence, type StartupResult } from "@/manager/results";
 import { DIMENSION_NAME, ISSUE_LABEL, useCanManage } from "@/manager/shared";
 import { describeEmails, EmailsNotSent } from "@/ops/api";
@@ -272,7 +274,7 @@ function DimensionCard({
               {system.unprovenBelow.length ? <span className="text-muted"> · unbroken to Stage {system.unbrokenStage}</span> : null}
               {system.anchorStage !== null ? <span className="text-muted"> · previous checkpoint Stage {system.anchorStage}</span> : null}
             </p>
-            <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">{system.rationale}</p>
+            <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">{shownRationale(system.rationale, result.evidence)}</p>
             {system.contradictions.map((c) => <p key={c} className="mt-1.5 text-[13px] text-warn">{c}</p>)}
           </div>
 
@@ -414,6 +416,7 @@ function OverrideForm({ result, checkpointId, onSaved }: { result: DimensionResu
   const [error, setError] = useState<string | null>(null);
   const id = `ov-${result.dimension}`;
   const short = why.trim().length < MIN_JUSTIFICATION;
+  const hint = overrideHint(Number(stage), result);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -453,7 +456,7 @@ function OverrideForm({ result, checkpointId, onSaved }: { result: DimensionResu
       ) : null}
       <div>
         <Label htmlFor={`${id}-stage`}>Stage</Label>
-        <Select id={`${id}-stage`} className="field-sm w-auto" value={stage} onChange={(e) => setStage(e.target.value)}>
+        <Select id={`${id}-stage`} className="field-sm w-auto" value={stage} onChange={(e) => setStage(e.target.value)} aria-describedby={hint ? `${id}-hint` : undefined}>
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((s) => <option key={s} value={s}>Stage {s}</option>)}
         </Select>
       </div>
@@ -465,9 +468,10 @@ function OverrideForm({ result, checkpointId, onSaved }: { result: DimensionResu
         </p>
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" type="submit" disabled={busy || short || Number(stage) === result.finalStage}>{busy ? "Saving…" : "Save override"}</Button>
         <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+        {hint ? <Hint id={`${id}-hint`}>{hint}</Hint> : null}
       </div>
     </form>
   );

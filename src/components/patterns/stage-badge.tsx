@@ -23,11 +23,14 @@ export function StageBadge({
   confidence,
   showBand = false,
   className,
+  wordClassName,
 }: {
   stage: number | null;
   confidence?: Confidence;
   showBand?: boolean;
   className?: string;
+  /** Marks the word "Stage", for a place too narrow to show it beside the number (it is still read aloud). */
+  wordClassName?: string;
 }) {
   if (stage === null) {
     return <span className={cn("pill text-faint", className)}>Not scored</span>;
@@ -42,7 +45,14 @@ export function StageBadge({
           aria-label={`${confidence.toLowerCase()} confidence`}
         />
       ) : null}
-      Stage {stage}
+      {wordClassName ? (
+        <span>
+          <span className={wordClassName}>Stage </span>
+          {stage}
+        </span>
+      ) : (
+        <>Stage {stage}</>
+      )}
       {showBand ? <span className="opacity-70">· {band}</span> : null}
     </span>
   );

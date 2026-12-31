@@ -33,12 +33,12 @@ export interface Meta {
   frameworkVersion: string;
   /** Tenant logo as a data URL, for co-branding the cover. */
   logo?: { dataUrl: string; format: "PNG" | "JPEG"; width: number; height: number } | null;
-  /** The public sample: every page's footer starts with SAMPLE_LABEL. Real profiles leave this unset. */
+  /** The public sample: SAMPLE_LABEL in a band at the top of every page and at the start of its footer. Real profiles leave this unset. */
   sample?: boolean;
 }
 
-/** Printed in the footer of every page of a sample profile. */
-export const SAMPLE_LABEL = "Sample data";
+/** Printed at the top and in the footer of every page of a sample profile. */
+export const SAMPLE_LABEL = "SAMPLE: fictional data";
 
 /**
  * Printed in the footer of every page of every PDF, real and sample: the PDFs are confidential, and
@@ -425,6 +425,30 @@ function footers(doc: JsPDF, meta: Meta) {
   }
 }
 
+/** Height of the sample's band; page content starts at 20 mm. */
+const SAMPLE_BAND = 9;
+
+/** The public sample only: a lime band with SAMPLE_LABEL across the top of every page. */
+function sampleBands(doc: JsPDF) {
+  const w = doc.internal.pageSize.getWidth();
+  for (let i = 1; i <= doc.getNumberOfPages(); i++) {
+    doc.setPage(i);
+    doc.setFillColor(C.accent);
+    doc.rect(0, 0, w, SAMPLE_BAND, "F");
+    doc.setFont("Inter", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(C.ink);
+    doc.text(SAMPLE_LABEL, w / 2, 5.8, { align: "center" });
+  }
+}
+
+/** The public sample only: its language, and a fixed date and file ID, so building it again gives the same bytes. */
+function sampleProperties(doc: JsPDF, meta: Meta) {
+  doc.setLanguage("en-GB");
+  doc.setCreationDate(`D:${meta.generatedAt.toISOString().slice(0, 19).replace(/\D/g, "")}+00'00'`);
+  doc.setFileId("0".repeat(32));
+}
+
 function stageBar(l: Layout, x: number, y: number, width: number, stage: number, band: string, h = 4.2) {
   const gap = 0.9;
   const cell = (width - gap * 8) / 9;
@@ -559,7 +583,7 @@ export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promi
       l.y += 2.5;
     };
     block("Why this stage", d.rationale, "No rationale recorded.");
-    block("Evidence relied on", d.reliedOn, "No evidence was relied on at this stage.");
+    block("Evidence relied on", d.reliedOn, d.noneReliedOn);
     block("Evidence missing", d.missing, "Nothing missing for the stages claimed.");
     block("Suggested next actions", d.nextActions, "None.", true);
   });
@@ -591,6 +615,10 @@ export async function renderStartupProfile(p: StartupProfile, meta: Meta): Promi
     l.para("Reported change is always Benchmark to Endline. Midline is used to track progress during the program but is not counted in this change.", l.left, undefined, 9.5, C.muted);
   }
 
+  if (meta.sample) {
+    sampleBands(doc);
+    sampleProperties(doc, meta);
+  }
   footers(doc, meta);
   return doc.output("blob");
 }

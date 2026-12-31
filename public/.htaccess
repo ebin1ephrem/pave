@@ -45,6 +45,11 @@
   RewriteRule . /index.html [L]
 </IfModule>
 
+# Pages for server errors. Unknown addresses are not listed: the app shows its own page for those.
+ErrorDocument 403 /errors/403.html
+ErrorDocument 500 /errors/500.html
+ErrorDocument 503 /errors/503.html
+
 # Security headers on every response, redirects and errors included (see docs/security-headers.md).
 # The policy is report-only: the browser reports what it would block in the Console, and blocks nothing.
 # Switch to an enforcing Content-Security-Policy only after a week with no violations.

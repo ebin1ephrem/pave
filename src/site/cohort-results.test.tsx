@@ -32,12 +32,10 @@ async function renderHome(flags: { cohort: boolean; stage?: boolean; dev?: boole
       <Home />
     </MemoryRouter>,
   ).replaceAll("&#x27;", "'");
-  // Sections rendered by <Section>: grey ones carry bg-subtle in their own class list.
-  const tones = [...html.matchAll(/<section(?: id="[^"]*")? class="([^"]*)"/g)].map((m) => (m[1]!.split(" ").includes("bg-subtle") ? "grey" : "white"));
+  // Every section, with the climb and the roadmap (which draw their own): grey ones carry bg-subtle in their own class list.
+  const tones = [...html.matchAll(/<section\b[^>]*>/g)].map((m) => ((/ class="([^"]*)"/.exec(m[0])?.[1] ?? "").split(" ").includes("bg-subtle") ? "grey" : "white"));
   return { html, tones };
 }
-
-const alternates = (tones: string[]) => tones.every((t, i) => i === 0 || t !== tones[i - 1]);
 
 afterEach(() => {
   vi.doUnmock("./config");
@@ -72,11 +70,68 @@ describe("with the cohort results off (if the flag is ever set back)", () => {
     }
   });
 
-  it("leaves no gap: the section backgrounds still alternate, with or without the method panel", async () => {
+  it("every section is white, with or without the method panel", async () => {
     for (const stage of [false, true]) {
       const { tones } = await renderHome({ cohort: false, stage });
-      expect(alternates(tones), tones.join(" ")).toBe(true);
-      expect(tones.length).toBe(stage ? 9 : 8);
+      // Climb, problem, roadmap, (the method), audiences, questions.
+      expect(tones).toEqual(Array(stage ? 6 : 5).fill("white"));
+    }
+  });
+});
+
+describe("the home page's sections", () => {
+  it("are, in order: hero, climb, problem, roadmap, audiences, questions", async () => {
+    const { html } = await renderHome({ cohort: false });
+    const headings = [...html.matchAll(/<h([12])\b[^>]*>(.*?)<\/h\1>/g)].map((m) => m[2]!.replace(/<[^>]+>/g, ""));
+    expect(headings).toEqual([
+      "Know where every startup in your program stands. Prove how far it moved.",
+      "Nine stages. Six dimensions.",
+      "Programs collect plenty of data. Very little of it shows progress.",
+      "From invitation to report in five steps.",
+      "For the people who run and fund startup support.",
+      "What programs ask first.",
+    ]);
+    // The stat strip and the program managers' block are gone.
+    for (const text of ["dimensions assessed", "stages per dimension", "For program managers", "See what is proven", "Evidence gaps"]) expect(html, text).not.toContain(text);
+  });
+
+  it("has one h1, and no heading level is skipped", async () => {
+    for (const cohort of [true, false]) {
+      const { html } = await renderHome({ cohort });
+      const levels = [...html.matchAll(/<h([1-6])[ >]/g)].map((m) => Number(m[1]));
+      expect(levels.length).toBeGreaterThan(8);
+      expect(levels[0]).toBe(1);
+      expect(levels.filter((l) => l === 1)).toHaveLength(1);
+      levels.forEach((l, i) => i && expect(l - levels[i - 1]!, `heading ${i + 1}`).toBeLessThanOrEqual(1));
+    }
+  });
+
+  it("the audiences are four cards that link to their own places, and the questions one real list, once, under their own heading", async () => {
+    const { html } = await renderHome({ cohort: false });
+    const last = html.slice(html.lastIndexOf("<section"));
+    const audiences = html.slice(html.lastIndexOf("<section", html.indexOf("For the people who run and fund startup support.")), html.lastIndexOf("<section"));
+    expect([...audiences.matchAll(/href="\/who-its-for#(\w+)"/g)].map((m) => m[1])).toEqual(["incubators", "accelerators", "universities", "government"]);
+    expect(last).not.toContain("/who-its-for");
+    expect(last).toMatch(/<h2[^>]*>What programs ask first\.<\/h2>/);
+    expect(last).toContain('href="/faq"');
+    expect(html.match(/<details/g)).toHaveLength(3);
+    for (const q of ["What if a founder has no evidence?", "Can a score go down?", "Is PAVE an investment rating?"]) {
+      expect(html.split(q), q).toHaveLength(2);
+      expect(last).toContain(q);
+    }
+  });
+
+  it("every link leads to a public page, and every anchor to a section that page has", async () => {
+    const { html } = await renderHome({ cohort: false });
+    // The header, the footer and the closing band all live in the layout.
+    const layout = readFileSync(join(__dirname, "components", "site-layout.tsx"), "utf8");
+    const pages: Record<string, string> = { "/": "home", "/product": "product", "/framework": "framework", "/who-its-for": "who", "/pricing": "pricing", "/about": "about", "/demo": "demo", "/faq": "faq", "/privacy": "", "/privacy-request": "", "/terms": "", "/accessibility": "", "/sign-in": "" };
+    const links = [...[...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!), ...[...layout.matchAll(/\bto(?:: |=)"([^"]+)"/g)].map((m) => m[1]!)];
+    expect(links.length).toBeGreaterThan(20);
+    for (const link of links) {
+      const [path, anchor] = link.split("#") as [string, string?];
+      expect(Object.keys(pages), link).toContain(path);
+      if (anchor) expect(readFileSync(join(__dirname, "pages", `${pages[path]}.tsx`), "utf8"), link).toMatch(new RegExp(`(id="|id: ")${anchor}"`));
     }
   });
 });
@@ -107,11 +162,16 @@ describe("with the cohort results on (now)", () => {
     for (const r of stageDetail.CHECKPOINT_RULES) expect(html).not.toContain(r.text);
   });
 
-  it("has no pending-permission marker any more, and keeps the grey band between the report and the audiences", async () => {
+  it("has no pending-permission marker any more, and every section is white, in the same order", async () => {
     for (const dev of [true, false]) expect((await renderHome({ cohort: true, dev })).html).not.toContain("data-pending=");
     const { tones } = await renderHome({ cohort: true });
-    // Today's order: problem, product, steps, framework, evidence, report, in practice, audiences, questions.
-    expect(tones).toEqual(["white", "grey", "white", "grey", "white", "grey", "grey", "white", "grey"]);
-    expect(alternates((await renderHome({ cohort: true, stage: true })).tones)).toBe(true);
+    // Today's order: climb, problem, roadmap (ending on the profile), in practice, audiences, questions.
+    expect(tones).toEqual(Array(6).fill("white"));
+    const { html, tones: withMethod } = await renderHome({ cohort: true, stage: true });
+    expect(withMethod).toEqual(Array(7).fill("white"));
+    // No background of any kind on a section: the layer of dots lies behind them.
+    for (const [tag] of html.matchAll(/<section\b[^>]*>/g)) expect(tag).not.toMatch(/\bbg-/);
+    const at = ["Nine stages. Six dimensions.", "Programs collect plenty of data.", "From invitation to report in five steps.", cohort.COHORT_TITLE, "For the people who run and fund startup support."].map((h) => html.indexOf(h));
+    expect(at.every((n, i) => n > (at[i - 1] ?? -1)), at.join(" ")).toBe(true);
   });
 });

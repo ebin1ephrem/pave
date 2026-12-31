@@ -1,0 +1,45 @@
+/* Hover and focus states shared by the public site and the app (UI-2, item 4). It only adds states:
+   no focus outline is removed or weakened anywhere. The focus ring itself stays the one in
+   src/index.css (2px ink, accent on dark sections; fields keep their accent glow).
+
+   Imported in src/index.css into the components layer, so a component's own utilities still win.
+   Remove: delete this file and its @import line. */
+
+/* Focus ------------------------------------------------------------------------------------
+   Inside a horizontal scroller an outside ring is clipped at the scroller's edges (the
+   assessment's six dimension steps). Drawn just inside the element there, so it is always whole. */
+.scrollbar-hidden :focus-visible {
+  outline-offset: -2px;
+}
+
+/* Hover: only where there is a real hover (mouse or trackpad); touch keeps its press states ---- */
+@media (hover: hover) and (pointer: fine) {
+  /* Pill-shaped toggles and filter chips: a firmer edge and ink text. A pressed chip keeps its
+     own colours (they are utilities, which come later). */
+  :where(button.pill, a.pill, button[aria-pressed]):not(:disabled):hover {
+    border-color: var(--color-line-strong);
+    color: var(--color-ink);
+  }
+
+  /* On/off switches: a soft round fill behind the switch, inside its 44px tap area. */
+  button[role="switch"]:not([aria-disabled="true"]):hover {
+    background-color: var(--color-subtle);
+  }
+
+  /* The app's menu button on small screens (app-shell.tsx), which had no hover of its own. */
+  button[aria-controls="app-sidebar"]:hover {
+    background-color: var(--color-subtle);
+  }
+
+  /* Text links and text buttons that are always underlined: the line thickens. No layout change. */
+  :where(a, button).underline:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  :where(button.pill, a.pill, button[aria-pressed], button[role="switch"], button[aria-controls="app-sidebar"]) {
+    transition:
+      background-color 180ms ease-out,
+      border-color 180ms ease-out,
+      color 180ms ease-out;
+  }
+}

@@ -2,8 +2,7 @@
 // import.meta.env.DEV is true, so it and the sample data never reach the production build.
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { FRAMEWORK_VERSION } from "@/scoring/framework";
-import { SAMPLE_CODE, SAMPLE_FILE_NAME, SAMPLE_GENERATED_AT, sampleProfile } from "@/reports/sample-profile";
+import { SAMPLE_FILE_NAME, sampleMeta, sampleProfile } from "@/reports/sample-profile";
 
 export default function SampleProfileDownload() {
   const [state, setState] = useState<"idle" | "building" | "failed">("idle");
@@ -11,12 +10,7 @@ export default function SampleProfileDownload() {
     setState("building");
     try {
       const { renderStartupProfile } = await import("@/reports/pdf");
-      const blob = await renderStartupProfile(sampleProfile(), {
-        code: SAMPLE_CODE,
-        generatedAt: SAMPLE_GENERATED_AT,
-        frameworkVersion: FRAMEWORK_VERSION,
-        sample: true,
-      });
+      const blob = await renderStartupProfile(sampleProfile(), sampleMeta());
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

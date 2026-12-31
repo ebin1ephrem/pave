@@ -1,8 +1,11 @@
-import { ArrowRight, Check, Globe2, UsersRound } from "lucide-react";
+import { Check, Globe2, UsersRound } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { SITE } from "@/site/config";
-import { PageHero, Pending, Section, usePageMeta } from "@/site/components/primitives";
+import { PageHero } from "@/site/components/page-hero";
+import { Plate, PricePlates } from "@/site/components/price-plates";
+import { Pending, Section, usePageMeta } from "@/site/components/primitives";
+import { ScrollRefresh } from "@/site/motion/scroll-refresh";
 import { launchOfferActive, priceLabel, shownBands } from "@/site/pricing";
 
 /** `now` is for tests; the page itself always checks the offer against the visitor's clock. */
@@ -15,38 +18,38 @@ export default function Pricing({ now }: { now?: Date } = {}) {
   return (
     <>
       <PageHero
-        eyebrow="Pricing"
         title="Priced per program, per startup, per evaluation."
         lede="One evaluation is one startup in one program, with its reports. The final price is on request. Founders do not pay."
       />
 
       <Section>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <ScrollRefresh />
+        <PricePlates>
           {/* The unit */}
-          <div className="on-dark flex flex-col rounded-[16px] border border-ink bg-ink p-7 text-on-dark">
+          <Plate name="price">
             <div className="flex items-center justify-between">
               <h2 className="text-[22px] tracking-[-0.03em]">Price</h2>
               <span className="block h-[3px] w-9 rounded-full bg-accent" />
             </div>
-            <p className="mt-1.5 text-[14px] text-on-dark-muted">Per program, per startup, per evaluation</p>
+            <p className="mt-1.5 text-[16px] text-on-dark-muted">Per program, per startup, per evaluation</p>
             <p className="mt-8 font-display text-[32px] leading-none font-medium tracking-[-0.035em]">{price}</p>
-            <ul className="mt-6 grid gap-2 text-[14.5px] leading-relaxed">
+            <ul className="mt-6 grid gap-2 text-[16px] leading-relaxed">
               {offer ? <li data-offer="launch">{SITE.pricing.launchOffer.text}</li> : null}
               <li>{SITE.pricing.freeStartups}</li>
             </ul>
             <div className="mt-auto pt-8">
-              <Button asChild className="w-full" variant="accent">
+              <Button asChild className="min-h-11 w-full" variant="accent">
                 <Link to="/demo">
-                  Contact us <ArrowRight className="size-4" aria-hidden="true" />
+                  Contact us
                 </Link>
               </Button>
             </div>
-          </div>
+          </Plate>
 
           {/* What is included */}
-          <div className="h-full rounded-[16px] border border-line p-7">
+          <Plate name="included">
             <h2 className="text-[22px] tracking-[-0.03em]">What one evaluation includes</h2>
-            <ul className="mt-6 grid gap-2.5 text-[14.5px] text-muted">
+            <ul className="mt-6 grid gap-2.5 text-[16px] text-ink-soft">
               {SITE.pricing.included.map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
                   <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
@@ -54,17 +57,15 @@ export default function Pricing({ now }: { now?: Date } = {}) {
                 </li>
               ))}
             </ul>
-            <p className="mt-6 text-[14.5px] leading-relaxed">{SITE.pricing.midlineRule}</p>
-          </div>
-        </div>
+            <p className="mt-6 text-[16px] leading-relaxed">{SITE.pricing.midlineRule}</p>
+          </Plate>
 
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
           {/* Volume */}
-          <Pending note="Volume bands and their prices" block>
-            <div className="h-full rounded-[16px] border border-line p-7">
-              <h2 className="text-[18px] tracking-[-0.02em]">Volume</h2>
+          <Plate name="volume">
+            <Pending note="Volume bands and their prices" block>
+              <h2 className="text-[22px] tracking-[-0.03em]">Volume</h2>
               {bands.length ? (
-                <table className="mt-4 w-full border-collapse text-left text-[14px]">
+                <table className="mt-4 w-full border-collapse text-left text-[16px]">
                   <caption className="sr-only">Price per evaluation by yearly volume</caption>
                   <tbody>
                     {bands.map((b) => (
@@ -76,21 +77,21 @@ export default function Pricing({ now }: { now?: Date } = {}) {
                   </tbody>
                 </table>
               ) : (
-                <p className="mt-3 text-[14.5px] leading-relaxed text-muted">
+                <p className="mt-3 text-[16px] leading-relaxed text-ink-soft">
                   Running many evaluations a year? Volume pricing is on request.
                 </p>
               )}
-            </div>
-          </Pending>
+            </Pending>
+          </Plate>
 
           {/* Pilot */}
-          <Pending note="Pilot terms" block>
-            <div className="h-full rounded-[16px] border border-line p-7">
-              <h2 className="text-[18px] tracking-[-0.02em]">Pilot</h2>
-              <p className="mt-3 text-[14.5px] leading-relaxed text-muted">{SITE.pricing.pilotNote}</p>
-            </div>
-          </Pending>
-        </div>
+          <Plate name="pilot">
+            <Pending note="Pilot terms" block>
+              <h2 className="text-[22px] tracking-[-0.03em]">Pilot</h2>
+              <p className="mt-3 text-[16px] leading-relaxed text-ink-soft">{SITE.pricing.pilotNote}</p>
+            </Pending>
+          </Plate>
+        </PricePlates>
       </Section>
 
       {SITE.showEmergingMarkets || SITE.showAssessmentService ? (
@@ -111,7 +112,7 @@ export default function Pricing({ now }: { now?: Date } = {}) {
                   <div className="mt-auto pt-7">
                     <Button asChild variant="secondary">
                       <Link to="/demo?interest=emerging-markets">
-                        Check eligibility <ArrowRight className="size-4" aria-hidden="true" />
+                        Check eligibility
                       </Link>
                     </Button>
                   </div>
@@ -132,7 +133,7 @@ export default function Pricing({ now }: { now?: Date } = {}) {
                   <div className="mt-auto pt-7">
                     <Button asChild variant="secondary">
                       <Link to="/demo?interest=assessment-service">
-                        Talk to us <ArrowRight className="size-4" aria-hidden="true" />
+                        Talk to us
                       </Link>
                     </Button>
                   </div>

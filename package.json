@@ -11,13 +11,16 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "check:bundle": "bash scripts/check-bundle.sh"
+    "check:bundle": "bash scripts/check-bundle.sh",
+    "build:sample-profile": "node scripts/build-sample-profile.mjs",
+    "publish:sample-profile": "node scripts/publish-sample-profile.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.3",
     "@supabase/supabase-js": "^2.119.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "gsap": "^3.15.1",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.462.0",
     "react": "^18.3.1",

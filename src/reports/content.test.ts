@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Checkpoint, CheckpointData, EvidenceRow } from "@/founder/api";
 import { computeEnrollment, type StoredOverride, type StoredScore } from "@/manager/compute";
+import { draftPlan } from "@/manager/plan";
 import type { StartupResult } from "@/manager/results";
 import { FRAMEWORK_VERSION } from "@/scoring/framework";
 import { cohortSummary, reportCode, sentences, startupProfile } from "./content";
@@ -66,6 +67,28 @@ describe("startupProfile", () => {
     const cus = startupProfile(s, "benchmark", plan).dimensions.find((d) => d.code === "CUS")!;
     expect(cus.nextActions[0]).toBe("Interview ten dairy co-operatives.");
     expect(cus.nextActions.join(" ")).not.toContain("2027");
+  });
+
+  it("prints a drafted Moat plan's Stage 3 sentence once, though Stage 3 needs two pieces of proof", () => {
+    const data: CheckpointData = { responses: [{ question_id: "mot.existing_check", option_id: "started", narrative: null, carry_status: null }], evidence: [ev("cp-benchmark", "mot.existing_check", "search_notes", "MOT")] };
+    const s = wrap(computeEnrollment({ checkpoints: [cp("benchmark")], data: { "cp-benchmark": data }, scores: [], overrides: [] }));
+    // Moat at Stage 2, and every other dimension further on, so the draft starts with Moat.
+    const dims = s.checkpoints.benchmark!.dims!;
+    const lowMoat = Object.fromEntries(Object.entries(dims).map(([k, d]) => [k, k === "MOT" ? d : { ...d, finalStage: 9 }])) as typeof dims;
+    const actions = draftPlan(lowMoat).map((a, i) => ({
+      id: `a${i}`, dimension: a.dimension, action: a.action, proof: a.proof, owner: a.owner, evidence_type: a.evidenceType, question_id: a.questionId, due_date: null,
+      position: i, status: "open" as const, done_at: null, proof_url: null, proof_storage_path: null, proof_file_name: null, evidence_id: null,
+    }));
+    const stage3 = actions.filter((a) => a.dimension === "MOT" && a.action.startsWith("Stage 3: "));
+    expect(stage3).toHaveLength(2);
+    expect(stage3[0]!.action).toBe(stage3[1]!.action);
+
+    const plan = { id: "pl", checkpoint_id: "cp-benchmark", success_statement: "", target_date: null, actions };
+    const next = startupProfile(s, "benchmark", plan).dimensions.find((d) => d.code === "MOT")!.nextActions;
+    expect(next.filter((a) => a === stage3[0]!.action)).toHaveLength(1);
+    expect(new Set(next).size).toBe(next.length);
+    // The order stays: the plan's stage sentences first, then "Produce and attach" in the places left.
+    expect(next.map((a) => (a.startsWith("Produce and attach: ") ? "proof" : "plan"))).toEqual(["plan", "plan", "plan", "proof"]);
   });
 
   it("includes Benchmark to Endline change only when both are submitted", () => {

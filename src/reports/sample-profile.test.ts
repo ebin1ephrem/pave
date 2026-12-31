@@ -4,7 +4,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { findBannedTerms, parseBannedTerms } from "../../framework/schema";
 import { assertPdf } from "./bulk";
 import type { Meta } from "./pdf";
-import { SAMPLE_CODE, SAMPLE_GENERATED_AT, SAMPLE_PROGRAM, SAMPLE_STARTUP, sampleProfile } from "./sample-profile";
+import { DIMENSIONS } from "../../framework/schema";
+import { COHORT_RESULTS } from "@/site/cohort-results-content";
+import { COHORT_GRID } from "@/site/data/cohort-grid-data";
+import { SAMPLE_CODE, SAMPLE_FILE_NAME, SAMPLE_GENERATED_AT, SAMPLE_PROGRAM, SAMPLE_STARTUP, sampleMeta, sampleProfile } from "./sample-profile";
 
 // Records every piece of text the renderer draws, with its page, so the footers can be checked:
 // the PDF bytes themselves are compressed and use embedded fonts, so they cannot be searched.
@@ -49,7 +52,7 @@ function footersByPage(): Map<number, string> {
 }
 
 describe("the sample profile PDF", () => {
-  it("prints Sample data in the footer of every page", async () => {
+  it("prints SAMPLE: fictional data in the footer of every page", async () => {
     const { renderStartupProfile, SAMPLE_LABEL } = await pdf();
     const blob = await renderStartupProfile(sampleProfile(), meta(true));
     await assertPdf(blob);
@@ -62,11 +65,48 @@ describe("the sample profile PDF", () => {
     }
   });
 
-  it("leaves Sample data off a normal profile", async () => {
+  it("prints it in a band across the top of every page too, above all content", async () => {
     const { renderStartupProfile, SAMPLE_LABEL } = await pdf();
-    await renderStartupProfile(sampleProfile(), meta(false));
+    expect(SAMPLE_LABEL).toBe("SAMPLE: fictional data");
+    await renderStartupProfile(sampleProfile(), sampleMeta());
+    for (const page of new Set(drawn.map((d) => d.page))) {
+      const on = drawn.filter((d) => d.page === page);
+      expect(on.filter((d) => d.y < 9).map((d) => d.text)).toEqual([SAMPLE_LABEL]);
+      expect(on.filter((d) => d.y >= 9 && d.y < 20)).toEqual([]);
+    }
+  });
+
+  it("leaves the label, the band, the fixed date and the language off a normal profile", async () => {
+    const { renderStartupProfile, SAMPLE_LABEL } = await pdf();
+    const body = Buffer.from(await (await renderStartupProfile(sampleProfile(), meta(false))).arrayBuffer()).toString("latin1");
     expect(footersByPage().size).toBeGreaterThan(0);
     expect(drawn.some((d) => d.text.includes(SAMPLE_LABEL))).toBe(false);
+    expect(drawn.some((d) => d.y < 9)).toBe(false);
+    expect(body).not.toContain("/Lang");
+    expect(body).not.toContain("/CreationDate (D:20261201090000");
+  });
+
+  it("is the file in docs/samples/, up to date (else run npm run build:sample-profile), titled, in English and small", async () => {
+    const { renderStartupProfile } = await pdf();
+    expect(SAMPLE_FILE_NAME).toBe("pave-sample-profile-example-startup.pdf");
+    const built = Buffer.from(await (await renderStartupProfile(sampleProfile(), sampleMeta())).arrayBuffer());
+    const published = readFileSync(join(__dirname, "..", "..", "docs", "samples", SAMPLE_FILE_NAME));
+    expect(published.equals(built)).toBe(true);
+    const body = published.toString("latin1");
+    expect(body).toContain("/Title (Venture Progression Profile: Example Startup)");
+    expect(body).toContain("/Lang (en-GB)");
+    expect(published.length).toBeLessThan(200 * 1024);
+  });
+
+  it("holds no email address, no web address, and no name or figure of the real cohort", async () => {
+    const { renderStartupProfile } = await pdf();
+    await renderStartupProfile(sampleProfile(), sampleMeta());
+    const text = drawn.map((d) => d.text).join("\n");
+    expect(text).not.toMatch(/@|https?:|www\./i);
+    expect(text).not.toMatch(/IPTIF|Palakkad|\bIIT\b|\bEIR\b/i);
+    const figures = COHORT_RESULTS.flatMap((r) => r.value.split(" → ")).filter((v) => v.length > 1);
+    expect(figures).toEqual(["2.61", "3.39", "31 of 54", "8 of 9"]);
+    for (const f of figures) expect(text).not.toContain(f);
   });
 
   it("prints the confidential line in the footer of every page of the sample and of a normal profile", async () => {
@@ -130,7 +170,7 @@ describe("the sample profile PDF", () => {
     const { footerText } = await pdf();
     const { sample: _, ...normal } = meta(false);
     expect(footerText(normal, 2, 5)).toBe("VPAF 1.1 · Report SAMPLE-1 · Generated 1 December 2026 · Page 2 of 5");
-    expect(footerText(meta(true), 2, 5)).toBe("Sample data · VPAF 1.1 · Report SAMPLE-1 · Generated 1 December 2026 · Page 2 of 5");
+    expect(footerText(meta(true), 2, 5)).toBe("SAMPLE: fictional data · VPAF 1.1 · Report SAMPLE-1 · Generated 1 December 2026 · Page 2 of 5");
   });
 });
 
@@ -147,23 +187,42 @@ describe("the sample profile's content", () => {
 
   it("has stable scores", () => {
     expect(p.dimensions.map((d) => [d.name, d.stage, d.band, d.confidence, d.adjusted])).toEqual([
-      ["Customer", 3, "Explore", "High", false],
-      ["Product", 4, "Validate", "Low", false],
-      ["Business Model", 3, "Explore", "High", false],
+      ["Customer", 5, "Validate", "High", false],
+      ["Product", 6, "Validate", "High", false],
+      ["Business Model", 4, "Validate", "High", false],
       ["Moat", 2, "Explore", "High", false],
-      ["Team", 3, "Explore", "Low", false],
+      ["Team", 4, "Validate", "Low", false],
       ["Capital", 3, "Explore", "High", false],
     ]);
-    expect(p.average).toBe(3);
+    expect(p.average).toBe(4);
     expect(p.bottleneck).toBe("Moat");
     expect(p.delta).toEqual([
-      { name: "Customer", from: 2, to: 3, change: 1 },
-      { name: "Product", from: 2, to: 4, change: 2 },
-      { name: "Business Model", from: 2, to: 3, change: 1 },
-      { name: "Moat", from: 1, to: 2, change: 1 },
-      { name: "Team", from: 1, to: 3, change: 2 },
+      { name: "Customer", from: 3, to: 5, change: 2 },
+      { name: "Product", from: 4, to: 6, change: 2 },
+      { name: "Business Model", from: 2, to: 4, change: 2 },
+      { name: "Moat", from: 2, to: 2, change: 0 },
+      { name: "Team", from: 3, to: 4, change: 1 },
       { name: "Capital", from: 2, to: 3, change: 1 },
     ]);
+  });
+
+  it("has the six dimensions, each at a whole stage from 1 to 9, and one lowest", () => {
+    expect(p.dimensions.map((d) => d.code)).toEqual(DIMENSIONS.map((d) => d.code));
+    const stages = p.dimensions.map((d) => d.stage);
+    for (const s of stages) expect(Number.isInteger(s) && s >= 1 && s <= 9).toBe(true);
+    expect(stages.filter((s) => s === Math.min(...stages))).toHaveLength(1);
+  });
+
+  it("shares neither a name nor a row of stages with the home page's cohort grid (Startup A to I)", () => {
+    expect(p.startup).toBe("Example Startup");
+    expect(COHORT_GRID.map((row) => row.name)).not.toContain(p.startup);
+    expect(JSON.stringify(p)).not.toMatch(/Startup [A-I]\b/);
+    const from = p.delta!.map((d) => d.from);
+    const to = p.delta!.map((d) => d.to);
+    for (const row of COHORT_GRID) {
+      expect(row.benchmark).not.toEqual(from);
+      expect(row.endline).not.toEqual(to);
+    }
   });
 
   it("every dimension has the app's own rationale, evidence and next actions", () => {

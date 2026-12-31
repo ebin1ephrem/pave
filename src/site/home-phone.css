@@ -1,0 +1,177 @@
+/* The home page's text on phones and touch screens: one file, one media query, so nothing here can reach a
+   desktop. Floors (home-phone.test.tsx): body copy 16px at a line height of 1.5, captions and source
+   lines 14px, small uppercase labels 12px, names inside the models and the chart 13px as seen. Not in a layer,
+   so it wins over the utilities in the markup. Sizes and space only: no motion is set or changed here.
+   .site[data-home] is the public layout on the home page (site-layout.tsx). */
+@media (max-width: 767px), (pointer: coarse), (hover: none) {
+  /* Shared ----------------------------------------------------------------------------------------- */
+  .site[data-home] .eyebrow {
+    font-size: 12px;
+  }
+
+  .site[data-home] main [data-slot="button"] {
+    font-size: 16px;
+  }
+
+  /* About 65 characters a line where a touch screen is wide. */
+  .site[data-home] main :is(.lede, .problem-copy, .roadmap-copy, .roadmap-item-copy) {
+    max-width: 32em;
+  }
+
+  /* The climb -------------------------------------------------------------------------------------- */
+  .site[data-home] .climb-row-range {
+    font-size: 14px;
+  }
+
+  .site[data-home] .climb-row-line {
+    font-size: 17px;
+    line-height: 1.55;
+  }
+
+  .site[data-home] .climb-number {
+    font-size: max(13px, calc(15 * var(--u)));
+  }
+
+  /* The model's perspective draws the far cards a little smaller. */
+  .site[data-home] .climb-label-range {
+    font-size: max(14px, calc(13 * var(--u)));
+  }
+
+  /* The roadmap ------------------------------------------------------------------------------------ */
+  .site[data-home] .roadmap-copy {
+    font-size: 16px;
+    line-height: 1.55;
+  }
+
+  .site[data-home] :is(.roadmap-dimension, .roadmap-report) .roadmap-copy {
+    font-size: 20px;
+    line-height: 1.5;
+  }
+
+  .site[data-home] .roadmap-items {
+    gap: 18px;
+  }
+
+  .site[data-home] .roadmap-item-title {
+    font-size: 16px;
+  }
+
+  .site[data-home] .roadmap-item-copy {
+    font-size: 16px;
+    line-height: 1.55;
+  }
+
+  .site[data-home] .roadmap-counter {
+    font-size: 14px;
+  }
+
+  .site[data-home] .roadmap-chart-note > span {
+    font-size: 12px;
+  }
+
+  /* In the drawing's own units: 300 across, drawn 320px wide or more. */
+  .site[data-home] .roadmap-chart text {
+    font-size: 13px;
+  }
+
+  /* The model fills its box (620 units across, not 1000), which makes room for the tiers' names. The camera
+     draws the names at about 0.83 of their size. */
+  /* The space above is for the Endline's name, which stands over the box. */
+  .site[data-home] [data-roadmap-layout="list"] .roadmap-object {
+    margin-top: 56px;
+    aspect-ratio: 620 / 550;
+  }
+
+  .site[data-home] [data-roadmap-layout="list"] .rp-view {
+    --u: calc(100cqw / 620);
+  }
+
+  /* Raised clear of the dot on the next tier. */
+  .site[data-home] .rp-tiername {
+    margin-bottom: 26px;
+    font-size: 16px;
+    line-height: 20px;
+    letter-spacing: 0.02em;
+  }
+
+  /* The cohort grid ------------------------------------------------------------------------------- */
+  .site[data-home] .cohort-source {
+    font-size: 14px;
+  }
+
+  /* Without the three decorative dots, the title fits beside the tag. */
+  .site[data-home] .cohort-frame figcaption > [aria-hidden] {
+    display: none;
+  }
+
+  .site[data-home] .cohort-frame figcaption > .truncate {
+    overflow: visible;
+    font-size: 14px;
+    line-height: 1.4;
+    white-space: normal;
+  }
+
+  .site[data-home] .cohort-frame figcaption > :last-child:not(.truncate) {
+    font-size: 12px;
+  }
+
+  /* Wider with its text; it scrolls sideways inside its frame, as before. */
+  .site[data-home] .cohort-table {
+    min-width: 780px;
+    font-size: 14px;
+  }
+
+  .site[data-home] .cohort-table thead th {
+    font-size: 12px;
+  }
+
+  .site[data-home] .cohort-cell .pill {
+    height: 28px;
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+
+  .site[data-home] .cohort-arrow {
+    font-size: 13px;
+  }
+
+  .site[data-home] .cohort-figures dt {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* The sector cards and the questions ------------------------------------------------------------- */
+  .site[data-home] .sector-copy {
+    line-height: 1.5;
+  }
+
+  .site[data-home] [data-questions] details p {
+    max-width: 32em;
+    font-size: 16px;
+  }
+
+  /* The footer, and its question form -------------------------------------------------------------- */
+  .site[data-home] .home-footer > :last-child :is(p, .site-link) {
+    font-size: 16px;
+  }
+
+  .site[data-home] .home-footer > :last-child .uppercase {
+    font-size: 12px;
+  }
+
+  .site[data-home] .home-footer > :last-child > :last-child :is(p, button) {
+    font-size: 14px;
+  }
+
+  .site[data-home] .footer-ask :is(p, h2, label, .field) {
+    font-size: 16px;
+  }
+
+  .site[data-home] .footer-ask :is(.label, [data-step-status], [role="alert"], [id$="-error"]) {
+    font-size: 14px;
+  }
+
+  .site[data-home] .footer-ask form [data-slot="button"] {
+    font-size: 16px;
+  }
+}

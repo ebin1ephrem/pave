@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Checkpoint } from "@/founder/api";
 import { overviewState } from "@/founder/overview-state";
+import { shownRationale } from "@/lib/evidence-wording";
 import { cn } from "@/lib/utils";
 import { listComments, type Comment } from "@/manager/collab";
 import { latestSubmitted, type StoredOverride } from "@/manager/compute";
@@ -28,7 +29,8 @@ import { useEnrollment } from "@/founder/use-enrollment";
 
 const DIMENSION_NAME = new Map(DIMENSIONS.map((d) => [d.code, d.name]));
 const CONFIDENCE_TEXT = { HIGH: "High confidence", MEDIUM: "Medium confidence", LOW: "Low confidence" } as const;
-const BAND_BAR = { Explore: "bg-faint", Validate: "bg-ink", Scale: "bg-accent" } as const;
+// Lime alone is too light to see on white: the Scale bar has an ink edge (3:1 for graphics, WCAG 1.4.11).
+const BAND_BAR = { Explore: "bg-faint", Validate: "bg-ink", Scale: "bg-accent ring-1 ring-ink ring-inset" } as const;
 
 export default function FounderOverview() {
   const { label: cpLabel } = useCheckpoints();
@@ -64,7 +66,7 @@ export default function FounderOverview() {
           latest?.dims
             ? {
                 checkpoint: latest.checkpoint,
-                scores: Object.values(latest.dims).map((d) => ({ ...d.system, stage: d.finalStage, override: d.override })),
+                scores: Object.values(latest.dims).map((d) => ({ ...d.system, rationale: shownRationale(d.system.rationale, d.evidence), stage: d.finalStage, override: d.override })),
               }
             : null,
         );

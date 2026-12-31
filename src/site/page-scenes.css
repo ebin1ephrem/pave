@@ -1,0 +1,570 @@
+/* The scenes of the public pages other than the home page: Product's screens, the Framework's prism, the shapes
+   on Who it's for and Pricing's plates. Each finished frame is written here; src/site/motion plays the way to it.
+   A scene is held by position: sticky on every device, so its section has its full height from the start and
+   Back returns to the right place. "Side" is a window from 1024 x 700 (stage.ts), anything else is portrait.
+   Not in a layer, as home-touch.css. */
+
+/* Screens (src/site/components/screens.tsx) ----------------------------------------------------------- */
+.screens {
+  position: relative;
+  overflow-x: clip;
+  padding-block: 56px 8px;
+}
+
+.screens-view {
+  position: relative;
+  display: grid;
+  gap: 32px;
+  -webkit-perspective: 1400px;
+  perspective: 1400px;
+}
+
+.screens-card {
+  position: relative;
+  transform: rotateY(-6deg);
+}
+
+/* Its place stays empty until the way in is ready, so it is never seen finished, gone and back again. */
+[data-screens-mode="pin"] [data-scene-stage]:not([data-stage-ready]) .screens-card {
+  visibility: hidden;
+}
+
+[data-screens-mode="pin"] .screens-card {
+  will-change: transform;
+}
+
+.screens-shadow {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  box-shadow: var(--shadow-lifted);
+}
+
+.screens-picture {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: var(--color-canvas);
+}
+
+@media (min-width: 1024px) and (min-height: 700px) {
+  .screens {
+    --stage: calc(100vh - 88px);
+    --stage: calc(100svh - 88px);
+    padding-block: 0;
+  }
+
+  .screens-stage {
+    position: sticky;
+    top: 88px;
+    height: var(--stage);
+  }
+
+  /* As wide as its three cards need, in the middle. */
+  .screens-view {
+    --card: min(44cqw, calc(var(--stage) * 0.74));
+    display: block;
+    height: 100%;
+  }
+
+  .screens-stage {
+    container-type: inline-size;
+  }
+
+  .screens-card {
+    position: absolute;
+    width: var(--card);
+  }
+
+  .screens-card[data-screen="cohort"] {
+    top: 3%;
+    left: calc(50% - var(--card) * 1.12);
+    transform: translateZ(-160px) rotateY(-14deg);
+  }
+
+  .screens-card[data-screen="startup"] {
+    top: 17%;
+    left: calc(50% - var(--card) * 0.54);
+    transform: translateZ(-80px) rotateY(-14deg);
+  }
+
+  .screens-card[data-screen="profile"] {
+    top: 37%;
+    left: calc(50% + var(--card) * 0.02);
+    transform: rotateY(-14deg);
+  }
+
+  /* How long it is held. */
+  [data-screens-mode="pin"] .screens-reserve {
+    height: 110vh;
+    height: 110svh;
+  }
+}
+
+/* Prism (src/site/components/dimension-prism.tsx) ----------------------------------------------------- */
+/* The shadow and the turning corners may pass a phone's edge; the page must not scroll sideways for them. */
+.prism {
+  overflow-x: clip;
+  margin: 40px -20px 0;
+  padding-inline: 20px;
+}
+
+.prism-stage {
+  height: 300px;
+  container-type: size;
+}
+
+.prism-view {
+  --u: min(100cqw / 400, 100cqh / 330);
+  position: relative;
+  height: 100%;
+  -webkit-perspective: calc(1500 * var(--u));
+  perspective: calc(1500 * var(--u));
+}
+
+.prism-camera,
+.prism-spin {
+  position: absolute;
+  width: 0;
+  height: 0;
+  -webkit-transform-style: preserve-3d;
+  transform-style: preserve-3d;
+}
+
+.prism-camera {
+  top: 50%;
+  left: 50%;
+  transform: translateY(calc(72 * var(--u))) rotateX(72deg);
+}
+
+.prism-spin {
+  top: 0;
+  left: 0;
+}
+
+[data-prism-mode="pin"] .prism-spin {
+  will-change: transform;
+}
+
+/* A name's own plane, just off the side it stands on. */
+.prism-face {
+  display: grid;
+  border: 0;
+  place-items: center;
+}
+
+.prism-name {
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: calc(20 * var(--u));
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+/* The lime edge of the side in front, and the soft light round it. */
+.prism-edge {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  box-shadow: 0 0 calc(26 * var(--u)) color-mix(in srgb, var(--color-accent) 60%, transparent), inset 0 0 calc(18 * var(--u)) color-mix(in srgb, var(--color-accent) 45%, transparent);
+  opacity: 0;
+}
+
+.prism-edge[data-prism-edge="0"] {
+  opacity: 1;
+}
+
+.prism-texts {
+  display: grid;
+  margin-top: 40px;
+  gap: 40px;
+}
+
+@media (min-width: 768px) {
+  .prism-texts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* With motion: one text at a time. In portrait the prism is held over them, on the page's white. */
+[data-prism-mode="pin"] .prism-stage {
+  --scene: 38vh;
+  --scene: 38svh;
+  position: sticky;
+  /* From the window's own top, so no text shows round the floating header, which ends at 74. */
+  top: 0;
+  z-index: 1;
+  height: calc(76px + var(--scene));
+  padding-top: 76px;
+  background: var(--color-canvas);
+}
+
+/* The texts fade under its foot instead of being cut off. */
+[data-prism-mode="pin"] .prism-stage::after {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 28px;
+  background: linear-gradient(to bottom, var(--color-canvas), transparent);
+  content: "";
+}
+
+[data-prism-mode="pin"] .prism-texts {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 0;
+  gap: 0;
+}
+
+[data-prism-mode="pin"] .prism-texts > [data-scene-text] {
+  display: flex;
+  min-height: 62vh;
+  min-height: 62svh;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: 0;
+  border-top-width: 0;
+  scroll-margin-top: calc(76px + 34vh);
+  scroll-margin-top: calc(76px + 34svh);
+}
+
+[data-prism-mode="pin"] .prism-texts h3 {
+  font-size: 28px;
+}
+
+@media (min-width: 1024px) and (min-height: 700px) {
+  [data-prism-mode="pin"].prism {
+    display: grid;
+    margin-top: 0;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    column-gap: 72px;
+  }
+
+  [data-prism-mode="pin"] .prism-stage {
+    --scene: calc(100vh - 88px);
+    --scene: calc(100svh - 88px);
+    top: 88px;
+    height: var(--scene);
+    padding-top: 0;
+    background: none;
+  }
+
+  [data-prism-mode="pin"] .prism-stage::after {
+    content: none;
+  }
+
+  [data-prism-mode="pin"] .prism-texts > [data-scene-text] {
+    min-height: calc(100vh - 88px);
+    min-height: calc(100svh - 88px);
+    scroll-margin-top: 88px;
+  }
+
+  [data-prism-mode="pin"] .prism-texts h3 {
+    font-size: 36px;
+  }
+}
+
+/* Shapes (src/site/components/audience-shapes.tsx) ---------------------------------------------------- */
+.shapes {
+  --scene: 36vh;
+  --scene: 36svh;
+  margin-inline: -20px;
+}
+
+.shapes-texts {
+  display: grid;
+  padding-inline: 20px;
+  gap: 40px;
+}
+
+.shapes-text {
+  display: grid;
+  align-items: center;
+  padding-bottom: 40px;
+  border-bottom: 1px solid var(--color-line);
+  gap: 24px;
+  scroll-margin-top: 96px;
+}
+
+.shapes-text:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.shapes-still {
+  display: block;
+  width: 100%;
+  height: 240px;
+}
+
+@media (min-width: 768px) {
+  .shapes-text {
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+    gap: 56px;
+  }
+}
+
+/* With motion: one text at a time. In portrait the dots are held over them, on the page's white. */
+[data-shapes-mode="pin"] .shapes-stage {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: calc(76px + var(--scene));
+  padding-top: 76px;
+  background: var(--color-canvas);
+}
+
+[data-shapes-mode="pin"] .shapes-stage::after {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 28px;
+  background: linear-gradient(to bottom, var(--color-canvas), transparent);
+  content: "";
+}
+
+.shapes-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+[data-shapes-mode="pin"] .shapes-texts {
+  gap: 0;
+}
+
+[data-shapes-mode="pin"] .shapes-text {
+  min-height: 74vh;
+  min-height: 74svh;
+  padding-bottom: 0;
+  border-bottom: 0;
+  grid-template-columns: minmax(0, 1fr);
+  scroll-margin-top: calc(76px + 26vh);
+  scroll-margin-top: calc(76px + 26svh);
+}
+
+@media (min-width: 1024px) and (min-height: 700px) {
+  [data-shapes-mode="pin"].shapes {
+    --scene: calc(100vh - 88px);
+    --scene: calc(100svh - 88px);
+    display: grid;
+  }
+
+  /* The texts and the canvas share one cell; the canvas is behind. */
+  [data-shapes-mode="pin"] :is(.shapes-stage, .shapes-texts) {
+    grid-area: 1 / 1;
+  }
+
+  [data-shapes-mode="pin"] .shapes-stage {
+    top: 88px;
+    z-index: 0;
+    height: var(--scene);
+    padding-top: 0;
+    background: none;
+  }
+
+  [data-shapes-mode="pin"] .shapes-stage::after {
+    content: none;
+  }
+
+  [data-shapes-mode="pin"] .shapes-texts {
+    position: relative;
+  }
+
+  [data-shapes-mode="pin"] .shapes-text {
+    min-height: calc(var(--scene) * 1.2);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    scroll-margin-top: calc(88px - var(--scene) * 0.1);
+  }
+
+  [data-shapes-mode="pin"] .shapes-text:nth-child(even) .shapes-words {
+    grid-column: 2;
+  }
+
+  [data-shapes-mode="pin"] .shapes-words {
+    max-width: 480px;
+  }
+
+  [data-shapes-mode="pin"] .shapes-text:nth-child(even) .shapes-words {
+    justify-self: end;
+  }
+}
+
+/* Plates (src/site/components/price-plates.tsx) ------------------------------------------------------- */
+.plates {
+  overflow-x: clip;
+  margin-inline: -20px;
+  padding: 20px 12px 28px;
+}
+
+.plates-view {
+  display: grid;
+  gap: 28px;
+  -webkit-perspective: 1600px;
+  perspective: 1600px;
+}
+
+/* --fan: 0 closed, 1 apart. --from-x, --from-y and --from-turn are the way still to go when closed. */
+.plate {
+  --fan: 1;
+  --left: calc(1 - var(--fan));
+  --from-x: 0px;
+  --from-y: -20px;
+  --from-turn: 0deg;
+  --z: 0px;
+  --rise: 0px;
+  position: relative;
+  transform: translate3d(calc(var(--left) * var(--from-x)), calc(var(--left) * var(--from-y) - var(--rise)), calc(var(--z) - var(--left) * 30px)) rotateY(calc(var(--left) * var(--from-turn)));
+}
+
+[data-plates-mode="pin"] .plate {
+  --fan: 0;
+  will-change: transform;
+}
+
+.plate[data-plate="price"] {
+  --from-y: 0px;
+  --z: 24px;
+  z-index: 4;
+}
+
+.plate[data-plate="included"] {
+  z-index: 3;
+}
+
+.plate[data-plate="volume"] {
+  z-index: 2;
+}
+
+.plate[data-plate="pilot"] {
+  z-index: 1;
+}
+
+.plate-lift {
+  position: relative;
+  height: 100%;
+  transition: transform var(--motion-base) var(--ease-site);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .plate-lift:hover {
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plate-lift,
+  .plate-lift:hover {
+    transform: none;
+    transition: none;
+  }
+}
+
+/* A wide hexagon: flat above and below, a corner at each side. */
+.plate-under,
+.plate-glass,
+.plate-glass::after {
+  --corner: 18px;
+  position: absolute;
+  inset: 0;
+  -webkit-clip-path: polygon(var(--corner) 0, calc(100% - var(--corner)) 0, 100% 50%, calc(100% - var(--corner)) 100%, var(--corner) 100%, 0 50%);
+  clip-path: polygon(var(--corner) 0, calc(100% - var(--corner)) 0, 100% 50%, calc(100% - var(--corner)) 100%, var(--corner) 100%, 0 50%);
+}
+
+/* Its thickness: the same shape again, lower and darker. */
+.plate-under {
+  background: color-mix(in srgb, var(--color-ink) 20%, var(--color-canvas));
+  transform: translateY(9px);
+}
+
+/* The glass: a hairline, and inside it white over a little ink, lit from the upper left. */
+.plate-glass {
+  background: color-mix(in srgb, var(--color-ink) 22%, var(--color-canvas));
+}
+
+.plate-glass::after {
+  inset: 1px;
+  background: linear-gradient(135deg, var(--color-canvas) 30%, color-mix(in srgb, var(--color-ink) 5%, var(--color-canvas)));
+  content: "";
+}
+
+.plate[data-plate="price"] .plate-under {
+  background: color-mix(in srgb, var(--color-ink) 72%, var(--color-canvas));
+}
+
+.plate[data-plate="price"] .plate-glass {
+  background: var(--color-ink);
+}
+
+.plate[data-plate="price"] .plate-glass::after {
+  background: linear-gradient(135deg, var(--color-ink-2), var(--color-ink) 60%);
+}
+
+/* A soft shadow on the page, an element of its own. */
+.plate-shadow {
+  position: absolute;
+  right: 6%;
+  bottom: -30px;
+  left: 6%;
+  height: 60px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--color-ink) 16%, transparent), transparent);
+}
+
+.plate-words {
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  padding: 32px 30px;
+}
+
+@media (min-width: 1024px) and (min-height: 700px) {
+  .plates {
+    padding: 40px 20px 48px;
+  }
+
+  .plates-view {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px 28px;
+  }
+
+  .plate {
+    /* Never so close that one plate covers another's words. */
+    --from-x: -6.5%;
+    --from-y: 0px;
+    --from-turn: -9deg;
+  }
+
+  .plate[data-plate="price"] {
+    --from-x: 4%;
+    --from-turn: 6deg;
+    --z: 60px;
+    --rise: 14px;
+  }
+
+  .plate[data-plate="volume"] {
+    --from-x: 6.5%;
+    --from-y: -26%;
+    --from-turn: 9deg;
+  }
+
+  .plate[data-plate="pilot"] {
+    --from-y: -26%;
+  }
+
+  .plate-under,
+  .plate-glass,
+  .plate-glass::after {
+    --corner: 34px;
+  }
+
+  .plate-words {
+    padding: 40px 60px;
+  }
+}

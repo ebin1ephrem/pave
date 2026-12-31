@@ -29,7 +29,7 @@ describe("submit confirmation", () => {
   it("the form uses it and returns focus to Submit on cancel", () => {
     const form = readFileSync("src/pages/founder/form.tsx", "utf8");
     expect(form).toContain("<SubmitConfirm");
-    expect(form).toContain("<Button ref={submitButton}");
+    expect(form).toMatch(/<Button\s+ref=\{submitButton\}/);
     expect(form).toMatch(/focusSubmit\.current = true;\s*setConfirming\(false\);/);
     expect(form).toMatch(/if \(!confirming && focusSubmit\.current\) \{\s*focusSubmit\.current = false;\s*submitButton\.current\?\.focus\(\);/);
   });
